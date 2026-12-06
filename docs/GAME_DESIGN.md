@@ -263,12 +263,12 @@ The art direction is gaslamp horror: a stylized Victorian industrial city drowne
 
 ## Tech and tools
 
-The recommended engine is Unity 6, chosen mainly for co-op. Its networking libraries, Steam integration and asset store are the most proven for a small team building an online co-op shooter. Godot 4 is the fallback if Unity's subscription or tooling becomes a problem. The decision should be made before the prototype, because switching later means rewriting all the code.
+The engine is Unity 6 (decided 2026-12-06), chosen mainly for co-op. Its networking libraries, Steam integration and asset store are the most proven for a small team building an online co-op shooter. Setup steps are in `docs/SETUP.md`.
 
 | Area | Choice | Why |
 | --- | --- | --- |
 | Engine | Unity 6 (URP) | Mature, sells well on Steam, big asset store; URP gives stylized lighting and good performance |
-| Networking | Netcode for GameObjects or FishNet, Steam relay transport | Host-authoritative co-op without dedicated servers |
+| Networking | Netcode for GameObjects, Steam relay transport | Host-authoritative co-op without dedicated servers |
 | Steam | Steamworks.NET or Facepunch.Steamworks | Lobbies, achievements, cloud saves |
 | Data | ScriptableObjects for weapons, traps, enemies, upgrades and waves | Content and balancing without code changes |
 | AI | NavMesh + a simple state machine; flow fields for large hordes | Large wave counts stay cheap |
@@ -277,7 +277,7 @@ The recommended engine is Unity 6, chosen mainly for co-op. Its networking libra
 
 **How Claude works on it**
 
-- **Unity MCP** (Unity's official AI package, or the free MCP for Unity) runs on your PC while the editor is open. It lets Claude create scenes and prefabs, enter play mode and read the console.
+- **Unity MCP** (the free MCP for Unity; Unity's official AI package is the alternative) runs on your PC while the editor is open. It lets Claude create scenes and prefabs, enter play mode and read the console.
 - **Cloud session:** Claude writes C# scripts, data and tests here and pushes them to GitHub. CI builds the game.
 - **Blender MCP** (optional): Claude edits and exports models.
 - **You:** Playtest, give feedback on feel, buy assets and make design calls.
@@ -302,11 +302,11 @@ flowchart TD
     style P2 stroke-width:3px
 ```
 
-The phases have no dates yet. They depend on how much time you can put in each week and on the engine decision.
+The phases have no dates yet. They depend on how much time you can put in each week.
 
 **Open questions**
 
-- [ ] Lock the engine: Unity 6 (recommended for co-op) or Godot 4?
+- [x] Lock the engine: Unity 6.
 - [ ] Hub: keep the Guild Lighthouse, or make it a walking steam engine you rebuild (the Colossus idea)?
 - [ ] Budget for art packs, a Unity subscription and tools.
 - [ ] Hours per week available for playtesting and editor work.
