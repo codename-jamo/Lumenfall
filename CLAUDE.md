@@ -8,7 +8,7 @@ Gaslamp-steampunk co-op FPS roguelite with trap defense. Design: `docs/GAME_DESI
 - Input: Unity Input System. Text: TextMeshPro.
 
 ## Code layout
-- `Assets/_Lumenfall/Scripts/<System>/` — one folder per system: `Player`, `Light`, `Beacons`, `Traps`, `Enemies`, `Waves`, `Upgrades`, `Run`, `Meta`, `Net`, `UI`, `Core`.
+- `Assets/_Lumenfall/Scripts/<System>/` — one folder per system: `Player`, `Lighting`, `Beacons`, `Traps`, `Enemies`, `Waves`, `Upgrades`, `Run`, `Meta`, `Net`, `UI`, `Core`.
 - `Assets/_Lumenfall/Data/` — ScriptableObject assets (weapons, traps, enemies, upgrades, waves). Tune content here, not in code.
 - `Assets/_Lumenfall/Prefabs/`, `Scenes/`, `Art/`, `Audio/`.
 - Assembly definitions per top-level area (`Lumenfall.Runtime`, `Lumenfall.Editor`, `Lumenfall.Tests`).

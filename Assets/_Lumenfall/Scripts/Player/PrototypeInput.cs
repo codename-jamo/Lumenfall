@@ -1,0 +1,56 @@
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace Lumenfall.Player
+{
+    /// <summary>
+    /// Prototype input read straight from devices (Input System package). Replace with an
+    /// InputActionAsset and rebinding once controls settle.
+    /// Gameplay input only counts while the cursor is locked (Esc unlocks it, click relocks).
+    /// </summary>
+    public static class PrototypeInput
+    {
+        public const float MouseSensitivity = 0.08f;
+
+        public static bool GameplayEnabled => Cursor.lockState == CursorLockMode.Locked;
+
+        public static Vector2 Move
+        {
+            get
+            {
+                Keyboard k = Keyboard.current;
+                if (k == null || !GameplayEnabled)
+                {
+                    return Vector2.zero;
+                }
+                float x = (k.dKey.isPressed ? 1f : 0f) - (k.aKey.isPressed ? 1f : 0f);
+                float y = (k.wKey.isPressed ? 1f : 0f) - (k.sKey.isPressed ? 1f : 0f);
+                return Vector2.ClampMagnitude(new Vector2(x, y), 1f);
+            }
+        }
+
+        public static Vector2 Look
+        {
+            get
+            {
+                Mouse m = Mouse.current;
+                return m == null || !GameplayEnabled ? Vector2.zero : m.delta.ReadValue() * MouseSensitivity;
+            }
+        }
+
+        public static bool Sprint => Key(k => k.leftShiftKey.isPressed);
+        public static bool JumpPressed => Key(k => k.spaceKey.wasPressedThisFrame);
+        public static bool Build1Pressed => Key(k => k.digit1Key.wasPressedThisFrame);
+        public static bool Build2Pressed => Key(k => k.digit2Key.wasPressedThisFrame);
+        public static bool VentPressed => Key(k => k.fKey.wasPressedThisFrame);
+
+        public static bool Fire => GameplayEnabled && Mouse.current != null && Mouse.current.leftButton.isPressed;
+        public static bool Beam => GameplayEnabled && Mouse.current != null && Mouse.current.rightButton.isPressed;
+
+        static bool Key(System.Func<Keyboard, bool> read)
+        {
+            Keyboard k = Keyboard.current;
+            return k != null && GameplayEnabled && read(k);
+        }
+    }
+}

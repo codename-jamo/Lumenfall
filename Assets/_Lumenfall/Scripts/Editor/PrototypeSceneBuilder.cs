@@ -1,0 +1,652 @@
+using System.Collections.Generic;
+using System.IO;
+using Lumenfall.Beacons;
+using Lumenfall.Combat;
+using Lumenfall.Enemies;
+using Lumenfall.Lighting;
+using Lumenfall.Player;
+using Lumenfall.Run;
+using Lumenfall.Traps;
+using Lumenfall.UI;
+using Unity.AI.Navigation;
+using Unity.Netcode;
+using Unity.Netcode.Components;
+using Unity.Netcode.Transports.UTP;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.AI;
+using UnityEngine.SceneManagement;
+
+namespace Lumenfall.EditorTools
+{
+    /// <summary>
+    /// Lumenfall > Build Prototype Scene. Generates the whole graybox prototype from code: materials,
+    /// data assets, network prefabs, and a small Drowned Docks district with the Hearth at its centre,
+    /// four lanes, trap sockets, gas lamps and Murk spawn points.
+    ///
+    /// Safe to re-run: prefabs and the scene are regenerated in place (asset GUIDs are kept, so network
+    /// prefab hashes stay stable). Data assets are only given default values when first created, so
+    /// balance tweaks made in the Inspector survive a rebuild.
+    /// </summary>
+    public static class PrototypeSceneBuilder
+    {
+        const string Root = "Assets/_Lumenfall";
+        const string DataDir = Root + "/Data";
+        const string PrefabDir = Root + "/Prefabs";
+        const string MaterialDir = Root + "/Materials";
+        const string SceneDir = Root + "/Scenes";
+        const string ScenePath = SceneDir + "/Prototype.unity";
+        const string NetworkPrefabsPath = "Assets/DefaultNetworkPrefabs.asset";
+
+        static readonly Color FogColor = new Color(0.02f, 0.03f, 0.035f);
+        static readonly Color Amber = new Color(1f, 0.68f, 0.32f);
+
+        // Materials, filled by CreateMaterials.
+        static Material s_Cobble, s_Brick, s_Iron, s_Brass, s_Coat, s_Soot, s_GlowAmber, s_GlowTeal, s_GlowEmber, s_Crate;
+
+        [MenuItem("Lumenfall/Build Prototype Scene")]
+        public static void Build()
+        {
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+            {
+                return;
+            }
+
+            EnsureFolder(DataDir + "/Enemies");
+            EnsureFolder(DataDir + "/Traps");
+            EnsureFolder(PrefabDir);
+            EnsureFolder(MaterialDir);
+            EnsureFolder(SceneDir);
+
+            CreateMaterials();
+
+            // Data assets first (prefabs reference them), then prefabs, then wire prefab refs back into data.
+            EnemyDefinition wispDef = LoadOrCreate<EnemyDefinition>(DataDir + "/Enemies/Enemy_SootWisp.asset", DefaultWisp);
+            EnemyDefinition huskDef = LoadOrCreate<EnemyDefinition>(DataDir + "/Enemies/Enemy_MurkHusk.asset", DefaultHusk);
+            TrapDefinition grinderDef = LoadOrCreate<TrapDefinition>(DataDir + "/Traps/Trap_GearGrinder.asset", DefaultGrinder);
+            TrapDefinition ventDef = LoadOrCreate<TrapDefinition>(DataDir + "/Traps/Trap_SteamVent.asset", DefaultVent);
+
+            GameObject wisp = SavePrefab(BuildWisp(wispDef), "SootWisp");
+            GameObject husk = SavePrefab(BuildHusk(huskDef), "MurkHusk");
+            GameObject grinder = SavePrefab(BuildGrinder(grinderDef), "GearGrinder");
+            GameObject vent = SavePrefab(BuildVent(ventDef), "SteamVent");
+            GameObject hearth = SavePrefab(BuildHearth(), "HearthEngine");
+            GameObject director = SavePrefab(BuildDirector(wispDef, huskDef), "RunDirector");
+            GameObject player = SavePrefab(BuildPlayer(grinderDef, ventDef), "Lamplighter");
+
+            wispDef.prefab = wisp;
+            huskDef.prefab = husk;
+            grinderDef.prefab = grinder;
+            ventDef.prefab = vent;
+            foreach (Object o in new Object[] { wispDef, huskDef, grinderDef, ventDef })
+            {
+                EditorUtility.SetDirty(o);
+            }
+
+            NetworkPrefabsList prefabList = RegisterNetworkPrefabs(player, wisp, husk, grinder, vent, hearth, director);
+            AssetDatabase.SaveAssets();
+
+            BuildScene(player, hearth, director, prefabList);
+
+            Debug.Log("Lumenfall prototype built. Open Assets/_Lumenfall/Scenes/Prototype.unity, press Play, click Host.");
+        }
+
+        // ------------------------------------------------------------------ data defaults
+
+        static void DefaultWisp(EnemyDefinition d)
+        {
+            d.displayName = "Soot Wisp";
+            d.maxHealth = 20f;
+            d.moveSpeed = 4.2f;
+            d.attackDamage = 5f;
+            d.attackRange = 1.5f;
+            d.attackInterval = 0.8f;
+            d.aggroRadius = 6f;
+            d.aetherReward = 4;
+            d.lightBurnPerSecond = new[] { 0f, 0f, 4f, 15f };
+            d.damageTakenMultiplier = new[] { 1f, 1f, 1.25f, 1.5f };
+            d.darkRegenPerSecond = 3f;
+        }
+
+        static void DefaultHusk(EnemyDefinition d)
+        {
+            d.displayName = "Murk Husk";
+            d.maxHealth = 140f;
+            d.moveSpeed = 2.6f;
+            d.attackDamage = 18f;
+            d.attackRange = 2.2f;
+            d.attackInterval = 1.4f;
+            d.aggroRadius = 8f;
+            d.aetherReward = 15;
+            d.lightBurnPerSecond = new[] { 0f, 0f, 0f, 0f };
+            d.damageTakenMultiplier = new[] { 0.25f, 0.75f, 1.25f, 1.5f };
+            d.darkRegenPerSecond = 0f;
+        }
+
+        static void DefaultGrinder(TrapDefinition d)
+        {
+            d.displayName = "Gear Grinder";
+            d.aetherCost = 50;
+            d.damage = 6f;
+            d.interval = 0.4f;
+            d.knockback = 0f;
+            d.areaSize = new Vector3(2.6f, 1.5f, 2.6f);
+            d.areaForwardOffset = 0f;
+        }
+
+        static void DefaultVent(TrapDefinition d)
+        {
+            d.displayName = "Steam Vent";
+            d.aetherCost = 75;
+            d.damage = 22f;
+            d.interval = 2.5f;
+            d.knockback = 10f;
+            d.areaSize = new Vector3(3f, 2f, 4f);
+            d.areaForwardOffset = 2f;
+        }
+
+        // ------------------------------------------------------------------ prefabs
+
+        static GameObject BuildPlayer(TrapDefinition grinder, TrapDefinition vent)
+        {
+            var root = new GameObject("Lamplighter");
+            var cc = root.AddComponent<CharacterController>();
+            cc.height = 1.8f;
+            cc.radius = 0.35f;
+            cc.center = new Vector3(0f, 0.9f, 0f);
+
+            root.AddComponent<NetworkObject>();
+            var nt = root.AddComponent<NetworkTransform>();
+            nt.AuthorityMode = NetworkTransform.AuthorityModes.Owner;
+            nt.SyncRotAngleX = false;
+            nt.SyncRotAngleZ = false;
+            nt.SyncScaleX = nt.SyncScaleY = nt.SyncScaleZ = false;
+
+            root.AddComponent<Health>();
+            var avatar = root.AddComponent<PlayerAvatar>();
+            root.AddComponent<PlayerMotor>();
+            var lantern = root.AddComponent<PlayerLantern>();
+            var weapon = root.AddComponent<PlayerWeapon>();
+            var builder = root.AddComponent<PlayerBuilder>();
+
+            GameObject body = Primitive(PrimitiveType.Capsule, "Body", root.transform, new Vector3(0f, 0.9f, 0f), new Vector3(0.7f, 0.9f, 0.7f), s_Coat);
+
+            var pivot = new GameObject("CameraPivot").transform;
+            pivot.SetParent(root.transform, false);
+            pivot.localPosition = new Vector3(0f, 1.6f, 0f);
+
+            var cam = pivot.gameObject.AddComponent<Camera>();
+            cam.nearClipPlane = 0.05f;
+            cam.fieldOfView = 75f;
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = FogColor;
+            cam.enabled = false; // The owner enables its own camera on spawn.
+            var listener = pivot.gameObject.AddComponent<AudioListener>();
+            listener.enabled = false;
+
+            // Lantern: glow (point) and arc beam (cone), held low on the left.
+            var lanternRoot = new GameObject("Lantern").transform;
+            lanternRoot.SetParent(pivot, false);
+            lanternRoot.localPosition = new Vector3(-0.35f, -0.3f, 0.45f);
+            Primitive(PrimitiveType.Cylinder, "LanternBody", lanternRoot, Vector3.zero, new Vector3(0.14f, 0.1f, 0.14f), s_Brass);
+            Primitive(PrimitiveType.Sphere, "LanternFlame", lanternRoot, new Vector3(0f, 0.02f, 0f), Vector3.one * 0.1f, s_GlowAmber);
+
+            var glowGo = new GameObject("Glow");
+            glowGo.transform.SetParent(lanternRoot, false);
+            var glowLight = glowGo.AddComponent<UnityEngine.Light>();
+            glowLight.type = LightType.Point;
+            glowLight.range = 8f;
+            glowLight.intensity = 2.2f;
+            glowLight.color = Amber;
+            glowLight.shadows = LightShadows.None;
+            var glow = glowGo.AddComponent<LightSource>();
+            glow.shape = LightShape.Point;
+            glow.bandRadii = new[] { 3f, 7f };
+            glow.bandLevels = new[] { LightLevel.Lit, LightLevel.Dim };
+            glow.visual = glowLight;
+
+            var beamGo = new GameObject("ArcBeam");
+            beamGo.transform.SetParent(lanternRoot, false);
+            var beamLight = beamGo.AddComponent<UnityEngine.Light>();
+            beamLight.type = LightType.Spot;
+            beamLight.range = 18f;
+            beamLight.spotAngle = 36f;
+            beamLight.intensity = 9f;
+            beamLight.color = new Color(1f, 0.92f, 0.78f);
+            beamLight.shadows = LightShadows.None;
+            var beam = beamGo.AddComponent<LightSource>();
+            beam.shape = LightShape.Cone;
+            beam.coneRange = 16f;
+            beam.coneHalfAngle = 18f;
+            beam.coneLevel = LightLevel.Lit;
+            beam.visual = beamLight;
+            beam.Active = false;
+
+            // Steam Repeater, held on the right.
+            var gun = Primitive(PrimitiveType.Cube, "SteamRepeater", pivot, new Vector3(0.3f, -0.25f, 0.45f), new Vector3(0.1f, 0.12f, 0.6f), s_Brass);
+            var muzzle = new GameObject("Muzzle").transform;
+            muzzle.SetParent(gun.transform, false);
+            muzzle.localPosition = new Vector3(0f, 0f, 0.55f);
+
+            avatar.cameraPivot = pivot;
+            avatar.playerCamera = cam;
+            avatar.audioListener = listener;
+            avatar.hideForOwner = new[] { body.GetComponent<Renderer>() };
+            lantern.glow = glow;
+            lantern.beam = beam;
+            weapon.muzzle = muzzle;
+            builder.trapOptions = new[] { grinder, vent };
+            return root;
+        }
+
+        static GameObject BuildEnemy(string name, EnemyDefinition def, float radius, float height)
+        {
+            var root = new GameObject(name);
+            var agent = root.AddComponent<NavMeshAgent>();
+            agent.radius = radius;
+            agent.height = height;
+            agent.angularSpeed = 720f;
+            agent.acceleration = 20f;
+
+            var capsule = root.AddComponent<CapsuleCollider>();
+            capsule.radius = radius;
+            capsule.height = height;
+            capsule.center = new Vector3(0f, height * 0.5f, 0f);
+
+            var body = root.AddComponent<Rigidbody>();
+            body.isKinematic = true;
+
+            root.AddComponent<NetworkObject>();
+            var nt = root.AddComponent<NetworkTransform>();
+            nt.SyncRotAngleX = false;
+            nt.SyncRotAngleZ = false;
+            nt.SyncScaleX = nt.SyncScaleY = nt.SyncScaleZ = false;
+
+            root.AddComponent<Health>();
+            root.AddComponent<Enemy>().definition = def;
+            return root;
+        }
+
+        static GameObject BuildWisp(EnemyDefinition def)
+        {
+            GameObject root = BuildEnemy("SootWisp", def, 0.35f, 1.2f);
+            Primitive(PrimitiveType.Sphere, "Body", root.transform, new Vector3(0f, 0.7f, 0f), Vector3.one * 0.8f, s_Soot);
+            Primitive(PrimitiveType.Sphere, "Eye", root.transform, new Vector3(0f, 0.8f, 0.35f), Vector3.one * 0.18f, s_GlowTeal);
+            return root;
+        }
+
+        static GameObject BuildHusk(EnemyDefinition def)
+        {
+            GameObject root = BuildEnemy("MurkHusk", def, 0.6f, 2.2f);
+            Primitive(PrimitiveType.Capsule, "Body", root.transform, new Vector3(0f, 1.1f, 0f), new Vector3(1.2f, 1.1f, 1.2f), s_Soot);
+            Primitive(PrimitiveType.Cube, "BoilerArmor", root.transform, new Vector3(0f, 1.3f, 0.2f), new Vector3(1f, 0.9f, 0.8f), s_Iron);
+            Primitive(PrimitiveType.Sphere, "EmberCore", root.transform, new Vector3(0f, 1.3f, 0.62f), Vector3.one * 0.3f, s_GlowEmber);
+            return root;
+        }
+
+        static GameObject BuildGrinder(TrapDefinition def)
+        {
+            var root = new GameObject("GearGrinder");
+            root.AddComponent<NetworkObject>();
+            var trap = root.AddComponent<Trap>();
+            trap.definition = def;
+
+            Primitive(PrimitiveType.Cylinder, "Base", root.transform, new Vector3(0f, 0.03f, 0f), new Vector3(2.4f, 0.03f, 2.4f), s_Iron);
+            var spinner = new GameObject("Spinner").transform;
+            spinner.SetParent(root.transform, false);
+            spinner.localPosition = new Vector3(0f, 0.15f, 0f);
+            for (int i = 0; i < 3; i++)
+            {
+                var blade = Primitive(PrimitiveType.Cube, "Blade" + i, spinner, Vector3.zero, new Vector3(2.2f, 0.12f, 0.2f), s_Brass);
+                blade.transform.localRotation = Quaternion.Euler(0f, i * 60f, 0f);
+            }
+            trap.spinner = spinner;
+            trap.statusLight = Primitive(PrimitiveType.Sphere, "Status", root.transform, new Vector3(0f, 0.3f, 0f), Vector3.one * 0.25f, s_GlowAmber).GetComponent<Renderer>();
+            return root;
+        }
+
+        static GameObject BuildVent(TrapDefinition def)
+        {
+            var root = new GameObject("SteamVent");
+            root.AddComponent<NetworkObject>();
+            var trap = root.AddComponent<Trap>();
+            trap.definition = def;
+
+            Primitive(PrimitiveType.Cube, "Boiler", root.transform, new Vector3(0f, 0.3f, 0f), new Vector3(1.4f, 0.6f, 1.4f), s_Iron);
+            var nozzle = Primitive(PrimitiveType.Cylinder, "Nozzle", root.transform, new Vector3(0f, 0.45f, 0.8f), new Vector3(0.35f, 0.3f, 0.35f), s_Brass);
+            nozzle.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            trap.statusLight = Primitive(PrimitiveType.Sphere, "Status", root.transform, new Vector3(0f, 0.7f, 0f), Vector3.one * 0.25f, s_GlowAmber).GetComponent<Renderer>();
+            return root;
+        }
+
+        static GameObject BuildHearth()
+        {
+            var root = new GameObject("HearthEngine");
+            root.AddComponent<NetworkObject>();
+
+            var collider = root.AddComponent<CapsuleCollider>();
+            collider.radius = 1.5f;
+            collider.height = 4f;
+            collider.center = new Vector3(0f, 2f, 0f);
+
+            // Spawned after the NavMesh bake, so it carves its own hole for enemies to path around.
+            var obstacle = root.AddComponent<NavMeshObstacle>();
+            obstacle.shape = NavMeshObstacleShape.Capsule;
+            obstacle.radius = 1.5f;
+            obstacle.height = 4f;
+            obstacle.center = new Vector3(0f, 2f, 0f);
+            obstacle.carving = true;
+
+            var health = root.AddComponent<Health>();
+            var so = new SerializedObject(health);
+            so.FindProperty("maxHealth").floatValue = 600f;
+            so.ApplyModifiedPropertiesWithoutUndo();
+
+            Primitive(PrimitiveType.Cylinder, "Boiler", root.transform, new Vector3(0f, 1.6f, 0f), new Vector3(2.6f, 1.6f, 2.6f), s_Iron);
+            Primitive(PrimitiveType.Cylinder, "BrassBand", root.transform, new Vector3(0f, 2.4f, 0f), new Vector3(2.75f, 0.12f, 2.75f), s_Brass);
+            Primitive(PrimitiveType.Sphere, "ArcLamp", root.transform, new Vector3(0f, 3.9f, 0f), Vector3.one * 1.1f, s_GlowAmber);
+
+            var lightGo = new GameObject("ArcLight");
+            lightGo.transform.SetParent(root.transform, false);
+            lightGo.transform.localPosition = new Vector3(0f, 3.9f, 0f);
+            var unityLight = lightGo.AddComponent<UnityEngine.Light>();
+            unityLight.type = LightType.Point;
+            unityLight.range = 22f;
+            unityLight.intensity = 10f;
+            unityLight.color = Amber;
+            unityLight.shadows = LightShadows.Soft;
+            var source = lightGo.AddComponent<LightSource>();
+            source.shape = LightShape.Point;
+            source.bandRadii = new[] { 4.5f, 14f, 18f };
+            source.bandLevels = new[] { LightLevel.Blazing, LightLevel.Lit, LightLevel.Dim };
+            source.isBeacon = true;
+            source.visual = unityLight;
+
+            var beacon = root.AddComponent<Beacon>();
+            beacon.isHearth = true;
+            beacon.lightSource = source;
+            return root;
+        }
+
+        static GameObject BuildDirector(EnemyDefinition wisp, EnemyDefinition husk)
+        {
+            var root = new GameObject("RunDirector");
+            root.AddComponent<NetworkObject>();
+            var director = root.AddComponent<RunDirector>();
+            director.wisp = wisp;
+            director.husk = husk;
+            return root;
+        }
+
+        // ------------------------------------------------------------------ scene
+
+        static void BuildScene(GameObject playerPrefab, GameObject hearthPrefab, GameObject directorPrefab, NetworkPrefabsList prefabList)
+        {
+            Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+            // Gaslamp night: almost no ambient light, thick sooty fog. Your light is the only warmth.
+            RenderSettings.skybox = null;
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+            RenderSettings.ambientLight = new Color(0.035f, 0.045f, 0.06f);
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.ExponentialSquared;
+            RenderSettings.fogDensity = 0.03f;
+            RenderSettings.fogColor = FogColor;
+
+            var moon = new GameObject("Moonlight").AddComponent<UnityEngine.Light>();
+            moon.type = LightType.Directional;
+            moon.intensity = 0.12f;
+            moon.color = new Color(0.55f, 0.65f, 0.85f);
+            moon.shadows = LightShadows.None;
+            moon.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
+
+            BuildDistrict();
+
+            var spawns = new GameObject("PlayerSpawns").transform;
+            for (int i = 0; i < 4; i++)
+            {
+                var p = new GameObject("PlayerSpawn" + i);
+                p.transform.SetParent(spawns, false);
+                p.transform.position = new Vector3(-3f + i * 2f, 0.1f, -5f);
+                p.AddComponent<PlayerSpawnPoint>();
+            }
+
+            var hearthSpot = new GameObject("HearthSpot").transform;
+
+            // Networking.
+            var netGo = new GameObject("NetworkManager");
+            var manager = netGo.AddComponent<NetworkManager>();
+            var transport = netGo.AddComponent<UnityTransport>();
+            if (manager.NetworkConfig == null)
+            {
+                manager.NetworkConfig = new NetworkConfig();
+            }
+            manager.NetworkConfig.NetworkTransport = transport;
+            manager.NetworkConfig.PlayerPrefab = playerPrefab;
+            manager.NetworkConfig.Prefabs.NetworkPrefabsLists.Clear();
+            manager.NetworkConfig.Prefabs.NetworkPrefabsLists.Add(prefabList);
+
+            var bootstrap = new GameObject("ServerBootstrap").AddComponent<ServerBootstrap>();
+            bootstrap.hearthPrefab = hearthPrefab;
+            bootstrap.hearthSpot = hearthSpot;
+            bootstrap.runDirectorPrefab = directorPrefab;
+
+            // Menu camera + HUD.
+            var menuCam = new GameObject("MenuCamera").AddComponent<Camera>();
+            menuCam.clearFlags = CameraClearFlags.SolidColor;
+            menuCam.backgroundColor = FogColor;
+            menuCam.transform.position = new Vector3(0f, 28f, -30f);
+            menuCam.transform.LookAt(Vector3.zero);
+            menuCam.gameObject.AddComponent<AudioListener>();
+            var hud = new GameObject("PrototypeHud").AddComponent<PrototypeHud>();
+            hud.menuCamera = menuCam;
+
+            EditorSceneManager.SaveScene(scene, ScenePath);
+            AddSceneToBuildSettings(ScenePath);
+        }
+
+        /// <summary>A plus-shaped district: four 10 m lanes between warehouse blocks, meeting at the Hearth.</summary>
+        static void BuildDistrict()
+        {
+            var level = new GameObject("District");
+            Transform t = level.transform;
+
+            Primitive(PrimitiveType.Cube, "Cobblestones", t, new Vector3(0f, -0.5f, 0f), new Vector3(84f, 1f, 84f), s_Cobble, keepCollider: true);
+
+            // Warehouse blocks fill each quadrant, leaving lanes along the axes.
+            for (int sx = -1; sx <= 1; sx += 2)
+            {
+                for (int sz = -1; sz <= 1; sz += 2)
+                {
+                    Primitive(PrimitiveType.Cube, $"Warehouse_{sx}_{sz}", t, new Vector3(sx * 22.5f, 4f, sz * 22.5f), new Vector3(35f, 8f, 35f), s_Brick, keepCollider: true);
+                }
+            }
+
+            // Perimeter walls keep everyone in the district.
+            Primitive(PrimitiveType.Cube, "Wall_N", t, new Vector3(0f, 3f, 41f), new Vector3(84f, 6f, 2f), s_Brick, keepCollider: true);
+            Primitive(PrimitiveType.Cube, "Wall_S", t, new Vector3(0f, 3f, -41f), new Vector3(84f, 6f, 2f), s_Brick, keepCollider: true);
+            Primitive(PrimitiveType.Cube, "Wall_E", t, new Vector3(41f, 3f, 0f), new Vector3(2f, 6f, 84f), s_Brick, keepCollider: true);
+            Primitive(PrimitiveType.Cube, "Wall_W", t, new Vector3(-41f, 3f, 0f), new Vector3(2f, 6f, 84f), s_Brick, keepCollider: true);
+
+            int socketId = 0;
+            Vector3[] directions = { Vector3.forward, Vector3.right, Vector3.back, Vector3.left };
+            string[] names = { "North", "East", "South", "West" };
+            for (int i = 0; i < directions.Length; i++)
+            {
+                Vector3 dir = directions[i];
+                Vector3 side = Vector3.Cross(Vector3.up, dir);
+                Quaternion outward = Quaternion.LookRotation(dir);
+                var lane = new GameObject(names[i] + "Lane").transform;
+                lane.SetParent(t, false);
+
+                // Crates narrow each lane into a chokepoint at ~21 m.
+                Primitive(PrimitiveType.Cube, "Crates_A", lane, dir * 21f + side * 3.6f + Vector3.up * 0.9f, new Vector3(2.6f, 1.8f, 2.2f), s_Crate, keepCollider: true)
+                    .transform.rotation = outward;
+                Primitive(PrimitiveType.Cube, "Crates_B", lane, dir * 22.5f - side * 3.8f + Vector3.up * 0.7f, new Vector3(2.2f, 1.4f, 2.2f), s_Crate, keepCollider: true)
+                    .transform.rotation = outward;
+
+                // Sockets: one in the Hearth's light, one at its dim edge, one out in the dark.
+                foreach (float distance in new[] { 9f, 17f, 26f })
+                {
+                    var socket = new GameObject($"Socket_{names[i]}_{distance:0}");
+                    socket.transform.SetParent(lane, false);
+                    socket.transform.SetPositionAndRotation(dir * distance, outward);
+                    socket.AddComponent<TrapSocket>().id = socketId++;
+                }
+
+                // A gas lamp lights the far socket dimly: traps there run at half speed unless you bring light.
+                GasLamp(lane, dir * 26f + side * 4.4f);
+
+                var spawn = new GameObject("MurkSpawn_" + names[i]);
+                spawn.transform.SetParent(lane, false);
+                spawn.transform.SetPositionAndRotation(dir * 36f, Quaternion.LookRotation(-dir));
+                spawn.AddComponent<EnemySpawnPoint>();
+            }
+
+            var surface = level.AddComponent<NavMeshSurface>();
+            surface.collectObjects = CollectObjects.Children;
+            surface.useGeometry = NavMeshCollectGeometry.PhysicsColliders;
+            level.AddComponent<NavMeshRuntimeBaker>();
+        }
+
+        static void GasLamp(Transform parent, Vector3 position)
+        {
+            var lamp = new GameObject("GasLamp").transform;
+            lamp.SetParent(parent, false);
+            lamp.position = position;
+            Primitive(PrimitiveType.Cylinder, "Post", lamp, new Vector3(0f, 1.6f, 0f), new Vector3(0.15f, 1.6f, 0.15f), s_Iron, keepCollider: true);
+            Primitive(PrimitiveType.Sphere, "Mantle", lamp, new Vector3(0f, 3.3f, 0f), Vector3.one * 0.35f, s_GlowAmber);
+
+            var lightGo = new GameObject("GasLight");
+            lightGo.transform.SetParent(lamp, false);
+            lightGo.transform.localPosition = new Vector3(0f, 3.3f, 0f);
+            var unityLight = lightGo.AddComponent<UnityEngine.Light>();
+            unityLight.type = LightType.Point;
+            unityLight.range = 8f;
+            unityLight.intensity = 2.5f;
+            unityLight.color = new Color(1f, 0.6f, 0.25f);
+            unityLight.shadows = LightShadows.None;
+            var source = lightGo.AddComponent<LightSource>();
+            source.shape = LightShape.Point;
+            source.bandRadii = new[] { 2f, 6f };
+            source.bandLevels = new[] { LightLevel.Lit, LightLevel.Dim };
+            source.visual = unityLight;
+        }
+
+        // ------------------------------------------------------------------ helpers
+
+        static NetworkPrefabsList RegisterNetworkPrefabs(params GameObject[] prefabs)
+        {
+            // Reuse Netcode's default list (it may also auto-add prefabs) so nothing is registered twice.
+            var list = AssetDatabase.LoadAssetAtPath<NetworkPrefabsList>(NetworkPrefabsPath);
+            if (list == null)
+            {
+                list = ScriptableObject.CreateInstance<NetworkPrefabsList>();
+                AssetDatabase.CreateAsset(list, NetworkPrefabsPath);
+            }
+            foreach (GameObject prefab in prefabs)
+            {
+                if (!list.Contains(prefab))
+                {
+                    list.Add(new NetworkPrefab { Prefab = prefab });
+                }
+            }
+            EditorUtility.SetDirty(list);
+            return list;
+        }
+
+        static GameObject Primitive(PrimitiveType type, string name, Transform parent, Vector3 localPosition, Vector3 localScale, Material material, bool keepCollider = false)
+        {
+            GameObject go = GameObject.CreatePrimitive(type);
+            go.name = name;
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPosition;
+            go.transform.localScale = localScale;
+            go.GetComponent<Renderer>().sharedMaterial = material;
+            if (!keepCollider)
+            {
+                Object.DestroyImmediate(go.GetComponent<Collider>());
+            }
+            return go;
+        }
+
+        static GameObject SavePrefab(GameObject instance, string name)
+        {
+            string path = $"{PrefabDir}/{name}.prefab";
+            GameObject prefab = PrefabUtility.SaveAsPrefabAsset(instance, path);
+            Object.DestroyImmediate(instance);
+            return prefab;
+        }
+
+        static T LoadOrCreate<T>(string path, System.Action<T> setDefaults) where T : ScriptableObject
+        {
+            var asset = AssetDatabase.LoadAssetAtPath<T>(path);
+            if (asset != null)
+            {
+                return asset;
+            }
+            asset = ScriptableObject.CreateInstance<T>();
+            setDefaults(asset);
+            AssetDatabase.CreateAsset(asset, path);
+            return asset;
+        }
+
+        static void CreateMaterials()
+        {
+            s_Cobble = Mat("Cobblestone", new Color(0.16f, 0.15f, 0.14f), smoothness: 0.35f);
+            s_Brick = Mat("SootBrick", new Color(0.22f, 0.13f, 0.1f));
+            s_Iron = Mat("WroughtIron", new Color(0.12f, 0.12f, 0.13f), metallic: 0.8f, smoothness: 0.45f);
+            s_Brass = Mat("Brass", new Color(0.78f, 0.58f, 0.25f), metallic: 0.9f, smoothness: 0.6f);
+            s_Coat = Mat("LamplighterCoat", new Color(0.18f, 0.2f, 0.24f));
+            s_Soot = Mat("Soot", new Color(0.03f, 0.03f, 0.035f), smoothness: 0.1f);
+            s_Crate = Mat("Crate", new Color(0.3f, 0.22f, 0.14f));
+            s_GlowAmber = Mat("GlowAmber", Amber, emission: Amber * 4f);
+            s_GlowTeal = Mat("GlowTeal", new Color(0.3f, 0.9f, 0.8f), emission: new Color(0.3f, 0.9f, 0.8f) * 3f);
+            s_GlowEmber = Mat("GlowEmber", new Color(1f, 0.35f, 0.1f), emission: new Color(1f, 0.35f, 0.1f) * 3f);
+        }
+
+        static Material Mat(string name, Color color, float metallic = 0f, float smoothness = 0.2f, Color? emission = null)
+        {
+            string path = $"{MaterialDir}/{name}.mat";
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat == null)
+            {
+                Shader shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+                mat = new Material(shader);
+                AssetDatabase.CreateAsset(mat, path);
+            }
+            mat.SetColor("_BaseColor", color);
+            mat.SetColor("_Color", color);
+            mat.SetFloat("_Metallic", metallic);
+            mat.SetFloat("_Smoothness", smoothness);
+            if (emission.HasValue)
+            {
+                mat.EnableKeyword("_EMISSION");
+                mat.SetColor("_EmissionColor", emission.Value);
+                mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+            }
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
+        static void EnsureFolder(string path)
+        {
+            if (AssetDatabase.IsValidFolder(path))
+            {
+                return;
+            }
+            string parent = Path.GetDirectoryName(path).Replace('\\', '/');
+            EnsureFolder(parent);
+            AssetDatabase.CreateFolder(parent, Path.GetFileName(path));
+        }
+
+        static void AddSceneToBuildSettings(string path)
+        {
+            var scenes = new List<EditorBuildSettingsScene>(EditorBuildSettings.scenes);
+            scenes.RemoveAll(s => s.path == path);
+            scenes.Insert(0, new EditorBuildSettingsScene(path, true));
+            EditorBuildSettings.scenes = scenes.ToArray();
+        }
+    }
+}

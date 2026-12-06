@@ -14,8 +14,13 @@ Lumenfall is built in **Unity 6 (URP)** with **Netcode for GameObjects** for onl
 Unity Hub only creates projects in a new, empty folder, so create the project first and then connect it to this repo.
 
 1. Unity Hub → *New project* → template **Universal 3D** (URP) → name `Lumenfall` → pick a location such as `C:\Dev` → *Create project*.
-2. Close Unity once it finishes opening.
-3. In a terminal, in the new project folder (e.g. `C:\Dev\Lumenfall`):
+2. When Unity opens, install the packages the code needs, **before** pulling the code (otherwise Unity shows compile errors until they're in). *Window → Package Manager → Unity Registry*, install any that aren't already there:
+   - **Netcode for GameObjects** (`com.unity.netcode.gameobjects`, 2.x)
+   - **AI Navigation** (`com.unity.ai.navigation`)
+   - **Input System** (`com.unity.inputsystem`). If Unity asks to enable the new input backend and restart, say yes.
+   - Optional, for testing co-op on one PC: **Multiplayer Play Mode** (`com.unity.multiplayer.playmode`).
+3. Close Unity.
+4. In a terminal, in the new project folder (e.g. `C:\Dev\Lumenfall`):
 
    ```bash
    git init -b main

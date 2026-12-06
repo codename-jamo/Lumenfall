@@ -1,0 +1,115 @@
+using Lumenfall.Run;
+using Lumenfall.Traps;
+using Unity.Netcode;
+using UnityEngine;
+
+namespace Lumenfall.Player
+{
+    /// <summary>
+    /// Builds traps on sockets. The owner looks at an empty socket and presses 1 or 2;
+    /// the server checks distance, occupancy and aether, then spawns the trap.
+    /// </summary>
+    [RequireComponent(typeof(PlayerAvatar))]
+    public class PlayerBuilder : NetworkBehaviour
+    {
+        [Tooltip("Trap choices in key order: index 0 = key 1, index 1 = key 2.")]
+        public TrapDefinition[] trapOptions;
+
+        public float reach = 5f;
+        public float maxAngle = 40f;
+
+        PlayerAvatar m_Avatar;
+
+        /// <summary>Owner only. The empty socket the player is looking at, for the HUD prompt.</summary>
+        public TrapSocket TargetSocket { get; private set; }
+
+        void Awake()
+        {
+            m_Avatar = GetComponent<PlayerAvatar>();
+        }
+
+        void Update()
+        {
+            if (!IsSpawned || !IsOwner)
+            {
+                return;
+            }
+
+            TargetSocket = m_Avatar.IsAlive ? FindTargetSocket() : null;
+            if (TargetSocket == null)
+            {
+                return;
+            }
+
+            if (PrototypeInput.Build1Pressed)
+            {
+                BuildRpc(TargetSocket.id, 0);
+            }
+            else if (PrototypeInput.Build2Pressed)
+            {
+                BuildRpc(TargetSocket.id, 1);
+            }
+        }
+
+        TrapSocket FindTargetSocket()
+        {
+            TrapSocket best = null;
+            float bestScore = float.MaxValue;
+            Vector3 eye = m_Avatar.AimOrigin;
+            Vector3 aim = m_Avatar.AimDirection;
+            foreach (TrapSocket socket in TrapSocket.All)
+            {
+                if (socket.IsOccupied)
+                {
+                    continue;
+                }
+                Vector3 offset = socket.transform.position - eye;
+                float distance = offset.magnitude;
+                if (distance > reach + 1.5f)
+                {
+                    continue;
+                }
+                float angle = Vector3.Angle(aim, offset);
+                if (angle > maxAngle)
+                {
+                    continue;
+                }
+                float score = angle + distance * 2f;
+                if (score < bestScore)
+                {
+                    bestScore = score;
+                    best = socket;
+                }
+            }
+            return best;
+        }
+
+        [Rpc(SendTo.Server)]
+        void BuildRpc(int socketId, int optionIndex)
+        {
+            if (!m_Avatar.IsAlive || trapOptions == null || optionIndex < 0 || optionIndex >= trapOptions.Length)
+            {
+                return;
+            }
+            TrapSocket socket = TrapSocket.Get(socketId);
+            TrapDefinition option = trapOptions[optionIndex];
+            if (socket == null || option == null || option.prefab == null || socket.IsOccupied)
+            {
+                return;
+            }
+            if (Vector3.Distance(socket.transform.position, transform.position) > reach + 2.5f)
+            {
+                return;
+            }
+            RunDirector director = RunDirector.Instance;
+            if (director == null || !director.TrySpendAether(option.aetherCost))
+            {
+                return;
+            }
+
+            GameObject instance = Instantiate(option.prefab, socket.transform.position, socket.transform.rotation);
+            instance.GetComponent<Trap>().AssignSocket(socketId);
+            instance.GetComponent<NetworkObject>().Spawn(true);
+        }
+    }
+}
