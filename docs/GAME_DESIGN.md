@@ -1,10 +1,10 @@
-# Lanternfall — Game Design Document
+# Lumenfall — Game Design Document
 
 *Last updated: 2026-12-06. The live working copy is the Claude doc; this file is a snapshot.*
 
 ## Overview
 
-Lanternfall is a gaslamp-steampunk co-op first-person roguelite for 1–4 players. You push back a living black smog, claim districts with arc-lamp beacons, and defend everything you own with clockwork traps and steam-powered guns each night. "Lanternfall" is a working title: small itch.io games already use the name, so it changes before any store page.
+Lumenfall is a gaslamp-steampunk co-op first-person roguelite for 1–4 players. You push back a living black smog, claim districts with arc-lamp beacons, and defend everything you own with clockwork traps and steam-powered guns each night. "Lumenfall" is the current title. Other games already use it, including roguelites on Steam, so it needs a trademark check before any store page.
 
 **Setting:** Lumenport was a Victorian industrial harbor city powered by the great Aether Engine. When the Engine cracked, the **Murk** poured out: a living smog that swallowed the streets and twisted the people and machines inside it. You are lamplighters of the last Guild, engineers who relight the city district by district. The tone is gaslamp horror: fog, soot and dread in the dark, and warm brass and hissing gaslight inside the zones you hold.
 
@@ -310,5 +310,5 @@ The phases have no dates yet. They depend on how much time you can put in each w
 - [ ] Hub: keep the Guild Lighthouse, or make it a walking steam engine you rebuild (the Colossus idea)?
 - [ ] Budget for art packs, a Unity subscription and tools.
 - [ ] Hours per week available for playtesting and editor work.
-- [ ] Final name. "Lanternfall" is taken by small itch.io games.
+- [ ] Confirm the name. "Lumenfall" is also used by several existing games, including roguelites on Steam: keep it, add a subtitle, or pick a new name before the store page.
 - [ ] Run length: is 45–60 minutes right, or should it be shorter for co-op sessions?
