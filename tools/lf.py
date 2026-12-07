@@ -8,6 +8,7 @@
     python tools/lf.py smoke            # headless host (-smoketest) + client, checks the run loop
     python tools/lf.py shot             # screenshot of a windowed host (never steals focus)
     python tools/lf.py check            # compile + test + scene (+ player + smoke with --full)
+    python tools/lf.py package          # playtest archive to send to friends (Builds/Lumenfall-playtest.tar.xz)
     python tools/lf.py mcp <tool> [json]  # call any MCP for Unity tool on the open editor
     python tools/lf.py worktree add <name> # separate checkout for a parallel agent (outside OneDrive)
     python tools/lf.py clean-generated     # reset generated scene/prefabs before committing on an agent branch
@@ -405,6 +406,20 @@ def cmd_shot(args):
     return 0
 
 
+def cmd_package(args):
+    """Builds the player and packs it as Builds/Lumenfall-playtest.tar.xz (max LZMA: ~27 MB, small enough to
+    send in chat). Windows 11 opens it with Extract All; 7-Zip on Windows 10."""
+    import lzma
+    import tarfile
+    ensure_player(args)
+    out = os.path.join(BUILDS, "Lumenfall-playtest.tar.xz")
+    keep = lambda ti: None if "DontShip" in ti.name else ti  # Unity's debug folder, not for players
+    with tarfile.open(out, "w:xz", preset=9 | lzma.PRESET_EXTREME) as t:
+        t.add(os.path.dirname(PLAYER), arcname="Lumenfall", filter=keep)
+    log(f"[lf] package: {out} ({os.path.getsize(out) / 1048576:.1f} MB)")
+    return 0
+
+
 def cmd_check(args):
     steps = [("compile", cmd_compile), ("test", cmd_test), ("scene", cmd_scene)]
     if args.full:
@@ -516,6 +531,8 @@ def main():
     sh.add_argument("--smoketest", action="store_true", help="raise a beacon and stand in front of it")
     sh.add_argument("--out")
     sh.add_argument("--build", action="store_true")
+    pk = sub.add_parser("package")
+    pk.add_argument("--build", action="store_true", help="rebuild the player first")
     c = sub.add_parser("check")
     c.add_argument("--full", action="store_true", help="also rebuild the player and run the smoke test")
     c.add_argument("--mode", default="EditMode")

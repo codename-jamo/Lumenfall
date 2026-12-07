@@ -34,6 +34,7 @@ One command per check; exit code 0 = pass. Use these instead of raw Unity comman
 | `smoke [--build] [--online] [--seconds N]` | Headless host (`-smoketest`) + client: runs the claim/night loop, checks the client sees the right objects. `--online` connects through Unity Relay with a join code |
 | `shot [--smoketest]` | Screenshot of a windowed host to `Builds/screenshots/` (never takes focus) |
 | `check [--full]` | compile + test + scene (`--full`: + player build + smoke) |
+| `package [--build]` | Playtest archive `Builds/Lumenfall-playtest.tar.xz` (~27 MB, sendable in chat) |
 | `mcp <tool> [json]` | Call any MCP for Unity tool on the open editor |
 | `worktree add/remove/list <name>` | Separate checkout for a parallel agent in `~/LumenfallWorktrees` (outside OneDrive), package cache copied in |
 | `clean-generated` | Reset generated scene/prefabs/materials to the committed version (agent branches run this before committing) |

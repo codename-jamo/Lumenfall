@@ -46,7 +46,7 @@ namespace Lumenfall.EditorTools
                     scenes = scenes,
                     locationPathName = PlayerPath,
                     target = BuildTarget.StandaloneWindows64,
-                    options = BuildOptions.None,
+                    options = BuildOptions.CompressWithLz4HC, // smaller download for playtesters
                 });
                 if (report.summary.result != BuildResult.Succeeded)
                 {
