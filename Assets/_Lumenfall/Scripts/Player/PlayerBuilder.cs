@@ -49,7 +49,7 @@ namespace Lumenfall.Player
             }
 
             TargetSocket = m_Avatar.IsAlive ? FindTargetSocket() : null;
-            if (TargetSocket == null || !TargetSocket.ZoneOwned)
+            if (TargetSocket == null || !TargetSocket.ZoneOwned || Upgrades.PlayerUpgrades.LocalDraftOpen) // 1/2 pick upgrade cards while a draft is open
             {
                 return;
             }

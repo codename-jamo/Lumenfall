@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d2310440899066e4e924a3d2c5c3960b, type: 3}
+  m_Name: Upgrade_QuickBoots
+  m_EditorClassIdentifier: Lumenfall.Runtime::Lumenfall.Upgrades.UpgradeDefinition
+  id: quick_boots
+  displayName: Quick Boots
+  description: Sprung brass heels. +12% move speed.
+  stat: 1
+  mode: 1
+  amount: 0.12
+  maxStacks: 3

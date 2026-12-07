@@ -4,6 +4,7 @@ using Lumenfall.Combat;
 using Lumenfall.Enemies;
 using Lumenfall.Player;
 using Lumenfall.Traps;
+using Lumenfall.Upgrades;
 using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.AI;
@@ -108,7 +109,13 @@ namespace Lumenfall.Run
                     break;
 
                 case RunPhase.Dawn:
-                    if (now >= m_PhaseEndsAt.Value) StartDusk(m_Night.Value + 1);
+                    // Ends when everyone has drafted an upgrade, or at the timeout (auto-picking for the rest).
+                    float dawnElapsed = WaveMath.DawnSeconds - (float)(m_PhaseEndsAt.Value - now);
+                    if (WaveMath.DawnOver(dawnElapsed, PlayerUpgrades.OpenDraftCount))
+                    {
+                        PlayerUpgrades.AutoPickOpenDraftsServer();
+                        StartDusk(m_Night.Value + 1);
+                    }
                     break;
 
                 case RunPhase.Victory:
@@ -135,6 +142,7 @@ namespace Lumenfall.Run
         void StartRun()
         {
             ClearWorld();
+            PlayerUpgrades.ResetAllServer();
             m_Aether.Value = WaveMath.StartingAether;
             Beacon hearth = Beacon.Hearth;
             if (hearth != null)
@@ -229,6 +237,7 @@ namespace Lumenfall.Run
                 if (site.State == SiteState.Owned) site.Health.Heal(site.Health.Max * 0.3f);
             }
             SetPhase(RunPhase.Dawn, WaveMath.DawnSeconds);
+            PlayerUpgrades.OpenDraftsServer();
         }
 
         /// <summary>Server only. Adds shared aether (nest bounties).</summary>

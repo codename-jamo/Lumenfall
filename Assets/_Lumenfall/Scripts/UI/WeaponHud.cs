@@ -25,7 +25,7 @@ namespace Lumenfall.UI
             const float width = 300f;
             const float line = 26f;
             float x = Screen.width - width - 14f;
-            float y = Screen.height - 40f - line * weapon.Count - 18f;
+            float y = Screen.height - 66f - line * weapon.Count - 18f; // clear of the "Upgrades:" line below
             int current = weapon.CurrentIndex;
             for (int i = 0; i < weapon.Count; i++)
             {

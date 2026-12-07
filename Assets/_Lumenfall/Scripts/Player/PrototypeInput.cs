@@ -67,5 +67,22 @@ namespace Lumenfall.Player
                 return y > 0.01f ? 1 : y < -0.01f ? -1 : 0;
             }
         }
+
+        /// <summary>
+        /// Card 1, 2 or 3 pressed this frame (0 if none) for the Dawn upgrade draft. Works with the mouse
+        /// freed too, so you can pick by key or Esc and click.
+        /// </summary>
+        public static int DraftKeyPressed
+        {
+            get
+            {
+                Keyboard k = Keyboard.current;
+                if (k == null) return 0;
+                if (k.digit1Key.wasPressedThisFrame || k.numpad1Key.wasPressedThisFrame) return 1;
+                if (k.digit2Key.wasPressedThisFrame || k.numpad2Key.wasPressedThisFrame) return 2;
+                if (k.digit3Key.wasPressedThisFrame || k.numpad3Key.wasPressedThisFrame) return 3;
+                return 0;
+            }
+        }
     }
 }

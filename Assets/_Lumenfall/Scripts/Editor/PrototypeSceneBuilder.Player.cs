@@ -141,6 +141,7 @@ namespace Lumenfall.EditorTools
             weapon.models = new[] { gun, scattergun };
             weapon.muzzles = new[] { muzzle, scatterMuzzle };
             builder.trapOptions = new[] { grinder, vent };
+            AddUpgrades(root);
             return root;
         }
 

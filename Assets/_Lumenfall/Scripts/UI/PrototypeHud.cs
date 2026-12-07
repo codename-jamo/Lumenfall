@@ -118,7 +118,8 @@ namespace Lumenfall.UI
                 Cursor.visible = true;
             }
             else if (m != null && m.leftButton.wasPressedThisFrame && PlayerAvatar.Local != null
-                     && Cursor.lockState != CursorLockMode.Locked && !IsPointerOverMenu(m.position.ReadValue()))
+                     && Cursor.lockState != CursorLockMode.Locked && !IsPointerOverMenu(m.position.ReadValue())
+                     && !Upgrades.PlayerUpgrades.LocalDraftOpen) // that click picks a card; relocking would also fire
             {
                 Cursor.lockState = CursorLockMode.Locked;
                 Cursor.visible = false;
@@ -156,7 +157,7 @@ namespace Lumenfall.UI
             }
 
             DrawVignettes();
-            DrawWorldMarkers();
+            if (!Upgrades.PlayerUpgrades.LocalDraftOpen) DrawWorldMarkers(); // markers would cover the cards
             DrawDamageNumbers();
             DrawRunInfo();
             DrawPlayerInfo();
@@ -475,7 +476,7 @@ namespace Lumenfall.UI
                 GUI.Label(new Rect(0, cy + 70, Screen.width, 30),
                     $"This zone is dark — raise the {BeaconSiteSpot.NameOf(socket.zone)} beacon to build here", m_Center);
             }
-            else if (socket != null && builder.trapOptions != null)
+            else if (socket != null && builder.trapOptions != null && !Upgrades.PlayerUpgrades.LocalDraftOpen)
             {
                 string prompt = "Socket:";
                 for (int i = 0; i < builder.trapOptions.Length; i++)

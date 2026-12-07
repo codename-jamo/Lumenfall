@@ -8,7 +8,11 @@ namespace Lumenfall.Run
         public const int NightsPerRun = 5;
         public const int StartingAether = 150;
         public const int DawnAetherBonus = 60;
-        public const float DawnSeconds = 12f;
+        /// <summary>Longest a Dawn lasts: the upgrade draft auto-picks for anyone still choosing.</summary>
+        public const float DawnSeconds = 25f;
+
+        /// <summary>Shortest Dawn, so the payout and draft register even when everyone picks at once.</summary>
+        public const float DawnMinSeconds = 3f;
         public const float EndScreenSeconds = 10f;
 
         /// <summary>Aether each owned beacon (Gas Main) pays at dawn.</summary>
@@ -60,6 +64,15 @@ namespace Lumenfall.Run
         {
             // Dusk is for scouting and claiming nests now, not only building.
             return night <= 1 ? 90f : 60f;
+        }
+
+        /// <summary>
+        /// Dawn ends once every open upgrade draft has been picked (after a short minimum), or at the timeout.
+        /// </summary>
+        public static bool DawnOver(float elapsedSeconds, int openDrafts)
+        {
+            if (elapsedSeconds >= DawnSeconds) return true;
+            return openDrafts <= 0 && elapsedSeconds >= DawnMinSeconds;
         }
 
         /// <summary>Seconds between spawns; nights get denser.</summary>
