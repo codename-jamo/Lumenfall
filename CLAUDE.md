@@ -35,7 +35,8 @@ One command per check; exit code 0 = pass. Use these instead of raw Unity comman
 | `shot [--smoketest]` | Screenshot of a windowed host to `Builds/screenshots/` (never takes focus) |
 | `check [--full]` | compile + test + scene (`--full`: + player build + smoke) |
 | `mcp <tool> [json]` | Call any MCP for Unity tool on the open editor |
-| `worktree add/remove/list <name>` | Separate checkout for a parallel agent in `~/LumenfallWorktrees` (outside OneDrive), Unity Library copied in |
+| `worktree add/remove/list <name>` | Separate checkout for a parallel agent in `~/LumenfallWorktrees` (outside OneDrive), package cache copied in |
+| `clean-generated` | Reset generated scene/prefabs/materials to the committed version (agent branches run this before committing) |
 
 If the Unity editor has this project open, commands go through MCP for Unity (`.mcp.json`, http://127.0.0.1:8080/mcp) in seconds; otherwise Unity runs headless (minutes). Don't close the user's editor to get headless mode; MCP is the point. Logs land in `Builds/logs/`.
 
@@ -44,7 +45,7 @@ Run `check` before every commit and `check --full` before merging into `main`. P
 ## Working as a team of agents
 Agent definitions live in `.claude/agents/`: `gameplay-engineer` (builds one feature), `qa-verifier` (verifies, never edits), `code-reviewer` (reviews diffs, read-only).
 1. The lead session splits a milestone into independent features (ones that mostly touch different systems/partial files).
-2. Per feature: `python tools/lf.py worktree add <name>` (branch `agent/<name>`), then a `gameplay-engineer` works and commits only in that worktree, headless.
+2. Per feature: `python tools/lf.py worktree add <name>` (branch `agent/<name>`), then a `gameplay-engineer` works and commits only in that worktree, headless. Agent branches commit source only (`lf.py clean-generated` before each commit), never the generated scene/prefabs.
 3. `qa-verifier` and `code-reviewer` check each branch. Fix what they find on the same branch.
-4. The lead merges into the integration branch one at a time, runs `check --full` after each merge, then `worktree remove`.
+4. The lead merges into the integration branch one at a time, runs `lf.py scene` and `check --full`, commits the regenerated output, then `worktree remove`.
 Parallel smoke tests pick random ports, so they don't collide. Only the main checkout talks to the open editor.

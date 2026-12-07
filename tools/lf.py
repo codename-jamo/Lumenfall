@@ -10,6 +10,7 @@
     python tools/lf.py check            # compile + test + scene (+ player + smoke with --full)
     python tools/lf.py mcp <tool> [json]  # call any MCP for Unity tool on the open editor
     python tools/lf.py worktree add <name> # separate checkout for a parallel agent (outside OneDrive)
+    python tools/lf.py clean-generated     # reset generated scene/prefabs before committing on an agent branch
 
 If the Unity editor has THIS project open, commands go through MCP for Unity (http://127.0.0.1:8080/mcp)
 so nobody has to close it. Otherwise Unity runs headless (-batchmode). Exit code 0 means pass.
@@ -383,6 +384,26 @@ def cmd_check(args):
     return 0
 
 
+# Files the scene builder (or Unity itself) rewrites on every build. Agent branches don't commit them, so
+# parallel branches never conflict on churn; the lead regenerates and commits them once after merging.
+GENERATED = [
+    "Assets/_Lumenfall/Scenes", "Assets/_Lumenfall/Prefabs", "Assets/_Lumenfall/Materials",
+    "Assets/_Lumenfall/Settings", "Assets/_Lumenfall/Art/Fx", "Assets/DefaultNetworkPrefabs.asset",
+    "Assets/Settings/UniversalRenderPipelineGlobalSettings.asset", "ProjectSettings/EditorBuildSettings.asset",
+]
+
+
+def cmd_clean_generated(_):
+    """Reverts generated output to the committed version (run before committing on an agent branch)."""
+    existing = [p for p in GENERATED if os.path.exists(os.path.join(ROOT, p))]
+    tracked = subprocess.run(["git", "ls-files", "--", *existing], cwd=ROOT, capture_output=True, text=True).stdout.split()
+    if tracked:
+        subprocess.run(["git", "checkout", "--", *existing], cwd=ROOT, capture_output=True)
+    subprocess.run(["git", "clean", "-fdq", "--", *existing], cwd=ROOT)
+    log("[lf] clean-generated: generated scene/prefabs/materials/settings reset to the committed version")
+    return 0
+
+
 WORKTREES = os.environ.get("LUMENFALL_WORKTREES", os.path.join(os.path.expanduser("~"), "LumenfallWorktrees"))
 
 
@@ -411,14 +432,17 @@ def cmd_worktree(args):
     r = git("worktree", "add", path, branch) if exists else git("worktree", "add", "-b", branch, path, base)
     if r.returncode != 0:
         sys.exit(r.stderr)
-    src = os.path.join(ROOT, "Library")
-    if os.path.isdir(src) and not os.path.isdir(os.path.join(path, "Library")):
-        log("[lf] copying Unity Library (saves a full re-import) ...")
+    # Copy only the package cache (the big download). Copying the asset database from a running
+    # editor gives an inconsistent snapshot: headless builds then save prefabs with broken script refs.
+    src = os.path.join(ROOT, "Library", "PackageCache")
+    if os.path.isdir(src) and not os.path.isdir(os.path.join(path, "Library", "PackageCache")):
+        log("[lf] copying Unity package cache (skips re-downloading packages) ...")
         # robocopy exit codes below 8 mean success.
-        rc = subprocess.run(["robocopy", src, os.path.join(path, "Library"), "/E", "/MT:16", "/NFL", "/NDL", "/NJH", "/NJS", "/NP",
-                             "/XF", "*lock*", "ArtifactDB-lock"], capture_output=True).returncode
+        rc = subprocess.run(["robocopy", src, os.path.join(path, "Library", "PackageCache"), "/E", "/MT:16", "/NFL", "/NDL", "/NJH", "/NJS", "/NP",
+                             # Exclude only Unity's own lock files (a "*lock*" pattern also drops ColorBlock.cs etc.).
+                             "/XF", "ArtifactDB-lock", "SourceAssetDB-lock"], capture_output=True).returncode
         if rc >= 8:
-            log(f"[lf] Library copy failed (robocopy {rc}); Unity will re-import on first run")
+            log(f"[lf] package cache copy failed (robocopy {rc}); Unity will download packages on first run")
     log(f"[lf] worktree ready: {path} on branch {branch} (from {base})")
     log(f"[lf] run tools there with: python \"{os.path.join(path, 'tools', 'lf.py')}\" check")
     return 0
@@ -450,6 +474,7 @@ def main():
     c.add_argument("--full", action="store_true", help="also rebuild the player and run the smoke test")
     c.add_argument("--mode", default="EditMode")
     c.add_argument("--seconds", type=int, default=130)
+    sub.add_parser("clean-generated")
     w = sub.add_parser("worktree")
     w.add_argument("action", choices=["add", "remove", "list"])
     w.add_argument("name", nargs="?")
@@ -459,7 +484,7 @@ def main():
     m.add_argument("tool")
     m.add_argument("json", nargs="?")
     args = p.parse_args()
-    sys.exit(globals()["cmd_" + args.command](args))
+    sys.exit(globals()["cmd_" + args.command.replace("-", "_")](args))
 
 
 if __name__ == "__main__":

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.IO;
 using Lumenfall.Beacons;
 using Lumenfall.Combat;
@@ -128,22 +129,17 @@ namespace Lumenfall.EditorTools
         static void FixNetworkPrefabIds(params GameObject[] prefabs)
         {
             // NetworkObject.OnValidate (internal) computes GlobalObjectIdHash from the object's GlobalObjectId;
-            // on a prefab asset that is the asset's own id. Calling it directly also works in batch mode.
-            var validate = typeof(NetworkObject).GetMethod("OnValidate",
-                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
+            // on a prefab asset that is the asset's own id, so it's stable across rebuilds and machines.
+            const System.Reflection.BindingFlags Any = System.Reflection.BindingFlags.Instance
+                | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
+            var validate = typeof(NetworkObject).GetMethod("OnValidate", Any);
+            var hashField = typeof(NetworkObject).GetField("GlobalObjectIdHash", Any);
             var seen = new Dictionary<uint, string>();
             foreach (GameObject prefab in prefabs)
             {
                 var networkObject = prefab.GetComponent<NetworkObject>();
-                var so = new SerializedObject(networkObject);
-                so.FindProperty("m_InScenePlaced").boolValue = false;
-                so.FindProperty("InScenePlacedSourceGlobalObjectIdHash").uintValue = 0;
-                so.FindProperty("SceneMigrationSynchronization").boolValue = true;
-                so.ApplyModifiedPropertiesWithoutUndo();
                 validate?.Invoke(networkObject, null);
-                EditorUtility.SetDirty(networkObject);
-
-                uint hash = new SerializedObject(networkObject).FindProperty("GlobalObjectIdHash").uintValue;
+                uint hash = hashField != null ? (uint)hashField.GetValue(networkObject) : 0;
                 if (hash == 0)
                 {
                     throw new System.InvalidOperationException($"Network prefab {prefab.name} has no GlobalObjectIdHash");
@@ -153,8 +149,35 @@ namespace Lumenfall.EditorTools
                     throw new System.InvalidOperationException($"Network prefabs {other} and {prefab.name} share GlobalObjectIdHash {hash}");
                 }
                 seen[hash] = prefab.name;
+
+                // Write through SerializedObject and save the prefab explicitly: in batch mode a field set
+                // by OnValidate plus SetDirty/SaveAssets never reaches the file.
+                var so = new SerializedObject(networkObject);
+                so.FindProperty("GlobalObjectIdHash").uintValue = hash;
+                so.FindProperty("m_InScenePlaced").boolValue = false;
+                so.FindProperty("InScenePlacedSourceGlobalObjectIdHash").uintValue = 0;
+                so.FindProperty("SceneMigrationSynchronization").boolValue = true;
+                so.ApplyModifiedPropertiesWithoutUndo();
+                PrefabUtility.SavePrefabAsset(prefab);
+
+                // Trust but verify: the id clients will use is the one in the file. Headless (batch mode)
+                // Unity saves this field as 0 regardless, so write it into the prefab's YAML directly; the
+                // value is deterministic (derived from the prefab's asset GUID), identical to the editor's.
+                string path = AssetDatabase.GetAssetPath(prefab);
+                var idLine = new System.Text.RegularExpressions.Regex(@"^(\s*)GlobalObjectIdHash: \d+\s*$",
+                    System.Text.RegularExpressions.RegexOptions.Multiline);
+                string text = System.IO.File.ReadAllText(path);
+                if (!text.Contains($"GlobalObjectIdHash: {hash}\n") && idLine.IsMatch(text))
+                {
+                    System.IO.File.WriteAllText(path, idLine.Replace(text, m => $"{m.Groups[1].Value}GlobalObjectIdHash: {hash}\n", 1));
+                    AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+                }
+                if (!System.IO.File.ReadAllText(path).Contains($"GlobalObjectIdHash: {hash}"))
+                {
+                    throw new System.InvalidOperationException($"{path} was saved without its Netcode id {hash}");
+                }
             }
-            AssetDatabase.SaveAssets();
+            Debug.Log("[Builder] Network prefab ids: " + string.Join(", ", seen.Select(kv => $"{kv.Value}={kv.Key}")));
         }
 
         static NetworkPrefabsList RegisterNetworkPrefabs(params GameObject[] prefabs)

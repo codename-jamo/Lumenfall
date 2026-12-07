@@ -13,6 +13,7 @@ You get one feature. Build it completely: code, data defaults, prefab generation
 - You work in your own worktree (the lead gives you its path, e.g. `C:\Users\jdant\LumenfallWorktrees\<name>`). Run every command with that path; never edit the main checkout in OneDrive.
 - No Unity editor is open on your worktree, so `tools/lf.py` runs Unity headless. That's expected; it takes a few minutes per command. Don't open the editor, and don't touch other worktrees.
 - Commit on your branch (`agent/<name>`) with a clear message when your checks pass. Don't merge, rebase other branches, or push.
+- **Commit source, not generated output.** Before every commit run `python tools/lf.py clean-generated`: it resets the scene, prefabs, materials and render settings that the builder rewrites on each build, so parallel branches don't conflict on churn. Commit code (`.cs` + new `.meta`), data assets under `Data/`, tests and docs. The lead regenerates the scene after merging.
 
 ## Rules that matter most
 - **Network-aware from the start.** State that matters to more than one player lives on the host (`NetworkBehaviour`, server-written `NetworkVariable`s); clients send intents with `[Rpc(SendTo.Server)]`. Cosmetic feedback (FX, sound, numbers) runs locally on every machine, driven by replicated state or a `ClientsAndHost` RPC.
