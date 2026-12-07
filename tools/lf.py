@@ -433,9 +433,20 @@ def cmd_worktree(args):
     branch = args.branch or f"agent/{args.name}"
 
     if args.action == "remove":
-        r = git("worktree", "remove", "--force", path)
-        log(r.stdout + r.stderr or f"[lf] removed {path} (branch {branch} kept)")
-        return r.returncode
+        git("worktree", "remove", "--force", path)
+        if os.path.exists(path):
+            # Unity leaves read-only files in Library that make git's delete fail partway.
+            import shutil, stat
+            def force(func, p, _exc):
+                os.chmod(p, stat.S_IWRITE)
+                func(p)
+            shutil.rmtree(path, onerror=force)
+        git("worktree", "prune")
+        if os.path.exists(path):
+            log(f"[lf] could not fully remove {path}")
+            return 1
+        log(f"[lf] removed {path} (branch {branch} kept)")
+        return 0
 
     os.makedirs(WORKTREES, exist_ok=True)
     base = args.base or git("rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
