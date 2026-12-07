@@ -1,6 +1,7 @@
 using System.Collections;
 using Lumenfall.Beacons;
 using Lumenfall.Lighting;
+using Lumenfall.Upgrades;
 using Unity.Netcode;
 using UnityEngine;
 
@@ -68,6 +69,8 @@ namespace Lumenfall.Run
                 me.Controller.enabled = true;
             }
 
+            StartCoroutine(DawnDraftChecks());
+
             while (true)
             {
                 yield return new WaitForSeconds(10f);
@@ -77,6 +80,67 @@ namespace Lumenfall.Run
                     $"{site.DisplayName} {site.State} {site.Health.Current:0}/{site.Health.Max:0}, Hearth {hearth?.Health.Current:0}, aether {run.Aether}");
             }
         }
+
+        /// <summary>
+        /// Host side: cuts Night 1 short (despawns the attackers after ~20 s) to reach Dawn, then drafts an
+        /// upgrade for the host's player through the same server path a real pick uses, and checks it applied.
+        /// The client's player is left to the Dawn timeout, which auto-picks for it.
+        /// </summary>
+        IEnumerator DawnDraftChecks()
+        {
+            RunDirector run = RunDirector.Instance;
+            while (run.Phase != RunPhase.Night) yield return new WaitForSeconds(0.5f);
+            float until = Time.time + 20f;
+            while (run.Phase == RunPhase.Night && Time.time < until) yield return new WaitForSeconds(0.5f);
+            if (run.Phase == RunPhase.Night)
+            {
+                Log($"Ending night {run.Night} early: despawning {run.EnemiesLeft} attackers");
+            }
+            while (run.Phase == RunPhase.Night)
+            {
+                var attackers = new System.Collections.Generic.List<Enemies.Enemy>(Enemies.Enemy.Alive);
+                foreach (Enemies.Enemy e in attackers)
+                {
+                    if (e != null && e.IsSpawned && !e.IsGuard) e.NetworkObject.Despawn(true);
+                }
+                yield return new WaitForSeconds(0.5f);
+            }
+            if (run.Phase != RunPhase.Dawn)
+            {
+                Log($"No dawn to draft at: phase {run.Phase}");
+                yield break;
+            }
+            yield return null;
+
+            foreach (PlayerUpgrades p in PlayerUpgrades.All)
+            {
+                DraftOffer o = p.Offer;
+                Log($"Player {p.OwnerClientId} offered: {Name(p, o.a)}, {Name(p, o.b)}, {Name(p, o.c)}");
+            }
+            // Leave the cards up a moment so `lf.py shot --smoketest` can catch the draft on screen.
+            yield return new WaitForSeconds(8f);
+            PlayerUpgrades me = PlayerUpgrades.Local;
+            if (me == null || !me.DraftOpen)
+            {
+                Log("Host player has no open draft");
+                yield break;
+            }
+            int pick = me.Offer.a;
+            UpgradeDefinition def = me.Definition(pick);
+            float before = me.CurrentValue(def.stat);
+            bool picked = me.TryPickServer(pick);
+            float after = me.CurrentValue(def.stat);
+            bool again = me.TryPickServer(pick); // the draft is closed now: must be rejected
+            Log($"Upgrade picked: {def.displayName} ({picked}), {def.stat} {before:0.##} -> {after:0.##}, " +
+                $"stacks {me.StacksOf(pick)}, health {me.GetComponent<Player.PlayerAvatar>().Health.Current:0}/{me.GetComponent<Player.PlayerAvatar>().Health.Max:0}, " +
+                $"second pick rejected {!again}, {(picked && after != before ? "APPLIED" : "NOT APPLIED")}");
+
+            while (run.Phase == RunPhase.Dawn) yield return new WaitForSeconds(0.25f);
+            Log($"Dawn over: {run.Phase} night {run.Night}, open drafts {PlayerUpgrades.OpenDraftCount}, " +
+                $"stacks per player: {string.Join(", ", System.Linq.Enumerable.Select(PlayerUpgrades.All, p => $"{p.OwnerClientId}={p.TotalStacks}"))}");
+        }
+
+        static string Name(PlayerUpgrades p, int index) => p.Definition(index)?.displayName ?? "-";
 
         /// <summary>
         /// Client side: checks that what the host spawned arrived as the right things. Catches broken
@@ -100,7 +164,10 @@ namespace Lumenfall.Run
                 int enemies = Enemies.Enemy.Alive.Count;
                 int wrong = 0;
                 foreach (Enemies.Enemy e in Enemies.Enemy.Alive) if (e.definition == null) wrong++;
-                Log($"[client] {run?.Phase} night {run?.Night}: enemies {enemies} ({wrong} without a definition), aether {run?.Aether}");
+                PlayerUpgrades mine = PlayerUpgrades.Local;
+                Log($"[client] {run?.Phase} night {run?.Night}: enemies {enemies} ({wrong} without a definition), aether {run?.Aether}, " +
+                    $"my upgrades {mine?.TotalStacks}, max health {mine?.CurrentValue(UpgradeStat.MaxHealth):0}, walk {mine?.CurrentValue(UpgradeStat.MoveSpeed):0.##}, " +
+                    $"max pressure {mine?.CurrentValue(UpgradeStat.MaxPressure):0}");
             }
         }
 

@@ -328,7 +328,7 @@ def cmd_smoke(args):
     host_text = open(host_log, encoding="utf-8", errors="replace").read()
     client_text = open(client_log, encoding="utf-8", errors="replace").read()
     for line in host_text.splitlines():
-        if line.startswith("[Run]") or line.startswith("[Smoke]"):
+        if line.startswith(("[Run]", "[Smoke]", "[Upgrades]")):
             log("  " + line)
     for line in client_text.splitlines():
         if line.startswith("[Smoke] [client]"):
@@ -338,6 +338,12 @@ def cmd_smoke(args):
     expect = ["[Smoke] Claim: True", "[Run] Night 1: Dusk"]
     if args.seconds >= 110:
         expect.append("[Run] Night 1: Night")
+    if args.seconds >= 130:  # the smoke test cuts night 1 short, then drafts an upgrade at dawn
+        expect.append("[Smoke] Upgrade picked:")
+        if "NOT APPLIED" in host_text:
+            problems.append("host upgrade pick did not change its stat")
+    if args.seconds >= 155:  # the client never picks: the dawn timeout must auto-pick for it
+        expect.append("auto-picked")
     problems += [f"missing expected log line: {e}" for e in expect if e not in host_text]
     # The client must see the right objects (catches broken network prefab ids).
     if "CLIENT OK" not in client_text:

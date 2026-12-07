@@ -14,6 +14,10 @@ namespace Lumenfall.Combat
         readonly NetworkVariable<float> m_Current = new NetworkVariable<float>(
             100f, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
+        // Replicated so clients' bars stay right when the server changes the max (enemy stats, upgrades).
+        readonly NetworkVariable<float> m_Max = new NetworkVariable<float>(
+            100f, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
         /// <summary>Server only. Raised after damage is applied: (this, amount actually applied).</summary>
         public event Action<Health, float> DamagedServer;
 
@@ -23,9 +27,9 @@ namespace Lumenfall.Combat
         /// <summary>Every machine. Raised when the replicated value changes: (previous, current). Use for feedback.</summary>
         public event Action<float, float> Changed;
 
-        public float Max => maxHealth;
+        public float Max => IsSpawned ? m_Max.Value : maxHealth;
         public float Current => m_Current.Value;
-        public float Fraction => maxHealth > 0f ? m_Current.Value / maxHealth : 0f;
+        public float Fraction => Max > 0f ? m_Current.Value / Max : 0f;
         public bool IsDead => m_Current.Value <= 0f;
 
         public override void OnNetworkSpawn()
@@ -33,6 +37,7 @@ namespace Lumenfall.Combat
             m_Current.OnValueChanged += OnCurrentChanged;
             if (IsServer)
             {
+                m_Max.Value = maxHealth;
                 m_Current.Value = maxHealth;
             }
         }
@@ -55,7 +60,27 @@ namespace Lumenfall.Combat
                 return;
             }
             maxHealth = max;
+            m_Max.Value = max;
             m_Current.Value = max;
+        }
+
+        /// <summary>
+        /// Server only. Changes the maximum without a refill: a raise heals by the difference, a cut clamps
+        /// current health (player upgrades).
+        /// </summary>
+        public void SetMaxServer(float max)
+        {
+            if (!IsServer || Mathf.Approximately(max, maxHealth) && Mathf.Approximately(m_Max.Value, max))
+            {
+                return;
+            }
+            float gained = max - maxHealth;
+            maxHealth = max;
+            m_Max.Value = max;
+            if (!IsDead)
+            {
+                m_Current.Value = Mathf.Clamp(m_Current.Value + Mathf.Max(0f, gained), 0f, max);
+            }
         }
 
         /// <summary>Server only. Applies damage and returns the amount applied.</summary>

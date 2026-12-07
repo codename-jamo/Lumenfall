@@ -133,6 +133,7 @@ namespace Lumenfall.EditorTools
             lantern.beam = beam;
             weapon.muzzle = muzzle;
             builder.trapOptions = new[] { grinder, vent };
+            AddUpgrades(root);
             return root;
         }
     }

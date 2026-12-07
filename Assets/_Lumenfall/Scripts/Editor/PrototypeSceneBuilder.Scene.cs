@@ -96,6 +96,7 @@ namespace Lumenfall.EditorTools
             menuCam.gameObject.AddComponent<AudioListener>();
             var hud = new GameObject("PrototypeHud").AddComponent<PrototypeHud>();
             hud.menuCamera = menuCam;
+            new GameObject("UpgradeDraftHud").AddComponent<UpgradeDraftHud>();
 
             EditorSceneManager.SaveScene(scene, ScenePath);
             AddSceneToBuildSettings(ScenePath);
