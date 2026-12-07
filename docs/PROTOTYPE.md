@@ -6,21 +6,21 @@ The first milestone from the design doc: prove that fighting with **light and tr
 
 | Area | What's there |
 | --- | --- |
-| Light | `LightField` with four levels (Dark, Dim, Lit, Blazing); two Lit sources stack to Blazing. Sources: lantern glow, lantern beam (cone), the Hearth, gas lamps |
+| Light | `LightField` with four levels (Dark, Dim, Lit, Blazing); two Lit sources stack to Blazing. Sources: lantern glow, lantern beam (cone), the Hearth, beacons, gas lamps. Buildings and walls (the `World` layer) block light |
 | Player | First-person movement (walk, sprint, jump), Steam Repeater hitscan rifle, brass lantern with pressure, arc beam and vent |
 | Traps | Gear Grinder (fast, low damage) and Steam Vent (slow, heavy, knockback). Stalled in the dark, half speed when Dim, overcharged when Blazing or hit by your beam |
-| Enemies | Soot Wisp (fast swarm, burns in light, heals in the dark) and Murk Husk (tank, shielded in the dark). They march on the Hearth and chase players who come close |
-| Beacon | The Hearth Engine. Lights the plaza, recharges lantern pressure. If it falls, the run is lost |
-| Run | 5 nights of Dusk (build, 60 s then 40 s) → Night (waves) → Dawn (+60 aether, Hearth repair). Shared aether from kills |
+| Enemies | Soot Wisp (fast swarm, burns in light, heals in the dark) and Murk Husk (tank, shielded in the dark). The night director sends each one at a beacon (often the weakest); they chase players who come close |
+| Beacons | The Hearth Engine lights the plaza and recharges lantern pressure; if it falls, the run is lost. Four **Murk Nests** hold the outer zones: get close and guardians wake; destroy the nest heart (+30 aether), then press E to raise an arc beacon (100 aether). A beacon lights its zone, unlocks its sockets and pays 25 aether at dawn, but each one makes nights 25% bigger. If it falls the zone goes dark; relighting costs 50 more each time |
+| Run | 5 nights of Dusk (scout, claim, build: 90 s then 60 s) → Night (waves) → Dawn (+60 aether plus beacon payouts, repairs). Shared aether from kills and nests |
 | Co-op | Host / Join by IP (Netcode for GameObjects). Movement is owner-authoritative; health, damage, AI, traps and aether run on the host |
-| Map | A plus-shaped Drowned Docks block: four 10 m lanes between warehouses, 12 trap sockets (3 per lane: in the Hearth's light, at its dim edge, and out by a gas lamp), Murk spawns at each lane's end |
+| Map | A 140 m Drowned Docks district: the Hearth plaza, four main streets, a ring street with the four beacon sites (Canal Quay, Warehouse Row, Fish Market, Chandlery), a canal crossed by three 6 m bridges, and warehouse blocks of varied height. 24 sockets: 8 in the Hearth's zone, 4 per outer zone (buildable once you hold it). The Murk pours in at the street ends, the dark ring corners and living nests |
 
 ## Build and run
 
 1. Finish `docs/SETUP.md` (project created, packages installed, code pulled).
 2. In Unity: **Lumenfall → Build Prototype Scene**. This generates materials, data assets, prefabs and `Assets/_Lumenfall/Scenes/Prototype.unity`. It's safe to re-run.
 3. Open `Prototype.unity`, press **Play**, click **Host**.
-4. To test co-op: either build the game (*File → Build And Run*) and click **Join** with `127.0.0.1` in the build, or use Multiplayer Play Mode to run a second player inside the editor. On a LAN, a friend joins with your local IP (port 7777). Builds also accept `-host` or `-join <ip>` on the command line to skip the menu (add `-batchmode -nographics` for a headless test instance).
+4. To test co-op: either build the game (*File → Build And Run*) and click **Join** with `127.0.0.1` in the build, or use Multiplayer Play Mode to run a second player inside the editor. On a LAN, a friend joins with your local IP (port 7777). Builds also accept `-host` or `-join <ip>` on the command line to skip the menu (add `-batchmode -nographics` for a headless test instance). On a host, `-smoketest` drives the territory loop with no input (destroys a nest, raises its beacon) and logs `[Smoke]` lines.
 
 ## Controls
 
@@ -30,10 +30,11 @@ The first milestone from the design doc: prove that fighting with **light and tr
 | Left mouse | Fire the Steam Repeater |
 | Right mouse (hold) | Arc beam: sears and slows enemies, overcharges traps, drains pressure |
 | F | Vent: dump 35 pressure in a scalding knockback burst |
-| 1 / 2 (looking at a socket) | Build Gear Grinder (50) / Steam Vent (75) |
+| 1 / 2 (looking at a socket) | Build Gear Grinder (50) / Steam Vent (75). Pads glow amber where you can build, teal in zones you don't hold |
+| E (near a cleared site) | Raise (or relight) its arc beacon |
 | Esc | Free the mouse (click to recapture) |
 
-Pressure recharges inside the Hearth's light and slowly drains outside it.
+Pressure recharges inside any beacon's light and slowly drains outside it. Markers on screen show the Hearth and every site; a pip at the screen edge points to ones out of view.
 
 ## Tuning
 
@@ -62,7 +63,7 @@ All of it is generated by **Build Prototype Scene**, so change the builder, not 
 
 ## Known gaps (on purpose, for now)
 
-- Light passes through walls (no occlusion).
-- Only one beacon; no claiming nests yet.
+- One beacon type (Gas Main); no Watchtower, Workshop or Chapel yet. No cable lines.
+- The map is one fixed layout, not shuffled modules.
 - No upgrades draft, no meta progression, no Steam relay (direct IP only).
 - Graybox visuals and IMGUI HUD.

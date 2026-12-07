@@ -41,5 +41,23 @@ namespace Lumenfall.Tests
         {
             Assert.Greater(WaveMath.DuskSeconds(1), WaveMath.DuskSeconds(2));
         }
+
+        [Test]
+        public void ClaimCost_RisesEachTimeABeaconFalls()
+        {
+            Assert.AreEqual(100, WaveMath.ClaimCost(0));
+            Assert.Greater(WaveMath.ClaimCost(1), WaveMath.ClaimCost(0));
+            Assert.Greater(WaveMath.ClaimCost(2), WaveMath.ClaimCost(1));
+            Assert.AreEqual(WaveMath.ClaimCost(0), WaveMath.ClaimCost(-3));
+        }
+
+        [Test]
+        public void Territory_IsIncomeAndLiability()
+        {
+            Assert.AreEqual(1f, WaveMath.TerritoryScale(0), 1e-5f);
+            Assert.Greater(WaveMath.TerritoryScale(2), WaveMath.TerritoryScale(1));
+            Assert.AreEqual(WaveMath.DawnAetherBonus, WaveMath.DawnPayout(0));
+            Assert.AreEqual(WaveMath.DawnAetherBonus + 2 * WaveMath.BeaconDawnPayout, WaveMath.DawnPayout(2));
+        }
     }
 }

@@ -89,10 +89,10 @@ namespace Lumenfall.Player
                 end = hit.point;
                 normal = hit.normal;
                 kind = HitKind.World;
-                Enemy enemy = hit.collider.GetComponentInParent<Enemy>();
-                if (enemy != null)
+                IDamageable target = hit.collider.GetComponentInParent<IDamageable>();
+                if (target != null && target.CanTakeDamage)
                 {
-                    kind = enemy.TakeDamage(damage) ? HitKind.Kill : HitKind.Enemy;
+                    kind = target.TakeDamage(damage) ? HitKind.Kill : HitKind.Enemy;
                 }
                 break;
             }

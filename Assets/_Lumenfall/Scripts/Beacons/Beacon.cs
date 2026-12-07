@@ -19,8 +19,22 @@ namespace Lumenfall.Beacons
         public bool isHearth;
         public LightSource lightSource;
 
+        // Off for a beacon site that hasn't been raised yet (or has fallen). The Hearth is always lit.
+        readonly NetworkVariable<bool> m_Lit = new NetworkVariable<bool>(true);
+
         public Health Health { get; private set; }
-        public bool IsAlive => Health != null && !Health.IsDead;
+
+        /// <summary>Lit and standing: gives light, gets attacked, counts as territory.</summary>
+        public bool IsAlive => Health != null && !Health.IsDead && m_Lit.Value;
+
+        /// <summary>Server only. Raises (true) or snuffs (false) the beacon.</summary>
+        public void SetLitServer(bool lit)
+        {
+            if (IsServer && m_Lit.Value != lit)
+            {
+                m_Lit.Value = lit;
+            }
+        }
 
         void Awake()
         {

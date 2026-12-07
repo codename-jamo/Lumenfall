@@ -11,6 +11,30 @@ namespace Lumenfall.Run
         public const float DawnSeconds = 12f;
         public const float EndScreenSeconds = 10f;
 
+        /// <summary>Aether each owned beacon (Gas Main) pays at dawn.</summary>
+        public const int BeaconDawnPayout = 25;
+
+        /// <summary>Aether the team gets for destroying a Murk Nest heart.</summary>
+        public const int NestBounty = 30;
+
+        /// <summary>Aether to raise a beacon on a cleared site. Each time it has fallen, it costs more.</summary>
+        public static int ClaimCost(int timesLost)
+        {
+            return 100 + 50 * Math.Max(0, timesLost);
+        }
+
+        /// <summary>Territory is a liability: each owned outer beacon makes nights 25% bigger.</summary>
+        public static float TerritoryScale(int ownedBeacons)
+        {
+            return 1f + 0.25f * Math.Max(0, ownedBeacons);
+        }
+
+        /// <summary>Aether paid at dawn: the flat bonus plus each owned beacon's payout.</summary>
+        public static int DawnPayout(int ownedBeacons)
+        {
+            return DawnAetherBonus + BeaconDawnPayout * Math.Max(0, ownedBeacons);
+        }
+
         /// <summary>More players means more enemies: +50% per extra player.</summary>
         public static float PlayerScale(int players)
         {
@@ -34,7 +58,8 @@ namespace Lumenfall.Run
         /// <summary>Build time before a night. The first dusk is longer so players can learn the map.</summary>
         public static float DuskSeconds(int night)
         {
-            return night <= 1 ? 60f : 40f;
+            // Dusk is for scouting and claiming nests now, not only building.
+            return night <= 1 ? 90f : 60f;
         }
 
         /// <summary>Seconds between spawns; nights get denser.</summary>

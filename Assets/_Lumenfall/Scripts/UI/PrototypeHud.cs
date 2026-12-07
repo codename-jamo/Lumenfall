@@ -151,6 +151,7 @@ namespace Lumenfall.UI
             }
 
             DrawVignettes();
+            DrawWorldMarkers();
             DrawDamageNumbers();
             DrawRunInfo();
             DrawPlayerInfo();
@@ -279,13 +280,13 @@ namespace Lumenfall.UI
             switch (run.Phase)
             {
                 case RunPhase.Dusk:
-                    phase = $"DUSK {run.Night}/{WaveMath.NightsPerRun} — build traps · night falls in {run.SecondsLeft:0}s";
+                    phase = $"DUSK {run.Night}/{WaveMath.NightsPerRun} — clear nests, raise beacons, build · night falls in {run.SecondsLeft:0}s";
                     break;
                 case RunPhase.Night:
                     phase = $"NIGHT {run.Night}/{WaveMath.NightsPerRun} — hold the Hearth · {run.EnemiesLeft} Murk left";
                     break;
                 case RunPhase.Dawn:
-                    phase = $"DAWN — +{WaveMath.DawnAetherBonus} aether, Hearth repaired · dusk in {run.SecondsLeft:0}s";
+                    phase = $"DAWN — beacons paid out, repairs done · dusk in {run.SecondsLeft:0}s";
                     break;
                 case RunPhase.Victory:
                     phase = $"THE DISTRICT IS LIT — victory! New run in {run.SecondsLeft:0}s";
@@ -298,11 +299,123 @@ namespace Lumenfall.UI
             GUI.Label(new Rect(20, 44, 300, 24), $"Aether: {run.Aether}");
 
             Beacon hearth = Beacon.Hearth;
+            float y = 68;
             if (hearth != null)
             {
-                GUI.Label(new Rect(20, 68, 120, 24), "Hearth Engine");
-                Bar(new Rect(130, 72, 220, 14), hearth.Health.Fraction, new Color(1f, 0.65f, 0.2f));
+                GUI.Label(new Rect(20, y, 120, 24), "Hearth Engine");
+                Bar(new Rect(150, y + 4, 200, 14), hearth.Health.Fraction, new Color(1f, 0.65f, 0.2f));
+                y += 22;
             }
+
+            // Territory: every zone and who holds it.
+            foreach (BeaconSite site in BeaconSite.All)
+            {
+                Color old = GUI.color;
+                switch (site.State)
+                {
+                    case SiteState.Owned:
+                        GUI.Label(new Rect(20, y, 130, 24), site.DisplayName);
+                        Bar(new Rect(150, y + 4, 200, 14), site.Health.Fraction, new Color(1f, 0.75f, 0.35f));
+                        break;
+                    case SiteState.Fallen:
+                        GUI.color = new Color(1f, 0.45f, 0.35f);
+                        GUI.Label(new Rect(20, y, 400, 24), $"{site.DisplayName} — DARK (reclaim {site.ClaimCost})");
+                        break;
+                    case SiteState.Open:
+                        GUI.color = new Color(1f, 0.85f, 0.55f);
+                        GUI.Label(new Rect(20, y, 400, 24), $"{site.DisplayName} — cleared, raise a beacon ({site.ClaimCost})");
+                        break;
+                    default:
+                        GUI.color = new Color(0.5f, 0.8f, 0.8f);
+                        GUI.Label(new Rect(20, y, 400, 24), $"{site.DisplayName} — Murk Nest");
+                        break;
+                }
+                GUI.color = old;
+                y += 20;
+            }
+        }
+
+        /// <summary>Labels over each beacon site and the Hearth, pinned to the screen edge when off-screen.</summary>
+        void DrawWorldMarkers()
+        {
+            PlayerAvatar me = PlayerAvatar.Local;
+            Camera cam = me != null ? me.playerCamera : null;
+            if (cam == null)
+            {
+                return;
+            }
+
+            Beacon hearth = Beacon.Hearth;
+            if (hearth != null)
+            {
+                Marker(cam, me, hearth.transform.position + Vector3.up * 5.5f, "Hearth", new Color(1f, 0.75f, 0.4f), hearth.Health.Fraction);
+            }
+            foreach (BeaconSite site in BeaconSite.All)
+            {
+                Vector3 top = site.transform.position + Vector3.up * 5.5f;
+                switch (site.State)
+                {
+                    case SiteState.Nest:
+                        Marker(cam, me, top, $"Murk Nest · {site.DisplayName}", new Color(0.4f, 0.95f, 0.85f),
+                            site.Health.Fraction < 0.999f ? site.Health.Fraction : -1f);
+                        break;
+                    case SiteState.Open:
+                        Marker(cam, me, top, $"Raise beacon · {site.ClaimCost}", new Color(1f, 0.9f, 0.6f), -1f);
+                        break;
+                    case SiteState.Owned:
+                        Marker(cam, me, top, site.DisplayName, new Color(1f, 0.75f, 0.4f), site.Health.Fraction);
+                        break;
+                    default:
+                        Marker(cam, me, top, $"{site.DisplayName} · DARK", new Color(1f, 0.4f, 0.3f), -1f);
+                        break;
+                }
+            }
+        }
+
+        void Marker(Camera cam, PlayerAvatar me, Vector3 world, string label, Color color, float fraction)
+        {
+            Vector3 sp = cam.WorldToScreenPoint(world);
+            bool behind = sp.z < 0f;
+            if (behind)
+            {
+                sp = -sp; // mirror so the arrow points the right way
+            }
+            float x = sp.x, y = Screen.height - sp.y;
+            const float margin = 40f;
+            bool offScreen = behind || x < margin || x > Screen.width - margin || y < margin + 60 || y > Screen.height - margin - 120;
+            if (offScreen)
+            {
+                // Pin to the screen edge in the target's direction.
+                Vector2 c = new Vector2(Screen.width / 2f, Screen.height / 2f);
+                Vector2 d = new Vector2(x, y) - c;
+                if (d.sqrMagnitude < 1f) d = Vector2.down;
+                float sx = (Screen.width / 2f - margin) / Mathf.Abs(d.x == 0f ? 0.0001f : d.x);
+                float sy = (Screen.height / 2f - margin - 90f) / Mathf.Abs(d.y == 0f ? 0.0001f : d.y);
+                Vector2 p = c + d * Mathf.Min(sx, sy);
+                x = p.x;
+                y = p.y;
+            }
+
+            float distance = Vector3.Distance(me.transform.position, world);
+            Color old = GUI.color;
+            if (offScreen)
+            {
+                // Just a pip at the edge pointing the way; labels there pile up into an unreadable stack.
+                GUI.color = new Color(color.r, color.g, color.b, 0.75f);
+                GUI.DrawTexture(new Rect(x - 6, y - 6, 12, 12), m_White);
+                GUI.color = old;
+                return;
+            }
+            GUI.color = new Color(color.r, color.g, color.b, 0.95f);
+            GUI.DrawTexture(new Rect(x - 4, y - 4, 8, 8), m_White);
+            float labelX = Mathf.Clamp(x - 110, 4f, Screen.width - 224f); // keep edge-pinned labels readable
+            GUI.Label(new Rect(labelX, y - 30, 220, 22), $"{label}  {distance:0}m", m_Center);
+            if (fraction >= 0f)
+            {
+                GUI.color = old;
+                Bar(new Rect(x - 30, y + 8, 60, 5), fraction, color);
+            }
+            GUI.color = old;
         }
 
         void DrawPlayerInfo()
@@ -341,7 +454,23 @@ namespace Lumenfall.UI
 
             var builder = me.GetComponent<PlayerBuilder>();
             TrapSocket socket = builder != null ? builder.TargetSocket : null;
-            if (socket != null && builder.trapOptions != null)
+            BeaconSite claimable = builder != null ? builder.TargetSite : null;
+            if (claimable != null)
+            {
+                RunDirector run = RunDirector.Instance;
+                bool afford = run != null && run.Aether >= claimable.ClaimCost;
+                string verb = claimable.State == SiteState.Fallen ? "Relight" : "Raise";
+                GUI.Label(new Rect(0, cy + 100, Screen.width, 30), afford
+                    ? $"[E] {verb} the {claimable.DisplayName} beacon — {claimable.ClaimCost} aether"
+                    : $"{verb} the {claimable.DisplayName} beacon — need {claimable.ClaimCost} aether", m_Center);
+            }
+
+            if (socket != null && !socket.ZoneOwned)
+            {
+                GUI.Label(new Rect(0, cy + 70, Screen.width, 30),
+                    $"This zone is dark — raise the {BeaconSiteSpot.NameOf(socket.zone)} beacon to build here", m_Center);
+            }
+            else if (socket != null && builder.trapOptions != null)
             {
                 string prompt = "Socket:";
                 for (int i = 0; i < builder.trapOptions.Length; i++)
@@ -352,8 +481,8 @@ namespace Lumenfall.UI
                 GUI.Label(new Rect(0, cy + 70, Screen.width, 30), prompt, m_Center);
             }
 
-            GUI.Label(new Rect(Screen.width - 420, Screen.height - 30, 410, 24),
-                "WASD move · Shift sprint · LMB fire · RMB beam · F vent · Esc mouse");
+            GUI.Label(new Rect(Screen.width - 520, Screen.height - 30, 510, 24),
+                "WASD move · Shift sprint · LMB fire · RMB beam · F vent · E raise beacon · Esc mouse");
         }
 
         void Bar(Rect rect, float fraction, Color color)

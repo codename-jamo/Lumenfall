@@ -51,7 +51,7 @@ namespace Lumenfall.EditorTools
 
         // Materials, filled by CreateMaterials.
         static Material s_Cobble, s_Brick, s_Iron, s_Brass, s_Coat, s_Soot, s_GlowAmber, s_GlowTeal, s_GlowEmber, s_Crate;
-        static Material s_FxAdditive, s_FxSmoke;
+        static Material s_FxAdditive, s_FxSmoke, s_Water, s_BrickDark;
 
         [MenuItem("Lumenfall/Build Prototype Scene")]
         public static void Build()
@@ -84,6 +84,7 @@ namespace Lumenfall.EditorTools
             GameObject vent = SavePrefab(BuildVent(ventDef), "SteamVent");
             GameObject hearth = SavePrefab(BuildHearth(), "HearthEngine");
             GameObject director = SavePrefab(BuildDirector(wispDef, huskDef), "RunDirector");
+            GameObject site = SavePrefab(BuildSite(), "BeaconSite");
             GameObject player = SavePrefab(BuildPlayer(grinderDef, ventDef), "Lamplighter");
 
             wispDef.prefab = wisp;
@@ -95,10 +96,10 @@ namespace Lumenfall.EditorTools
                 EditorUtility.SetDirty(o);
             }
 
-            NetworkPrefabsList prefabList = RegisterNetworkPrefabs(player, wisp, husk, grinder, vent, hearth, director);
+            NetworkPrefabsList prefabList = RegisterNetworkPrefabs(player, wisp, husk, grinder, vent, hearth, director, site);
             AssetDatabase.SaveAssets();
 
-            BuildScene(player, hearth, director, prefabList);
+            BuildScene(player, hearth, director, site, prefabList);
 
             Debug.Log("Lumenfall prototype built. Open Assets/_Lumenfall/Scenes/Prototype.unity, press Play, click Host.");
         }
@@ -204,8 +205,8 @@ namespace Lumenfall.EditorTools
             // Lantern: glow (point) and arc beam (cone), held low on the left.
             var lanternRoot = new GameObject("Lantern").transform;
             lanternRoot.SetParent(pivot, false);
-            // Low and out to the left: closer in, its bloom swamps the HUD.
-            lanternRoot.localPosition = new Vector3(-0.42f, -0.42f, 0.6f);
+            // Low left of centre: further out it sits on the HUD bars, closer in its bloom swamps the view.
+            lanternRoot.localPosition = new Vector3(-0.25f, -0.4f, 0.6f);
             // Open frame (base, cap, corner posts) so the flame inside is visible and blooms.
             Primitive(PrimitiveType.Cylinder, "LanternBase", lanternRoot, new Vector3(0f, -0.09f, 0f), new Vector3(0.15f, 0.015f, 0.15f), s_Iron);
             Primitive(PrimitiveType.Cylinder, "LanternCap", lanternRoot, new Vector3(0f, 0.09f, 0f), new Vector3(0.12f, 0.015f, 0.12f), s_Iron);
@@ -420,6 +421,116 @@ namespace Lumenfall.EditorTools
             return root;
         }
 
+        /// <summary>
+        /// A zone's beacon site: starts as a Murk Nest, then a foundation, then a lit arc beacon (or a dark,
+        /// fallen pylon). One collider and Health serve every stage; BeaconSite toggles the visuals.
+        /// </summary>
+        static GameObject BuildSite()
+        {
+            var root = new GameObject("BeaconSite");
+            root.AddComponent<NetworkObject>();
+
+            var collider = root.AddComponent<CapsuleCollider>();
+            collider.radius = 1.3f;
+            collider.height = 4f;
+            collider.center = new Vector3(0f, 2f, 0f);
+
+            // Spawned after the NavMesh bake, so it carves its own hole for enemies to path around.
+            var obstacle = root.AddComponent<NavMeshObstacle>();
+            obstacle.shape = NavMeshObstacleShape.Capsule;
+            obstacle.radius = 1.3f;
+            obstacle.height = 4f;
+            obstacle.center = new Vector3(0f, 2f, 0f);
+            obstacle.carving = true;
+
+            root.AddComponent<Health>();
+            var beacon = root.AddComponent<Beacon>();
+            var site = root.AddComponent<BeaconSite>();
+
+            var visual = new GameObject("Visual").transform;
+            visual.SetParent(root.transform, false);
+
+            // Murk Nest: fused soot and scrap around a glowing teal heart.
+            var nest = new GameObject("Nest").transform;
+            nest.SetParent(visual, false);
+            for (int i = 0; i < 7; i++)
+            {
+                float a = i / 7f * Mathf.PI * 2f;
+                var lump = Primitive(PrimitiveType.Sphere, "Lump" + i, nest, new Vector3(Mathf.Cos(a) * 0.9f, 0.6f + (i % 3) * 0.35f, Mathf.Sin(a) * 0.9f),
+                    new Vector3(1.4f, 1.1f + (i % 2) * 0.5f, 1.3f), s_Soot);
+                lump.transform.localRotation = Quaternion.Euler(i * 23f, i * 51f, 0f);
+                var spike = Primitive(PrimitiveType.Cube, "Spike" + i, nest, new Vector3(Mathf.Cos(a) * 1.2f, 1.6f, Mathf.Sin(a) * 1.2f),
+                    new Vector3(0.18f, 1.8f + (i % 3) * 0.5f, 0.18f), s_Iron);
+                spike.transform.localRotation = Quaternion.Euler(Mathf.Sin(a) * 35f, 0f, -Mathf.Cos(a) * 35f);
+            }
+            Primitive(PrimitiveType.Sphere, "Heart", nest, new Vector3(0f, 1.6f, 0f), Vector3.one * 1.1f, s_GlowTeal);
+            var nestGlow = new GameObject("HeartGlow").AddComponent<UnityEngine.Light>();
+            nestGlow.transform.SetParent(nest, false);
+            nestGlow.transform.localPosition = new Vector3(0f, 1.8f, 0f);
+            nestGlow.type = LightType.Point;
+            nestGlow.color = new Color(0.3f, 0.95f, 0.85f);
+            nestGlow.range = 9f;
+            nestGlow.intensity = 4f;
+            nestGlow.shadows = LightShadows.None;
+
+            // Foundation: where a beacon can be raised (cleared or fallen site).
+            var foundation = new GameObject("Foundation").transform;
+            foundation.SetParent(visual, false);
+            Primitive(PrimitiveType.Cylinder, "Plinth", foundation, new Vector3(0f, 0.08f, 0f), new Vector3(2.6f, 0.08f, 2.6f), s_Iron);
+            Primitive(PrimitiveType.Cylinder, "Mark", foundation, new Vector3(0f, 0.17f, 0f), new Vector3(0.7f, 0.01f, 0.7f), s_GlowAmber);
+            for (int i = 0; i < 4; i++)
+            {
+                float a = (45f + 90f * i) * Mathf.Deg2Rad;
+                Primitive(PrimitiveType.Cylinder, "Bolt" + i, foundation, new Vector3(Mathf.Cos(a) * 1f, 0.22f, Mathf.Sin(a) * 1f), new Vector3(0.18f, 0.08f, 0.18f), s_Brass);
+            }
+
+            // Pylon: the arc beacon's iron mast (stays, dark, if the beacon falls).
+            var pylon = new GameObject("Pylon").transform;
+            pylon.SetParent(visual, false);
+            Primitive(PrimitiveType.Cylinder, "Base", pylon, new Vector3(0f, 0.15f, 0f), new Vector3(2.4f, 0.15f, 2.4f), s_Iron);
+            Primitive(PrimitiveType.Cylinder, "Mast", pylon, new Vector3(0f, 2.1f, 0f), new Vector3(0.8f, 2f, 0.8f), s_Iron);
+            Primitive(PrimitiveType.Cylinder, "BandLow", pylon, new Vector3(0f, 1.2f, 0f), new Vector3(0.95f, 0.08f, 0.95f), s_Brass);
+            Primitive(PrimitiveType.Cylinder, "BandHigh", pylon, new Vector3(0f, 3.4f, 0f), new Vector3(0.95f, 0.08f, 0.95f), s_Brass);
+            Primitive(PrimitiveType.Cylinder, "LampCage", pylon, new Vector3(0f, 4.15f, 0f), new Vector3(1.1f, 0.05f, 1.1f), s_Brass);
+
+            // Lamp: lit only while the beacon stands.
+            var lamp = new GameObject("Lamp").transform;
+            lamp.SetParent(visual, false);
+            Primitive(PrimitiveType.Sphere, "ArcLamp", lamp, new Vector3(0f, 4.6f, 0f), Vector3.one * 0.9f, s_GlowAmber);
+
+            var lightGo = new GameObject("ArcLight");
+            lightGo.transform.SetParent(root.transform, false);
+            lightGo.transform.localPosition = new Vector3(0f, 4.6f, 0f);
+            var unityLight = lightGo.AddComponent<UnityEngine.Light>();
+            unityLight.type = LightType.Point;
+            unityLight.range = 15f; // Fades out right at the Dim edge (14 m).
+            unityLight.intensity = 12f;
+            unityLight.color = Amber;
+            unityLight.shadows = LightShadows.Soft;
+            var source = lightGo.AddComponent<LightSource>();
+            source.shape = LightShape.Point;
+            source.bandRadii = new[] { 3f, 10f, 14f };
+            source.bandLevels = new[] { LightLevel.Blazing, LightLevel.Lit, LightLevel.Dim };
+            source.isBeacon = true;
+            source.visual = unityLight;
+            lightGo.AddComponent<LightBoundary>();
+
+            beacon.isHearth = false;
+            beacon.lightSource = source;
+            site.nestVisual = nest.gameObject;
+            site.foundationVisual = foundation.gameObject;
+            site.pylonVisual = pylon.gameObject;
+            site.lampVisual = lamp.gameObject;
+
+            var feedback = root.AddComponent<HitFeedback>();
+            feedback.visual = visual;
+            feedback.flashColor = new Color(1f, 0.3f, 0.1f);
+            feedback.numberColor = new Color(1f, 0.6f, 0.4f);
+            feedback.numberHeight = 4.5f;
+            feedback.flashThreshold = 6f;
+            return root;
+        }
+
         static GameObject BuildDirector(EnemyDefinition wisp, EnemyDefinition husk)
         {
             var root = new GameObject("RunDirector");
@@ -432,7 +543,7 @@ namespace Lumenfall.EditorTools
 
         // ------------------------------------------------------------------ scene
 
-        static void BuildScene(GameObject playerPrefab, GameObject hearthPrefab, GameObject directorPrefab, NetworkPrefabsList prefabList)
+        static void BuildScene(GameObject playerPrefab, GameObject hearthPrefab, GameObject directorPrefab, GameObject sitePrefab, NetworkPrefabsList prefabList)
         {
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
@@ -467,7 +578,7 @@ namespace Lumenfall.EditorTools
             {
                 var p = new GameObject("PlayerSpawn" + i);
                 p.transform.SetParent(spawns, false);
-                p.transform.position = new Vector3(-3f + i * 2f, 0.1f, -5f);
+                p.transform.position = new Vector3(-3f + i * 2f, 0.1f, -6f);
                 p.AddComponent<PlayerSpawnPoint>();
             }
 
@@ -490,6 +601,7 @@ namespace Lumenfall.EditorTools
             bootstrap.hearthPrefab = hearthPrefab;
             bootstrap.hearthSpot = hearthSpot;
             bootstrap.runDirectorPrefab = directorPrefab;
+            bootstrap.beaconSitePrefab = sitePrefab;
 
             // Menu camera + HUD.
             var menuCam = new GameObject("MenuCamera").AddComponent<Camera>();
@@ -506,63 +618,128 @@ namespace Lumenfall.EditorTools
             AddSceneToBuildSettings(ScenePath);
         }
 
-        /// <summary>A plus-shaped district: four 10 m lanes between warehouse blocks, meeting at the Hearth.</summary>
+        // District layout (metres). The Hearth plaza sits at the centre; four streets run out from it,
+        // crossed by a ring street where the four beacon sites stand; a canal cuts across the north side.
+        const float Half = 70f;            // district is 140 x 140 m
+        const float StreetHalf = 5f;       // the four main streets are 10 m wide
+        const float PlazaHalf = 14f;
+        const float RingIn = 35f, RingOut = 45f;
+        const float SiteDistance = 40f;    // sites sit where the main streets cross the ring street
+        const float CanalMin = 22f, CanalMax = 28f; // canal runs east-west across z 22..28
+        const float BridgeHalf = 3f;       // 6 m bridges: the canal's chokepoints
+        static readonly float[] BridgeXs = { -SiteDistance, 0f, SiteDistance };
+
+        static readonly string[] SiteNames = { "Canal Quay", "Warehouse Row", "Fish Market", "Chandlery" };
+
+        static int s_WorldLayer;
+        static int s_BuildingIndex;
+
+        /// <summary>
+        /// The Drowned Docks slice: a 140 m district with the Hearth plaza, four main streets, a ring street,
+        /// four Murk Nest sites to claim, a canal with three bridges, and warehouse blocks that block light.
+        /// </summary>
         static void BuildDistrict()
         {
             var level = new GameObject("District");
             Transform t = level.transform;
+            s_WorldLayer = EnsureLayer(LightField.OccluderLayer, 8);
+            s_BuildingIndex = 0;
 
-            Primitive(PrimitiveType.Cube, "Cobblestones", t, new Vector3(0f, -0.5f, 0f), new Vector3(84f, 1f, 84f), s_Cobble, keepCollider: true);
+            // Ground, with the canal cut out of the north side.
+            Box("Cobbles_South", t, -Half, Half, -Half, CanalMin, -4f, 0f, s_Cobble, world: false);
+            Box("Cobbles_North", t, -Half, Half, CanalMax, Half, -4f, 0f, s_Cobble, world: false);
+            Box("CanalBed", t, -Half, Half, CanalMin, CanalMax, -4f, -3f, s_Soot, world: false);
+            Primitive(PrimitiveType.Cube, "CanalWater", t, new Vector3(0f, -0.7f, (CanalMin + CanalMax) / 2f),
+                new Vector3(Half * 2f, 0.05f, CanalMax - CanalMin), s_Water);
 
-            // Warehouse blocks fill each quadrant, leaving lanes along the axes.
+            // Invisible rails keep everyone out of the water except at the bridges.
+            float start = -Half;
+            foreach (float bx in BridgeXs)
+            {
+                Blocker(t, start, bx - BridgeHalf);
+                start = bx + BridgeHalf;
+                Bridge(t, bx);
+            }
+            Blocker(t, start, Half);
+
+            // Warehouse blocks between the streets (positive quadrant, mirrored into all four).
+            var blocks = new[]
+            {
+                new Rect(PlazaHalf, StreetHalf, RingIn - PlazaHalf, RingIn - StreetHalf),   // inner, beside the plaza
+                new Rect(StreetHalf, PlazaHalf, PlazaHalf - StreetHalf, RingIn - PlazaHalf), // inner, above the plaza
+                new Rect(RingOut, StreetHalf, Half - RingOut, RingIn - StreetHalf),          // outer, along the ring
+                new Rect(StreetHalf, RingOut, RingIn - StreetHalf, Half - RingOut),
+                new Rect(RingOut, RingOut, Half - RingOut, Half - RingOut),                  // outer corner
+            };
             for (int sx = -1; sx <= 1; sx += 2)
             {
                 for (int sz = -1; sz <= 1; sz += 2)
                 {
-                    Primitive(PrimitiveType.Cube, $"Warehouse_{sx}_{sz}", t, new Vector3(sx * 22.5f, 4f, sz * 22.5f), new Vector3(35f, 8f, 35f), s_Brick, keepCollider: true);
+                    foreach (Rect r in blocks)
+                    {
+                        float x0 = sx > 0 ? r.xMin : -r.xMax, x1 = sx > 0 ? r.xMax : -r.xMin;
+                        float z0 = sz > 0 ? r.yMin : -r.yMax, z1 = sz > 0 ? r.yMax : -r.yMin;
+                        Block(t, x0, x1, z0, z1);
+                    }
                 }
             }
 
             // Perimeter walls keep everyone in the district.
-            Primitive(PrimitiveType.Cube, "Wall_N", t, new Vector3(0f, 3f, 41f), new Vector3(84f, 6f, 2f), s_Brick, keepCollider: true);
-            Primitive(PrimitiveType.Cube, "Wall_S", t, new Vector3(0f, 3f, -41f), new Vector3(84f, 6f, 2f), s_Brick, keepCollider: true);
-            Primitive(PrimitiveType.Cube, "Wall_E", t, new Vector3(41f, 3f, 0f), new Vector3(2f, 6f, 84f), s_Brick, keepCollider: true);
-            Primitive(PrimitiveType.Cube, "Wall_W", t, new Vector3(-41f, 3f, 0f), new Vector3(2f, 6f, 84f), s_Brick, keepCollider: true);
+            Box("Wall_N", t, -Half - 1f, Half + 1f, Half, Half + 1f, 0f, 10f, s_Brick, world: true);
+            Box("Wall_S", t, -Half - 1f, Half + 1f, -Half - 1f, -Half, 0f, 10f, s_Brick, world: true);
+            Box("Wall_E", t, Half, Half + 1f, -Half, Half, 0f, 10f, s_Brick, world: true);
+            Box("Wall_W", t, -Half - 1f, -Half, -Half, Half, 0f, 10f, s_Brick, world: true);
 
             int socketId = 0;
             Vector3[] directions = { Vector3.forward, Vector3.right, Vector3.back, Vector3.left };
-            string[] names = { "North", "East", "South", "West" };
             for (int i = 0; i < directions.Length; i++)
             {
                 Vector3 dir = directions[i];
                 Vector3 side = Vector3.Cross(Vector3.up, dir);
                 Quaternion outward = Quaternion.LookRotation(dir);
-                var lane = new GameObject(names[i] + "Lane").transform;
-                lane.SetParent(t, false);
+                int zone = i + 1;
+                var street = new GameObject(SiteNames[i] + " Street").transform;
+                street.SetParent(t, false);
 
-                // Crates narrow each lane into a chokepoint at ~21 m.
-                Primitive(PrimitiveType.Cube, "Crates_A", lane, dir * 21f + side * 3.6f + Vector3.up * 0.9f, new Vector3(2.6f, 1.8f, 2.2f), s_Crate, keepCollider: true)
+                // Hearth zone: one socket in the Hearth's light, one at its dim edge.
+                Socket(street, ref socketId, 0, dir * 10f, outward);
+                Socket(street, ref socketId, 0, dir * 18f, outward);
+
+                // A gas lamp and crate cover halfway out.
+                GasLamp(street, dir * 31f + side * 4.2f);
+                Primitive(PrimitiveType.Cube, "Crates_A", street, dir * 33f - side * 3.4f + Vector3.up * 0.9f, new Vector3(2.4f, 1.8f, 2.2f), s_Crate, keepCollider: true)
                     .transform.rotation = outward;
-                Primitive(PrimitiveType.Cube, "Crates_B", lane, dir * 22.5f - side * 3.8f + Vector3.up * 0.7f, new Vector3(2.2f, 1.4f, 2.2f), s_Crate, keepCollider: true)
-                    .transform.rotation = outward;
 
-                // Sockets: one in the Hearth's light, one at its dim edge, one out in the dark.
-                foreach (float distance in new[] { 9f, 17f, 26f })
-                {
-                    var socket = new GameObject($"Socket_{names[i]}_{distance:0}");
-                    socket.transform.SetParent(lane, false);
-                    socket.transform.SetPositionAndRotation(dir * distance, outward);
-                    socket.AddComponent<TrapSocket>().id = socketId++;
-                }
+                // The zone's beacon site where the street meets the ring.
+                var spot = new GameObject("BeaconSite_" + SiteNames[i]);
+                spot.transform.SetParent(street, false);
+                spot.transform.SetPositionAndRotation(dir * SiteDistance, outward);
+                var siteSpot = spot.AddComponent<BeaconSiteSpot>();
+                siteSpot.zone = zone;
+                siteSpot.displayName = SiteNames[i];
 
-                // A gas lamp lights the far socket dimly: traps there run at half speed unless you bring light.
-                GasLamp(lane, dir * 26f + side * 4.4f);
+                // Its sockets: two out toward the edge, one each way along the ring.
+                Socket(street, ref socketId, zone, dir * 50f, outward);
+                Socket(street, ref socketId, zone, dir * 58f, outward);
+                Socket(street, ref socketId, zone, dir * SiteDistance + side * 10f, Quaternion.LookRotation(side));
+                Socket(street, ref socketId, zone, dir * SiteDistance - side * 10f, Quaternion.LookRotation(-side));
 
-                var spawn = new GameObject("MurkSpawn_" + names[i]);
-                spawn.transform.SetParent(lane, false);
-                spawn.transform.SetPositionAndRotation(dir * 36f, Quaternion.LookRotation(-dir));
-                spawn.AddComponent<EnemySpawnPoint>();
+                // The Murk pours in at the district edge.
+                Spawn(street, dir * (Half - 6f), -dir);
             }
+
+            // The ring street's corners are unlit: the Murk gathers there too.
+            for (int sx = -1; sx <= 1; sx += 2)
+            {
+                for (int sz = -1; sz <= 1; sz += 2)
+                {
+                    Spawn(t, new Vector3(sx * SiteDistance, 0f, sz * SiteDistance), new Vector3(-sx, 0f, -sz));
+                }
+            }
+
+            // Lamps at the north end of the two ring bridges.
+            GasLamp(t, new Vector3(-SiteDistance + 4.2f, 0f, CanalMax + 2f));
+            GasLamp(t, new Vector3(SiteDistance - 4.2f, 0f, CanalMax + 2f));
 
             var surface = level.AddComponent<NavMeshSurface>();
             surface.collectObjects = CollectObjects.Children;
@@ -570,11 +747,114 @@ namespace Lumenfall.EditorTools
             level.AddComponent<NavMeshRuntimeBaker>();
         }
 
+        /// <summary>A warehouse block, split by the canal and broken into buildings of varied height.</summary>
+        static void Block(Transform parent, float x0, float x1, float z0, float z1)
+        {
+            if (z0 < CanalMax && z1 > CanalMin)
+            {
+                if (z0 < CanalMin) Block(parent, x0, x1, z0, CanalMin);
+                if (z1 > CanalMax) Block(parent, x0, x1, CanalMax, z1);
+                return;
+            }
+
+            // Break long blocks into buildings 10-16 m long so the skyline varies.
+            bool alongX = x1 - x0 >= z1 - z0;
+            float length = alongX ? x1 - x0 : z1 - z0;
+            int pieces = Mathf.Max(1, Mathf.RoundToInt(length / 13f));
+            for (int p = 0; p < pieces; p++)
+            {
+                float a = p / (float)pieces, b = (p + 1) / (float)pieces;
+                float px0 = alongX ? Mathf.Lerp(x0, x1, a) : x0, px1 = alongX ? Mathf.Lerp(x0, x1, b) : x1;
+                float pz0 = alongX ? z0 : Mathf.Lerp(z0, z1, a), pz1 = alongX ? z1 : Mathf.Lerp(z0, z1, b);
+
+                int n = s_BuildingIndex++;
+                float height = 6f + (n * 7 % 5) * 2f; // 6-14 m, deterministic
+                Material mat = n % 3 == 0 ? s_BrickDark : s_Brick;
+                Box($"Warehouse_{n}", parent, px0, px1, pz0, pz1, 0f, height, mat, world: true);
+
+                if (n % 3 == 1)
+                {
+                    // A chimney stack.
+                    float cx = Mathf.Lerp(px0, px1, 0.7f), cz = Mathf.Lerp(pz0, pz1, 0.3f);
+                    Box($"Chimney_{n}", parent, cx - 0.8f, cx + 0.8f, cz - 0.8f, cz + 0.8f, height, height + 4f, s_BrickDark, world: true);
+                }
+            }
+        }
+
+        /// <summary>An axis-aligned box from min/max corners, optionally on the light-blocking World layer.</summary>
+        static GameObject Box(string name, Transform parent, float x0, float x1, float z0, float z1, float y0, float y1, Material material, bool world)
+        {
+            GameObject go = Primitive(PrimitiveType.Cube, name, parent,
+                new Vector3((x0 + x1) / 2f, (y0 + y1) / 2f, (z0 + z1) / 2f),
+                new Vector3(x1 - x0, y1 - y0, z1 - z0), material, keepCollider: true);
+            if (world) go.layer = s_WorldLayer;
+            return go;
+        }
+
+        static void Blocker(Transform parent, float x0, float x1)
+        {
+            if (x1 - x0 < 0.01f) return;
+            var go = new GameObject("CanalRail");
+            go.transform.SetParent(parent, false);
+            var box = go.AddComponent<BoxCollider>();
+            box.center = new Vector3((x0 + x1) / 2f, 1.5f, (CanalMin + CanalMax) / 2f);
+            box.size = new Vector3(x1 - x0, 3f, CanalMax - CanalMin);
+        }
+
+        static void Bridge(Transform parent, float x)
+        {
+            var bridge = new GameObject("Bridge").transform;
+            bridge.SetParent(parent, false);
+            Box("Deck", bridge, x - BridgeHalf, x + BridgeHalf, CanalMin - 0.5f, CanalMax + 0.5f, -0.3f, 0f, s_Crate, world: false);
+            Box("Rail_L", bridge, x - BridgeHalf, x - BridgeHalf + 0.2f, CanalMin - 0.5f, CanalMax + 0.5f, 0f, 1f, s_Iron, world: false);
+            Box("Rail_R", bridge, x + BridgeHalf - 0.2f, x + BridgeHalf, CanalMin - 0.5f, CanalMax + 0.5f, 0f, 1f, s_Iron, world: false);
+        }
+
+        static void Socket(Transform parent, ref int id, int zone, Vector3 position, Quaternion rotation)
+        {
+            var go = new GameObject($"Socket_{id}_Zone{zone}");
+            go.transform.SetParent(parent, false);
+            go.transform.SetPositionAndRotation(position, rotation);
+            var socket = go.AddComponent<TrapSocket>();
+            socket.id = id++;
+            socket.zone = zone;
+            socket.pad = Primitive(PrimitiveType.Cylinder, "Pad", go.transform, new Vector3(0f, 0.02f, 0f), new Vector3(1.6f, 0.01f, 1.6f), s_GlowAmber).GetComponent<Renderer>();
+        }
+
+        static void Spawn(Transform parent, Vector3 position, Vector3 facing)
+        {
+            var spawn = new GameObject("MurkSpawn");
+            spawn.transform.SetParent(parent, false);
+            spawn.transform.SetPositionAndRotation(position, Quaternion.LookRotation(facing));
+            spawn.AddComponent<EnemySpawnPoint>();
+        }
+
+        /// <summary>Names a user layer in the Tag Manager if it isn't already, and returns its index.</summary>
+        static int EnsureLayer(string name, int preferredIndex)
+        {
+            int existing = LayerMask.NameToLayer(name);
+            if (existing >= 0) return existing;
+            var tagManager = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/TagManager.asset")[0]);
+            SerializedProperty layers = tagManager.FindProperty("layers");
+            for (int i = preferredIndex; i < 32; i++)
+            {
+                SerializedProperty slot = layers.GetArrayElementAtIndex(i);
+                if (string.IsNullOrEmpty(slot.stringValue))
+                {
+                    slot.stringValue = name;
+                    tagManager.ApplyModifiedPropertiesWithoutUndo();
+                    return i;
+                }
+            }
+            Debug.LogError($"No free layer for '{name}': light will pass through walls.");
+            return 0;
+        }
+
         static void GasLamp(Transform parent, Vector3 position)
         {
             var lamp = new GameObject("GasLamp").transform;
             lamp.SetParent(parent, false);
-            lamp.position = position;
+            lamp.position = new Vector3(position.x, 0f, position.z);
             Primitive(PrimitiveType.Cylinder, "Post", lamp, new Vector3(0f, 1.6f, 0f), new Vector3(0.15f, 1.6f, 0.15f), s_Iron, keepCollider: true);
             Primitive(PrimitiveType.Sphere, "Mantle", lamp, new Vector3(0f, 3.3f, 0f), Vector3.one * 0.35f, s_GlowAmber);
 
@@ -663,6 +943,8 @@ namespace Lumenfall.EditorTools
             s_Coat = Mat("LamplighterCoat", new Color(0.18f, 0.2f, 0.24f), emission: Color.black);
             s_Soot = Mat("Soot", new Color(0.03f, 0.03f, 0.035f), smoothness: 0.1f, emission: Color.black);
             s_Crate = Mat("Crate", new Color(0.3f, 0.22f, 0.14f));
+            s_BrickDark = Mat("SootBrickDark", new Color(0.14f, 0.09f, 0.075f));
+            s_Water = Mat("CanalWater", new Color(0.015f, 0.05f, 0.055f), metallic: 0.2f, smoothness: 0.95f);
             s_GlowAmber = Mat("GlowAmber", Amber, emission: Amber * 4f);
             s_GlowTeal = Mat("GlowTeal", new Color(0.3f, 0.9f, 0.8f), emission: new Color(0.3f, 0.9f, 0.8f) * 3f);
             s_GlowEmber = Mat("GlowEmber", new Color(1f, 0.35f, 0.1f), emission: new Color(1f, 0.35f, 0.1f) * 3f);

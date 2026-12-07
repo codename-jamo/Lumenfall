@@ -43,6 +43,7 @@ namespace Lumenfall.Player
         public static bool Build1Pressed => Key(k => k.digit1Key.wasPressedThisFrame);
         public static bool Build2Pressed => Key(k => k.digit2Key.wasPressedThisFrame);
         public static bool VentPressed => Key(k => k.fKey.wasPressedThisFrame);
+        public static bool InteractPressed => Key(k => k.eKey.wasPressedThisFrame);
 
         public static bool Fire => GameplayEnabled && Mouse.current != null && Mouse.current.leftButton.isPressed;
         public static bool Beam => GameplayEnabled && Mouse.current != null && Mouse.current.rightButton.isPressed;

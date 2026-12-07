@@ -226,7 +226,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Lumenfall.Runtime::Lumenfall.Lighting.LightBoundary
   groundHeight: 0.04
   width: 0.09
-  segments: 128
+  segments: 160
   pulseSpeed: 1.6
 --- !u!1 &2676835831427657123
 GameObject:

@@ -15,7 +15,40 @@ namespace Lumenfall.Traps
         [Tooltip("Unique per scene. The prototype scene builder assigns these.")]
         public int id;
 
+        [Tooltip("Zone this socket belongs to. 0 = the Hearth's zone (always yours); others need that zone's beacon.")]
+        public int zone;
+
+        [Tooltip("Optional pad renderer tinted to show whether you can build here.")]
+        public Renderer pad;
+
         public bool IsOccupied => Trap.OnSocket(id) != null;
+
+        /// <summary>You can only build in zones you hold.</summary>
+        public bool ZoneOwned => Beacons.BeaconSite.ZoneOwned(zone);
+
+        MaterialPropertyBlock m_Block;
+        int m_PadState = -1;
+
+        void Update()
+        {
+            if (pad == null)
+            {
+                return;
+            }
+            // 0 hidden under a trap, 1 buildable (warm), 2 dark zone (cold, dim).
+            int state = IsOccupied ? 0 : ZoneOwned ? 1 : 2;
+            if (state == m_PadState)
+            {
+                return;
+            }
+            m_PadState = state;
+            pad.enabled = state != 0;
+            m_Block ??= new MaterialPropertyBlock();
+            Color c = state == 1 ? new Color(1f, 0.6f, 0.25f) * 0.9f : new Color(0.15f, 0.35f, 0.38f) * 0.5f;
+            m_Block.SetColor("_BaseColor", c);
+            m_Block.SetColor("_EmissionColor", c);
+            pad.SetPropertyBlock(m_Block);
+        }
 
         void OnEnable()
         {

@@ -15,7 +15,7 @@ namespace Lumenfall.Enemies
     /// and obeys the light rules in its <see cref="EnemyDefinition"/>. Clients only see the replicated transform.
     /// </summary>
     [RequireComponent(typeof(Health), typeof(NavMeshAgent))]
-    public class Enemy : NetworkBehaviour
+    public class Enemy : NetworkBehaviour, IDamageable
     {
         static readonly List<Enemy> s_Alive = new List<Enemy>();
         public static IReadOnlyList<Enemy> Alive => s_Alive;
@@ -33,6 +33,27 @@ namespace Lumenfall.Enemies
         float m_AttackTimer;
         float m_SlowTimer;
         Vector3 m_Knockback;
+        Beacon m_AssignedBeacon;
+        BeaconSite m_GuardSite;
+        Vector3 m_GuardPoint;
+
+        /// <summary>Server only. Guarding a living Murk Nest: doesn't march, doesn't count toward the night's wave.</summary>
+        public bool IsGuard => m_GuardSite != null && m_GuardSite.State == SiteState.Nest;
+
+        public bool CanTakeDamage => IsServer && m_Health != null && !m_Health.IsDead;
+
+        /// <summary>Server only. The beacon the night director sent this enemy at.</summary>
+        public void AssignBeacon(Beacon beacon)
+        {
+            m_AssignedBeacon = beacon;
+        }
+
+        /// <summary>Server only. Holds a post at a nest until the nest dies, then joins the attack.</summary>
+        public void Guard(BeaconSite site, Vector3 post)
+        {
+            m_GuardSite = site;
+            m_GuardPoint = post;
+        }
 
         public Health Health => m_Health;
         public LightLevel CurrentLight { get; private set; }
@@ -124,15 +145,27 @@ namespace Lumenfall.Enemies
             }
             m_RepathTimer = 0.3f;
 
-            // Players who come close draw aggro; otherwise march on the nearest living beacon.
-            PlayerAvatar player = PlayerAvatar.NearestAlive(transform.position, definition.aggroRadius);
+            // Players who come close draw aggro. Nest guardians hold their post; everyone else marches on
+            // the beacon the director sent them at, or the nearest one if that has fallen.
+            PlayerAvatar player = PlayerAvatar.NearestAlive(transform.position, definition.aggroRadius * (IsGuard ? 1.5f : 1f));
             if (player != null)
             {
                 SetTarget(player.Health, player.BodyCollider);
             }
+            else if (IsGuard)
+            {
+                SetTarget(null, null);
+                if (m_Agent.isOnNavMesh && (transform.position - m_GuardPoint).sqrMagnitude > 4f)
+                {
+                    m_Agent.SetDestination(m_GuardPoint);
+                }
+                return;
+            }
             else
             {
-                Beacon beacon = Beacon.NearestAlive(transform.position);
+                Beacon beacon = m_AssignedBeacon != null && m_AssignedBeacon.IsAlive
+                    ? m_AssignedBeacon
+                    : Beacon.NearestAlive(transform.position);
                 if (beacon != null)
                 {
                     SetTarget(beacon.Health, beacon.GetComponent<Collider>());

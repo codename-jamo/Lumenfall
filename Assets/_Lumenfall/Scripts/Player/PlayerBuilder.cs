@@ -1,3 +1,4 @@
+using Lumenfall.Beacons;
 using Lumenfall.Run;
 using Lumenfall.Traps;
 using Unity.Netcode;
@@ -20,8 +21,14 @@ namespace Lumenfall.Player
 
         PlayerAvatar m_Avatar;
 
+        [Tooltip("How close you must be to a cleared beacon site to raise it.")]
+        public float claimReach = 6f;
+
         /// <summary>Owner only. The empty socket the player is looking at, for the HUD prompt.</summary>
         public TrapSocket TargetSocket { get; private set; }
+
+        /// <summary>Owner only. A cleared beacon site in reach, for the HUD prompt.</summary>
+        public BeaconSite TargetSite { get; private set; }
 
         void Awake()
         {
@@ -35,8 +42,14 @@ namespace Lumenfall.Player
                 return;
             }
 
+            TargetSite = m_Avatar.IsAlive ? BeaconSite.NearestClaimable(transform.position, claimReach) : null;
+            if (TargetSite != null && PrototypeInput.InteractPressed)
+            {
+                ClaimRpc(TargetSite.NetworkObject);
+            }
+
             TargetSocket = m_Avatar.IsAlive ? FindTargetSocket() : null;
-            if (TargetSocket == null)
+            if (TargetSocket == null || !TargetSocket.ZoneOwned)
             {
                 return;
             }
@@ -85,6 +98,21 @@ namespace Lumenfall.Player
         }
 
         [Rpc(SendTo.Server)]
+        void ClaimRpc(NetworkObjectReference siteRef)
+        {
+            if (!m_Avatar.IsAlive || !siteRef.TryGet(out NetworkObject siteObject))
+            {
+                return;
+            }
+            var site = siteObject.GetComponent<BeaconSite>();
+            if (site == null || Vector3.Distance(site.transform.position, transform.position) > claimReach + 2f)
+            {
+                return;
+            }
+            site.TryClaimServer();
+        }
+
+        [Rpc(SendTo.Server)]
         void BuildRpc(int socketId, int optionIndex)
         {
             if (!m_Avatar.IsAlive || trapOptions == null || optionIndex < 0 || optionIndex >= trapOptions.Length)
@@ -93,7 +121,7 @@ namespace Lumenfall.Player
             }
             TrapSocket socket = TrapSocket.Get(socketId);
             TrapDefinition option = trapOptions[optionIndex];
-            if (socket == null || option == null || option.prefab == null || socket.IsOccupied)
+            if (socket == null || option == null || option.prefab == null || socket.IsOccupied || !socket.ZoneOwned)
             {
                 return;
             }

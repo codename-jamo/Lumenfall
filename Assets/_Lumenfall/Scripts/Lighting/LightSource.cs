@@ -75,6 +75,17 @@ namespace Lumenfall.Lighting
                 return LightLevel.Dark;
             }
 
+            LightLevel level = UnoccludedLevelAt(position);
+            // The cheap distance test runs first; only points that would be lit pay for the wall check.
+            if (level != LightLevel.Dark && LightField.Occluded(transform.position, position))
+            {
+                return LightLevel.Dark;
+            }
+            return level;
+        }
+
+        LightLevel UnoccludedLevelAt(Vector3 position)
+        {
             Vector3 offset = position - transform.position;
             float distance = offset.magnitude;
 

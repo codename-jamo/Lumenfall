@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Lumenfall.Beacons;
 using Lumenfall.Enemies;
 using Lumenfall.Lighting;
 using Lumenfall.Traps;
@@ -143,6 +144,16 @@ namespace Lumenfall.Player
                 }
                 enemy.TakeDamage(beamDamagePerSecond * dt);
                 enemy.Stagger(beamStaggerSeconds);
+            }
+
+            // The beam burns away Murk growth: it sears nest hearts too.
+            for (int i = 0; i < BeaconSite.All.Count; i++)
+            {
+                BeaconSite site = BeaconSite.All[i];
+                if (site.CanTakeDamage && beam.LevelAt(site.transform.position + Vector3.up * 1.5f) != LightLevel.Dark)
+                {
+                    site.TakeDamage(beamDamagePerSecond * dt);
+                }
             }
 
             for (int i = 0; i < Trap.All.Count; i++)

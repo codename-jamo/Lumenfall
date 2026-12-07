@@ -6,7 +6,8 @@ namespace Lumenfall.Lighting
     /// <summary>
     /// Draws glowing rings on the ground where a point light's bands end (the Blazing, Lit and Dim
     /// edges), built from the same <see cref="LightSource"/> numbers the game uses, so what you see
-    /// is exactly where the rules change. Hidden while the source is off.
+    /// is exactly where the rules change. Where a wall blocks the light the ring breaks, matching
+    /// <see cref="LightField"/> occlusion. Hidden while the source is off. For static lights only.
     /// </summary>
     [RequireComponent(typeof(LightSource))]
     public class LightBoundary : MonoBehaviour
@@ -14,13 +15,13 @@ namespace Lumenfall.Lighting
         [Tooltip("World height of the rings (just above the cobblestones).")]
         public float groundHeight = 0.04f;
         public float width = 0.09f;
-        public int segments = 128;
+        public int segments = 160;
 
         [Tooltip("Gentle pulse so the edge reads as alive.")]
         public float pulseSpeed = 1.6f;
 
         LightSource m_Source;
-        readonly List<LineRenderer> m_Rings = new List<LineRenderer>();
+        readonly List<LineRenderer> m_Lines = new List<LineRenderer>();
         readonly List<Color> m_Colors = new List<Color>();
         Material m_Material;
         bool m_Shown = true;
@@ -57,42 +58,86 @@ namespace Lumenfall.Lighting
             for (int i = 0; i < count; i++)
             {
                 LightLevel level = m_Source.bandLevels[i];
-                if (level == LightLevel.Dark)
+                if (level != LightLevel.Dark)
                 {
-                    continue;
+                    BuildRing(m_Source.bandRadii[i], level);
                 }
-                m_Rings.Add(CreateRing(m_Source.bandRadii[i], level));
-                m_Colors.Add(EdgeColor(level));
             }
         }
 
-        LineRenderer CreateRing(float radius, LightLevel level)
+        /// <summary>One ring, split into a line per unblocked arc.</summary>
+        void BuildRing(float radius, LightLevel level)
         {
-            var go = new GameObject($"Edge_{level}");
+            Vector3 center = transform.position;
+            center.y = groundHeight;
+
+            var points = new Vector3[segments];
+            var visible = new bool[segments];
+            int visibleCount = 0;
+            for (int i = 0; i < segments; i++)
+            {
+                float a = i / (float)segments * Mathf.PI * 2f;
+                points[i] = center + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * radius;
+                // Test at chest height, like gameplay queries, so a low kerb doesn't break the ring.
+                visible[i] = !LightField.Occluded(transform.position, points[i] + Vector3.up);
+                if (visible[i]) visibleCount++;
+            }
+            if (visibleCount == 0)
+            {
+                return;
+            }
+
+            float w = width * Mathf.Clamp(radius / 6f, 0.6f, 2.2f); // wider rings stay solid at a distance
+            if (level == LightLevel.Dim) w *= 0.6f;
+            Color color = EdgeColor(level);
+
+            if (visibleCount == segments)
+            {
+                AddLine(points, true, w, color);
+                return;
+            }
+
+            // Start just after a blocked point so no visible run wraps around the array end.
+            int start = 0;
+            while (visible[start]) start++;
+            var run = new List<Vector3>();
+            for (int k = 1; k <= segments; k++)
+            {
+                int i = (start + k) % segments;
+                if (visible[i])
+                {
+                    run.Add(points[i]);
+                }
+                else if (run.Count > 0)
+                {
+                    if (run.Count > 1) AddLine(run.ToArray(), false, w, color);
+                    run.Clear();
+                }
+            }
+            if (run.Count > 1) AddLine(run.ToArray(), false, w, color);
+        }
+
+        void AddLine(Vector3[] points, bool loop, float lineWidth, Color color)
+        {
+            var go = new GameObject("LightEdge");
             go.transform.SetParent(transform, false);
             // TransformZ alignment with Z pointing up lays the ribbon flat on the ground.
             go.transform.rotation = Quaternion.LookRotation(Vector3.up);
 
             var line = go.AddComponent<LineRenderer>();
             line.useWorldSpace = true;
-            line.loop = true;
+            line.loop = loop;
             line.alignment = LineAlignment.TransformZ;
-            // Wider for bigger rings so they stay solid (not dashed) at a distance.
-            float w = width * Mathf.Clamp(radius / 6f, 0.6f, 2.2f);
-            line.widthMultiplier = level == LightLevel.Dim ? w * 0.6f : w;
+            line.widthMultiplier = lineWidth;
+            line.numCapVertices = 2;
             line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             line.receiveShadows = false;
             if (m_Material != null) line.sharedMaterial = m_Material;
+            line.positionCount = points.Length;
+            line.SetPositions(points);
 
-            Vector3 center = transform.position;
-            center.y = groundHeight;
-            line.positionCount = segments;
-            for (int i = 0; i < segments; i++)
-            {
-                float a = i / (float)segments * Mathf.PI * 2f;
-                line.SetPosition(i, center + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * radius);
-            }
-            return line;
+            m_Lines.Add(line);
+            m_Colors.Add(color);
         }
 
         void Update()
@@ -101,7 +146,7 @@ namespace Lumenfall.Lighting
             if (show != m_Shown)
             {
                 m_Shown = show;
-                foreach (LineRenderer ring in m_Rings) ring.enabled = show;
+                foreach (LineRenderer line in m_Lines) line.enabled = show;
             }
             if (!show)
             {
@@ -109,12 +154,12 @@ namespace Lumenfall.Lighting
             }
 
             float pulse = 0.8f + 0.2f * Mathf.Sin(Time.time * pulseSpeed);
-            for (int i = 0; i < m_Rings.Count; i++)
+            for (int i = 0; i < m_Lines.Count; i++)
             {
                 Color c = m_Colors[i];
                 c.a *= pulse;
-                m_Rings[i].startColor = c;
-                m_Rings[i].endColor = c;
+                m_Lines[i].startColor = c;
+                m_Lines[i].endColor = c;
             }
         }
 

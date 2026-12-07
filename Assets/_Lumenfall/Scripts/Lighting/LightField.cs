@@ -6,11 +6,34 @@ namespace Lumenfall.Lighting
     /// <summary>
     /// The one place gameplay asks "how lit is this point?". Every machine builds the same field from the
     /// same replicated sources; only the server acts on it for damage and traps.
-    /// Prototype note: no occlusion yet (light passes through walls). Add a line-of-sight check later if needed.
+    /// Light is blocked by colliders on the <see cref="OccluderLayer"/> layer (buildings, walls).
     /// </summary>
     public static class LightField
     {
+        /// <summary>Colliders on this layer block light. Small props stay on Default so they don't cast gameplay shadows.</summary>
+        public const string OccluderLayer = "World";
+
         static readonly List<LightSource> s_Sources = new List<LightSource>();
+        static int s_OccluderMask = -1;
+
+        static int OccluderMask
+        {
+            get
+            {
+                if (s_OccluderMask == -1)
+                {
+                    s_OccluderMask = LayerMask.GetMask(OccluderLayer); // 0 if the layer doesn't exist: no occlusion
+                }
+                return s_OccluderMask;
+            }
+        }
+
+        /// <summary>True if a wall stands between a light and a point.</summary>
+        public static bool Occluded(Vector3 from, Vector3 to)
+        {
+            int mask = OccluderMask;
+            return mask != 0 && Physics.Linecast(from, to, mask, QueryTriggerInteraction.Ignore);
+        }
 
         public static IReadOnlyList<LightSource> Sources => s_Sources;
 
@@ -77,6 +100,7 @@ namespace Lumenfall.Lighting
         {
             // Supports "Enter Play Mode" without a domain reload.
             s_Sources.Clear();
+            s_OccluderMask = -1;
         }
     }
 }

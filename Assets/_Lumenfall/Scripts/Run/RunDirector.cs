@@ -6,6 +6,7 @@ using Lumenfall.Player;
 using Lumenfall.Traps;
 using Unity.Netcode;
 using UnityEngine;
+using UnityEngine.AI;
 
 namespace Lumenfall.Run
 {
@@ -140,6 +141,10 @@ namespace Lumenfall.Run
             {
                 hearth.Health.Revive();
             }
+            foreach (BeaconSite site in BeaconSite.All)
+            {
+                site.ResetServer();
+            }
             foreach (PlayerAvatar player in PlayerAvatar.All)
             {
                 if (player.Health.IsDead) player.Health.Revive();
@@ -158,12 +163,16 @@ namespace Lumenfall.Run
             int players = Mathf.Max(1, NetworkManager.ConnectedClientsList.Count);
             int night = m_Night.Value;
 
+            // Territory is a liability: every beacon you hold makes the night bigger.
+            int owned = BeaconSite.OwnedCount;
+            float territory = WaveMath.TerritoryScale(owned);
+            int wisps = Mathf.RoundToInt(WaveMath.WispsForNight(night, players) * territory);
+            int husks = Mathf.RoundToInt(WaveMath.HusksForNight(night, players) * territory);
+
             // Husks are spread through the wave so they arrive escorted by wisps.
-            int wisps = WaveMath.WispsForNight(night, players);
-            int husks = WaveMath.HusksForNight(night, players);
             m_SpawnQueue.Clear();
             int total = wisps + husks;
-            Debug.Log($"[Run] Night {night}: {wisps} wisps + {husks} husks for {players} player(s)");
+            Debug.Log($"[Run] Night {night}: {wisps} wisps + {husks} husks for {players} player(s), {owned} outer beacon(s)");
             int huskEvery = husks > 0 ? Mathf.Max(1, total / husks) : int.MaxValue;
             for (int i = 0; i < total; i++)
             {
@@ -194,7 +203,7 @@ namespace Lumenfall.Run
             }
 
             UpdateEnemiesLeft();
-            if (m_SpawnQueue.Count == 0 && Enemy.Alive.Count == 0)
+            if (m_SpawnQueue.Count == 0 && AttackerCount() == 0)
             {
                 if (m_Night.Value >= WaveMath.NightsPerRun)
                 {
@@ -209,25 +218,116 @@ namespace Lumenfall.Run
 
         void StartDawn()
         {
-            m_Aether.Value += WaveMath.DawnAetherBonus;
+            // Every standing beacon pays out and gets patched up.
+            m_Aether.Value += WaveMath.DawnPayout(BeaconSite.OwnedCount);
             if (m_HearthHealth != null && !m_HearthHealth.IsDead)
             {
                 m_HearthHealth.Heal(m_HearthHealth.Max * 0.3f);
             }
+            foreach (BeaconSite site in BeaconSite.All)
+            {
+                if (site.State == SiteState.Owned) site.Health.Heal(site.Health.Max * 0.3f);
+            }
             SetPhase(RunPhase.Dawn, WaveMath.DawnSeconds);
         }
 
+        /// <summary>Server only. Adds shared aether (nest bounties).</summary>
+        public void AddAether(int amount)
+        {
+            if (IsServer && amount > 0) m_Aether.Value += amount;
+        }
+
+        /// <summary>Server only. Spawns a nest guardian holding a post until its nest dies.</summary>
+        public void SpawnGuard(EnemyDefinition definition, Vector3 post, BeaconSite site)
+        {
+            if (!IsServer || definition == null || definition.prefab == null) return;
+            Vector3 position = post;
+            if (NavMesh.SamplePosition(post, out NavMeshHit hit, 3f, NavMesh.AllAreas)) position = hit.position;
+            GameObject instance = Instantiate(definition.prefab, position, Quaternion.LookRotation(post - site.transform.position));
+            instance.GetComponent<Enemy>().Guard(site, position);
+            instance.GetComponent<NetworkObject>().Spawn(true);
+        }
+
+        /// <summary>
+        /// The night director: each enemy is sent at a beacon (half the time the weakest one, otherwise any),
+        /// and pours in from one of the dark spawn points or living nests closest to that beacon.
+        /// </summary>
         void SpawnEnemy(EnemyDefinition definition)
         {
-            IReadOnlyList<EnemySpawnPoint> points = EnemySpawnPoint.All;
-            if (definition == null || definition.prefab == null || points.Count == 0)
+            if (definition == null || definition.prefab == null)
             {
-                Debug.LogWarning($"[Run] Can't spawn enemy: definition={definition}, prefab={definition?.prefab}, spawn points={points.Count}");
+                Debug.LogWarning($"[Run] Can't spawn enemy: definition={definition}, prefab={definition?.prefab}");
                 return;
             }
-            EnemySpawnPoint point = points[Random.Range(0, points.Count)];
-            GameObject instance = Instantiate(definition.prefab, point.SamplePosition(), point.transform.rotation);
+
+            Beacon target = PickTargetBeacon();
+            Vector3 aim = target != null ? target.transform.position : Vector3.zero;
+
+            m_SpawnCandidates.Clear();
+            foreach (EnemySpawnPoint point in EnemySpawnPoint.All)
+            {
+                m_SpawnCandidates.Add(point.SamplePosition());
+            }
+            foreach (BeaconSite site in BeaconSite.All)
+            {
+                // Living nests breed the Murk too.
+                if (site.State == SiteState.Nest)
+                {
+                    Vector2 r = Random.insideUnitCircle.normalized * 3.5f;
+                    m_SpawnCandidates.Add(site.transform.position + new Vector3(r.x, 0f, r.y));
+                }
+            }
+            if (m_SpawnCandidates.Count == 0)
+            {
+                Debug.LogWarning("[Run] No spawn points or nests to spawn from.");
+                return;
+            }
+
+            // One of the two closest to the target, so enemies don't all trek across the whole map.
+            m_SpawnCandidates.Sort((a, b) => (a - aim).sqrMagnitude.CompareTo((b - aim).sqrMagnitude));
+            Vector3 position = m_SpawnCandidates[Random.Range(0, Mathf.Min(2, m_SpawnCandidates.Count))];
+            if (NavMesh.SamplePosition(position, out NavMeshHit hit, 4f, NavMesh.AllAreas)) position = hit.position;
+
+            Vector3 facing = aim - position;
+            facing.y = 0f;
+            GameObject instance = Instantiate(definition.prefab, position,
+                facing.sqrMagnitude > 0.01f ? Quaternion.LookRotation(facing) : Quaternion.identity);
+            instance.GetComponent<Enemy>().AssignBeacon(target);
             instance.GetComponent<NetworkObject>().Spawn(true);
+        }
+
+        readonly List<Vector3> m_SpawnCandidates = new List<Vector3>();
+
+        static Beacon PickTargetBeacon()
+        {
+            Beacon weakest = null;
+            int alive = 0;
+            foreach (Beacon b in Beacon.All)
+            {
+                if (!b.IsAlive) continue;
+                alive++;
+                if (weakest == null || b.Health.Fraction < weakest.Health.Fraction) weakest = b;
+            }
+            if (alive == 0) return null;
+            if (Random.value < 0.5f) return weakest;
+            int pick = Random.Range(0, alive);
+            foreach (Beacon b in Beacon.All)
+            {
+                if (!b.IsAlive) continue;
+                if (pick-- == 0) return b;
+            }
+            return weakest;
+        }
+
+        /// <summary>Enemies that count toward the night's wave (nest guardians don't).</summary>
+        static int AttackerCount()
+        {
+            int n = 0;
+            foreach (Enemy e in Enemy.Alive)
+            {
+                if (!e.IsGuard) n++;
+            }
+            return n;
         }
 
         void OnEnemyKilled(Enemy enemy)
@@ -273,7 +373,7 @@ namespace Lumenfall.Run
 
         void UpdateEnemiesLeft()
         {
-            int left = m_SpawnQueue.Count + Enemy.Alive.Count;
+            int left = m_SpawnQueue.Count + AttackerCount();
             if (m_EnemiesLeft.Value != left)
             {
                 m_EnemiesLeft.Value = left;
