@@ -46,6 +46,9 @@ namespace Lumenfall.Traps
         public override void OnNetworkSpawn()
         {
             s_All.Add(this);
+            PrototypeFx.Sparks(transform.position + Vector3.up * 0.3f, Vector3.up, new Color(1f, 0.75f, 0.4f), 14, 5f);
+            PrototypeFx.Puff(transform.position + Vector3.up * 0.3f, Vector3.up, new Color(0.8f, 0.8f, 0.8f, 0.4f), 6, 1f, 0.8f);
+            PrototypeAudio.Play(Sfx.Build, transform.position, 0.8f);
             if (IsServer && m_PendingSocketId >= 0)
             {
                 m_SocketId.Value = m_PendingSocketId;
@@ -124,16 +127,28 @@ namespace Lumenfall.Traps
                 enemy.TakeDamage(damage);
             }
 
-            if (definition.knockback > 0f)
-            {
-                ActivatedFxRpc(center);
-            }
+            ActivatedFxRpc(center);
         }
 
         [Rpc(SendTo.ClientsAndHost, Delivery = RpcDelivery.Unreliable)]
         void ActivatedFxRpc(Vector3 center)
         {
-            PrototypeFx.Burst(center, definition.areaSize.x * 0.6f, new Color(0.85f, 0.9f, 0.95f));
+            if (definition.knockback > 0f)
+            {
+                // Steam Vent: a jet of steam down the lane.
+                Vector3 nozzle = transform.position + transform.forward * 0.9f + Vector3.up * 0.45f;
+                PrototypeFx.Puff(nozzle, transform.forward * 7f, new Color(0.85f, 0.88f, 0.9f, 0.55f), 16, 1.2f, 1.1f);
+                PrototypeFx.Burst(center, definition.areaSize.x * 0.6f, new Color(0.85f, 0.9f, 0.95f));
+                PrototypeAudio.Play(Sfx.Steam, nozzle, 0.8f);
+            }
+            else
+            {
+                // Gear Grinder: sparks flying off the blade rim.
+                Vector2 around = Random.insideUnitCircle.normalized * definition.areaSize.x * 0.4f;
+                Vector3 rim = transform.position + new Vector3(around.x, 0.2f, around.y);
+                PrototypeFx.Sparks(rim, Vector3.up + (rim - transform.position).normalized, new Color(1f, 0.7f, 0.35f), 6, 6f);
+                PrototypeAudio.Play(Sfx.Grind, rim, 0.45f, 0.2f);
+            }
         }
 
         void UpdateVisuals(float efficiency)

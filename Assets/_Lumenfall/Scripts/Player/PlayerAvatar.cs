@@ -23,6 +23,9 @@ namespace Lumenfall.Player
         public Camera playerCamera;
         public AudioListener audioListener;
 
+        [Tooltip("Recoil and screen shake for the owner's camera.")]
+        public ViewKick viewKick;
+
         [Tooltip("Meshes hidden for the owner (your own body blocks the camera).")]
         public Renderer[] hideForOwner;
 
@@ -68,6 +71,8 @@ namespace Lumenfall.Player
             if (owner)
             {
                 Local = this;
+                ViewKick.Local = viewKick;
+                Health.Changed += OnOwnerHealthChanged;
                 MoveTo(PlayerSpawnPoint.Pick(OwnerClientId));
                 Cursor.lockState = CursorLockMode.Locked;
                 Cursor.visible = false;
@@ -85,11 +90,26 @@ namespace Lumenfall.Player
             if (Local == this)
             {
                 Local = null;
+                if (ViewKick.Local == viewKick) ViewKick.Local = null;
             }
             if (Health != null)
             {
                 Health.DiedServer -= OnDiedServer;
+                Health.Changed -= OnOwnerHealthChanged;
             }
+        }
+
+        /// <summary>Owner only: feel every hit you take.</summary>
+        void OnOwnerHealthChanged(float previous, float current)
+        {
+            if (current >= previous)
+            {
+                return;
+            }
+            float amount = previous - current;
+            CombatFeedback.RegisterHurt(amount);
+            if (viewKick != null) viewKick.Shake(0.25f + amount / 40f);
+            PrototypeAudio.Play2D(Sfx.Hurt, 0.8f);
         }
 
         void Update()

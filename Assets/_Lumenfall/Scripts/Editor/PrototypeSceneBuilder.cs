@@ -16,7 +16,10 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.AI;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
+using LightShape = Lumenfall.Lighting.LightShape;
 
 namespace Lumenfall.EditorTools
 {
@@ -38,12 +41,17 @@ namespace Lumenfall.EditorTools
         const string SceneDir = Root + "/Scenes";
         const string ScenePath = SceneDir + "/Prototype.unity";
         const string NetworkPrefabsPath = "Assets/DefaultNetworkPrefabs.asset";
+        const string FxDir = Root + "/Art/Fx";
+        const string SettingsDir = Root + "/Settings";
+        const string VolumePath = SettingsDir + "/PrototypePostFx.asset";
 
-        static readonly Color FogColor = new Color(0.02f, 0.03f, 0.035f);
+        // The smog: near-black with a sickly teal undertone (design doc: "two worlds on every screen").
+        static readonly Color FogColor = new Color(0.018f, 0.04f, 0.045f);
         static readonly Color Amber = new Color(1f, 0.68f, 0.32f);
 
         // Materials, filled by CreateMaterials.
         static Material s_Cobble, s_Brick, s_Iron, s_Brass, s_Coat, s_Soot, s_GlowAmber, s_GlowTeal, s_GlowEmber, s_Crate;
+        static Material s_FxAdditive, s_FxSmoke;
 
         [MenuItem("Lumenfall/Build Prototype Scene")]
         public static void Build()
@@ -58,8 +66,11 @@ namespace Lumenfall.EditorTools
             EnsureFolder(PrefabDir);
             EnsureFolder(MaterialDir);
             EnsureFolder(SceneDir);
+            EnsureFolder(FxDir);
+            EnsureFolder(SettingsDir);
 
             CreateMaterials();
+            CreateFxMaterials();
 
             // Data assets first (prefabs reference them), then prefabs, then wire prefab refs back into data.
             EnemyDefinition wispDef = LoadOrCreate<EnemyDefinition>(DataDir + "/Enemies/Enemy_SootWisp.asset", DefaultWisp);
@@ -104,7 +115,7 @@ namespace Lumenfall.EditorTools
             d.attackInterval = 0.8f;
             d.aggroRadius = 6f;
             d.aetherReward = 4;
-            d.lightBurnPerSecond = new[] { 0f, 0f, 4f, 15f };
+            d.lightBurnPerSecond = new[] { 0f, 0f, 1f, 3f }; // Attrition, not a kill: wisps must still reach the Hearth.
             d.damageTakenMultiplier = new[] { 1f, 1f, 1.25f, 1.5f };
             d.darkRegenPerSecond = 3f;
         }
@@ -176,28 +187,41 @@ namespace Lumenfall.EditorTools
             pivot.SetParent(root.transform, false);
             pivot.localPosition = new Vector3(0f, 1.6f, 0f);
 
-            var cam = pivot.gameObject.AddComponent<Camera>();
+            // The camera sits on its own child so recoil and shake never change where you aim.
+            var eyes = new GameObject("Eyes");
+            eyes.transform.SetParent(pivot, false);
+            var cam = eyes.AddComponent<Camera>();
             cam.nearClipPlane = 0.05f;
             cam.fieldOfView = 75f;
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = FogColor;
             cam.enabled = false; // The owner enables its own camera on spawn.
-            var listener = pivot.gameObject.AddComponent<AudioListener>();
+            cam.GetUniversalAdditionalCameraData().renderPostProcessing = true;
+            var listener = eyes.AddComponent<AudioListener>();
             listener.enabled = false;
+            var viewKick = eyes.AddComponent<ViewKick>();
 
             // Lantern: glow (point) and arc beam (cone), held low on the left.
             var lanternRoot = new GameObject("Lantern").transform;
             lanternRoot.SetParent(pivot, false);
-            lanternRoot.localPosition = new Vector3(-0.35f, -0.3f, 0.45f);
-            Primitive(PrimitiveType.Cylinder, "LanternBody", lanternRoot, Vector3.zero, new Vector3(0.14f, 0.1f, 0.14f), s_Brass);
-            Primitive(PrimitiveType.Sphere, "LanternFlame", lanternRoot, new Vector3(0f, 0.02f, 0f), Vector3.one * 0.1f, s_GlowAmber);
+            // Low and out to the left: closer in, its bloom swamps the HUD.
+            lanternRoot.localPosition = new Vector3(-0.42f, -0.42f, 0.6f);
+            // Open frame (base, cap, corner posts) so the flame inside is visible and blooms.
+            Primitive(PrimitiveType.Cylinder, "LanternBase", lanternRoot, new Vector3(0f, -0.09f, 0f), new Vector3(0.15f, 0.015f, 0.15f), s_Iron);
+            Primitive(PrimitiveType.Cylinder, "LanternCap", lanternRoot, new Vector3(0f, 0.09f, 0f), new Vector3(0.12f, 0.015f, 0.12f), s_Iron);
+            for (int i = 0; i < 4; i++)
+            {
+                float a = (45f + 90f * i) * Mathf.Deg2Rad;
+                Primitive(PrimitiveType.Cube, "LanternPost" + i, lanternRoot, new Vector3(Mathf.Cos(a) * 0.055f, 0f, Mathf.Sin(a) * 0.055f), new Vector3(0.012f, 0.18f, 0.012f), s_Iron);
+            }
+            Primitive(PrimitiveType.Sphere, "LanternFlame", lanternRoot, Vector3.zero, new Vector3(0.06f, 0.09f, 0.06f), s_GlowAmber);
 
             var glowGo = new GameObject("Glow");
             glowGo.transform.SetParent(lanternRoot, false);
             var glowLight = glowGo.AddComponent<UnityEngine.Light>();
             glowLight.type = LightType.Point;
-            glowLight.range = 8f;
-            glowLight.intensity = 2.2f;
+            glowLight.range = 7.5f; // Fades out right at the Dim edge (7 m).
+            glowLight.intensity = 2.5f;
             glowLight.color = Amber;
             glowLight.shadows = LightShadows.None;
             var glow = glowGo.AddComponent<LightSource>();
@@ -224,14 +248,19 @@ namespace Lumenfall.EditorTools
             beam.Active = false;
 
             // Steam Repeater, held on the right.
-            var gun = Primitive(PrimitiveType.Cube, "SteamRepeater", pivot, new Vector3(0.3f, -0.25f, 0.45f), new Vector3(0.1f, 0.12f, 0.6f), s_Brass);
+            // Dark iron with a brass band: shiny brass this close to your own lantern blows out to a white-orange slab.
+            var gun = Primitive(PrimitiveType.Cube, "SteamRepeater", pivot, new Vector3(0.3f, -0.25f, 0.45f), new Vector3(0.08f, 0.1f, 0.6f), s_Iron);
+            Primitive(PrimitiveType.Cube, "BrassBand", gun.transform, new Vector3(0f, 0f, 0.25f), new Vector3(1.15f, 1.15f, 0.08f), s_Brass);
             var muzzle = new GameObject("Muzzle").transform;
             muzzle.SetParent(gun.transform, false);
             muzzle.localPosition = new Vector3(0f, 0f, 0.55f);
 
+            viewKick.gun = gun.transform;
+
             avatar.cameraPivot = pivot;
             avatar.playerCamera = cam;
             avatar.audioListener = listener;
+            avatar.viewKick = viewKick;
             avatar.hideForOwner = new[] { body.GetComponent<Renderer>() };
             lantern.glow = glow;
             lantern.beam = beam;
@@ -265,23 +294,33 @@ namespace Lumenfall.EditorTools
 
             root.AddComponent<Health>();
             root.AddComponent<Enemy>().definition = def;
+
+            // Model lives under its own child so hit squash never scales colliders or the agent.
+            var visual = new GameObject("Visual").transform;
+            visual.SetParent(root.transform, false);
+            var feedback = root.AddComponent<HitFeedback>();
+            feedback.visual = visual;
+            feedback.numberHeight = height + 0.3f;
             return root;
         }
 
         static GameObject BuildWisp(EnemyDefinition def)
         {
             GameObject root = BuildEnemy("SootWisp", def, 0.35f, 1.2f);
-            Primitive(PrimitiveType.Sphere, "Body", root.transform, new Vector3(0f, 0.7f, 0f), Vector3.one * 0.8f, s_Soot);
-            Primitive(PrimitiveType.Sphere, "Eye", root.transform, new Vector3(0f, 0.8f, 0.35f), Vector3.one * 0.18f, s_GlowTeal);
+            Transform visual = root.transform.Find("Visual");
+            Primitive(PrimitiveType.Sphere, "Body", visual, new Vector3(0f, 0.7f, 0f), Vector3.one * 0.8f, s_Soot);
+            Primitive(PrimitiveType.Sphere, "Eye", visual, new Vector3(0f, 0.8f, 0.35f), Vector3.one * 0.18f, s_GlowTeal);
             return root;
         }
 
         static GameObject BuildHusk(EnemyDefinition def)
         {
             GameObject root = BuildEnemy("MurkHusk", def, 0.6f, 2.2f);
-            Primitive(PrimitiveType.Capsule, "Body", root.transform, new Vector3(0f, 1.1f, 0f), new Vector3(1.2f, 1.1f, 1.2f), s_Soot);
-            Primitive(PrimitiveType.Cube, "BoilerArmor", root.transform, new Vector3(0f, 1.3f, 0.2f), new Vector3(1f, 0.9f, 0.8f), s_Iron);
-            Primitive(PrimitiveType.Sphere, "EmberCore", root.transform, new Vector3(0f, 1.3f, 0.62f), Vector3.one * 0.3f, s_GlowEmber);
+            Transform visual = root.transform.Find("Visual");
+            Primitive(PrimitiveType.Capsule, "Body", visual, new Vector3(0f, 1.1f, 0f), new Vector3(1.2f, 1.1f, 1.2f), s_Soot);
+            Primitive(PrimitiveType.Cube, "BoilerArmor", visual, new Vector3(0f, 1.3f, 0.2f), new Vector3(1f, 0.9f, 0.8f), s_Iron);
+            Primitive(PrimitiveType.Sphere, "EmberCore", visual, new Vector3(0f, 1.3f, 0.62f), Vector3.one * 0.3f, s_GlowEmber);
+            root.GetComponent<HitFeedback>().flashThreshold = 6f;
             return root;
         }
 
@@ -343,17 +382,28 @@ namespace Lumenfall.EditorTools
             so.FindProperty("maxHealth").floatValue = 600f;
             so.ApplyModifiedPropertiesWithoutUndo();
 
-            Primitive(PrimitiveType.Cylinder, "Boiler", root.transform, new Vector3(0f, 1.6f, 0f), new Vector3(2.6f, 1.6f, 2.6f), s_Iron);
-            Primitive(PrimitiveType.Cylinder, "BrassBand", root.transform, new Vector3(0f, 2.4f, 0f), new Vector3(2.75f, 0.12f, 2.75f), s_Brass);
-            Primitive(PrimitiveType.Sphere, "ArcLamp", root.transform, new Vector3(0f, 3.9f, 0f), Vector3.one * 1.1f, s_GlowAmber);
+            var visual = new GameObject("Visual").transform;
+            visual.SetParent(root.transform, false);
+            Primitive(PrimitiveType.Cylinder, "Boiler", visual, new Vector3(0f, 1.6f, 0f), new Vector3(2.6f, 1.6f, 2.6f), s_Iron);
+            Primitive(PrimitiveType.Cylinder, "BrassBand", visual, new Vector3(0f, 2.4f, 0f), new Vector3(2.75f, 0.12f, 2.75f), s_Brass);
+            Primitive(PrimitiveType.Sphere, "ArcLamp", visual, new Vector3(0f, 3.9f, 0f), Vector3.one * 1.1f, s_GlowAmber);
+
+            // When the Murk claws at the Hearth, everyone sees it flash red and hears it.
+            var feedback = root.AddComponent<HitFeedback>();
+            feedback.visual = visual;
+            feedback.flashColor = new Color(1f, 0.15f, 0.05f);
+            feedback.numberColor = new Color(1f, 0.35f, 0.25f);
+            feedback.numberHeight = 4.8f;
+            feedback.hitSound = Sfx.Hurt;
+            feedback.hitVolume = 0.7f;
 
             var lightGo = new GameObject("ArcLight");
             lightGo.transform.SetParent(root.transform, false);
             lightGo.transform.localPosition = new Vector3(0f, 3.9f, 0f);
             var unityLight = lightGo.AddComponent<UnityEngine.Light>();
             unityLight.type = LightType.Point;
-            unityLight.range = 22f;
-            unityLight.intensity = 10f;
+            unityLight.range = 19f; // Fades out right at the Dim edge (18 m), so the dark starts where the rules say.
+            unityLight.intensity = 16f;
             unityLight.color = Amber;
             unityLight.shadows = LightShadows.Soft;
             var source = lightGo.AddComponent<LightSource>();
@@ -362,6 +412,7 @@ namespace Lumenfall.EditorTools
             source.bandLevels = new[] { LightLevel.Blazing, LightLevel.Lit, LightLevel.Dim };
             source.isBeacon = true;
             source.visual = unityLight;
+            lightGo.AddComponent<LightBoundary>();
 
             var beacon = root.AddComponent<Beacon>();
             beacon.isHearth = true;
@@ -388,11 +439,19 @@ namespace Lumenfall.EditorTools
             // Gaslamp night: almost no ambient light, thick sooty fog. Your light is the only warmth.
             RenderSettings.skybox = null;
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.035f, 0.045f, 0.06f);
+            RenderSettings.ambientLight = new Color(0.03f, 0.05f, 0.06f);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
-            RenderSettings.fogDensity = 0.03f;
+            RenderSettings.fogDensity = 0.035f;
             RenderSettings.fogColor = FogColor;
+
+            var post = new GameObject("PostProcessing").AddComponent<Volume>();
+            post.isGlobal = true;
+            post.sharedProfile = CreatePostFxProfile();
+
+            var fx = new GameObject("FxAssets").AddComponent<FxAssets>();
+            fx.additive = s_FxAdditive;
+            fx.smoke = s_FxSmoke;
 
             var moon = new GameObject("Moonlight").AddComponent<UnityEngine.Light>();
             moon.type = LightType.Directional;
@@ -436,6 +495,7 @@ namespace Lumenfall.EditorTools
             var menuCam = new GameObject("MenuCamera").AddComponent<Camera>();
             menuCam.clearFlags = CameraClearFlags.SolidColor;
             menuCam.backgroundColor = FogColor;
+            menuCam.GetUniversalAdditionalCameraData().renderPostProcessing = true;
             menuCam.transform.position = new Vector3(0f, 28f, -30f);
             menuCam.transform.LookAt(Vector3.zero);
             menuCam.gameObject.AddComponent<AudioListener>();
@@ -523,8 +583,8 @@ namespace Lumenfall.EditorTools
             lightGo.transform.localPosition = new Vector3(0f, 3.3f, 0f);
             var unityLight = lightGo.AddComponent<UnityEngine.Light>();
             unityLight.type = LightType.Point;
-            unityLight.range = 8f;
-            unityLight.intensity = 2.5f;
+            unityLight.range = 6.5f; // Fades out right at the Dim edge (6 m).
+            unityLight.intensity = 4f;
             unityLight.color = new Color(1f, 0.6f, 0.25f);
             unityLight.shadows = LightShadows.None;
             var source = lightGo.AddComponent<LightSource>();
@@ -532,6 +592,7 @@ namespace Lumenfall.EditorTools
             source.bandRadii = new[] { 2f, 6f };
             source.bandLevels = new[] { LightLevel.Lit, LightLevel.Dim };
             source.visual = unityLight;
+            lightGo.AddComponent<LightBoundary>();
         }
 
         // ------------------------------------------------------------------ helpers
@@ -596,10 +657,11 @@ namespace Lumenfall.EditorTools
         {
             s_Cobble = Mat("Cobblestone", new Color(0.16f, 0.15f, 0.14f), smoothness: 0.35f);
             s_Brick = Mat("SootBrick", new Color(0.22f, 0.13f, 0.1f));
-            s_Iron = Mat("WroughtIron", new Color(0.12f, 0.12f, 0.13f), metallic: 0.8f, smoothness: 0.45f);
-            s_Brass = Mat("Brass", new Color(0.78f, 0.58f, 0.25f), metallic: 0.9f, smoothness: 0.6f);
-            s_Coat = Mat("LamplighterCoat", new Color(0.18f, 0.2f, 0.24f));
-            s_Soot = Mat("Soot", new Color(0.03f, 0.03f, 0.035f), smoothness: 0.1f);
+            // Black emission is enabled on anything that can be hit, so HitFeedback's flash override shows.
+            s_Iron = Mat("WroughtIron", new Color(0.12f, 0.12f, 0.13f), metallic: 0.8f, smoothness: 0.45f, emission: Color.black);
+            s_Brass = Mat("Brass", new Color(0.78f, 0.58f, 0.25f), metallic: 0.9f, smoothness: 0.6f, emission: Color.black);
+            s_Coat = Mat("LamplighterCoat", new Color(0.18f, 0.2f, 0.24f), emission: Color.black);
+            s_Soot = Mat("Soot", new Color(0.03f, 0.03f, 0.035f), smoothness: 0.1f, emission: Color.black);
             s_Crate = Mat("Crate", new Color(0.3f, 0.22f, 0.14f));
             s_GlowAmber = Mat("GlowAmber", Amber, emission: Amber * 4f);
             s_GlowTeal = Mat("GlowTeal", new Color(0.3f, 0.9f, 0.8f), emission: new Color(0.3f, 0.9f, 0.8f) * 3f);
@@ -628,6 +690,120 @@ namespace Lumenfall.EditorTools
             }
             EditorUtility.SetDirty(mat);
             return mat;
+        }
+
+        // ------------------------------------------------------------------ effects and post-processing
+
+        static void CreateFxMaterials()
+        {
+            Texture2D dot = SoftDotTexture(FxDir + "/SoftDot.png");
+            // HDR base colours push additive effects over the bloom threshold.
+            s_FxAdditive = FxMat("FxAdditive", dot, additive: true, new Color(4f, 4f, 4f, 1f));
+            s_FxSmoke = FxMat("FxSmoke", dot, additive: false, Color.white);
+        }
+
+        static Texture2D SoftDotTexture(string path)
+        {
+            if (!File.Exists(path))
+            {
+                const int size = 64;
+                var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+                for (int y = 0; y < size; y++)
+                {
+                    for (int x = 0; x < size; x++)
+                    {
+                        float u = (x + 0.5f) / size * 2f - 1f;
+                        float v = (y + 0.5f) / size * 2f - 1f;
+                        float a = Mathf.Clamp01(1f - Mathf.Sqrt(u * u + v * v));
+                        tex.SetPixel(x, y, new Color(1f, 1f, 1f, a * a));
+                    }
+                }
+                File.WriteAllBytes(path, tex.EncodeToPNG());
+                Object.DestroyImmediate(tex);
+                AssetDatabase.ImportAsset(path);
+                var importer = (TextureImporter)AssetImporter.GetAtPath(path);
+                importer.alphaIsTransparency = true;
+                importer.wrapMode = TextureWrapMode.Clamp;
+                importer.mipmapEnabled = true;
+                importer.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        }
+
+        /// <summary>URP Particles/Unlit, transparent: additive (sparks, tracers) or alpha-blended (soot, steam).</summary>
+        static Material FxMat(string name, Texture2D texture, bool additive, Color baseColor)
+        {
+            string path = $"{MaterialDir}/{name}.mat";
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat == null)
+            {
+                Shader shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+                mat = new Material(shader);
+                AssetDatabase.CreateAsset(mat, path);
+            }
+            mat.SetTexture("_BaseMap", texture);
+            mat.SetColor("_BaseColor", baseColor);
+            mat.SetFloat("_Surface", 1f);                // Transparent
+            mat.SetFloat("_Blend", additive ? 2f : 0f);  // Additive : Alpha
+            mat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            mat.SetFloat("_DstBlend", (float)(additive ? BlendMode.One : BlendMode.OneMinusSrcAlpha));
+            mat.SetFloat("_SrcBlendAlpha", (float)BlendMode.One);
+            mat.SetFloat("_DstBlendAlpha", (float)(additive ? BlendMode.One : BlendMode.OneMinusSrcAlpha));
+            mat.SetFloat("_ZWrite", 0f);
+            mat.SetFloat("_Cull", 0f);
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.SetOverrideTag("RenderType", "Transparent");
+            mat.renderQueue = (int)RenderQueue.Transparent;
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
+        /// <summary>
+        /// The gaslamp grade: ACES, strong bloom on lamps and sparks, teal shadows against amber highlights,
+        /// and a vignette. Recreated on every build so changes here always apply.
+        /// </summary>
+        static VolumeProfile CreatePostFxProfile()
+        {
+            AssetDatabase.DeleteAsset(VolumePath);
+            var profile = ScriptableObject.CreateInstance<VolumeProfile>();
+            AssetDatabase.CreateAsset(profile, VolumePath);
+
+            var tonemap = AddOverride<Tonemapping>(profile);
+            tonemap.mode.value = TonemappingMode.ACES;
+
+            var bloom = AddOverride<Bloom>(profile);
+            bloom.threshold.value = 0.9f;
+            bloom.intensity.value = 1.3f;
+            bloom.scatter.value = 0.7f;
+            bloom.tint.value = new Color(1f, 0.85f, 0.7f);
+
+            var color = AddOverride<ColorAdjustments>(profile);
+            color.postExposure.value = 0.35f;
+            color.contrast.value = 18f;
+            color.saturation.value = 10f;
+
+            var split = AddOverride<SplitToning>(profile);
+            split.shadows.value = new Color(0.36f, 0.56f, 0.6f);
+            split.highlights.value = new Color(0.66f, 0.52f, 0.36f);
+            split.balance.value = -15f;
+
+            var vignette = AddOverride<Vignette>(profile);
+            vignette.intensity.value = 0.32f;
+            vignette.smoothness.value = 0.45f;
+            vignette.color.value = Color.black;
+
+            EditorUtility.SetDirty(profile);
+            AssetDatabase.SaveAssets();
+            return profile;
+        }
+
+        static T AddOverride<T>(VolumeProfile profile) where T : VolumeComponent
+        {
+            T component = profile.Add<T>(overrides: true);
+            component.name = typeof(T).Name;
+            component.hideFlags = HideFlags.HideInInspector | HideFlags.HideInHierarchy;
+            AssetDatabase.AddObjectToAsset(component, profile);
+            return component;
         }
 
         static void EnsureFolder(string path)

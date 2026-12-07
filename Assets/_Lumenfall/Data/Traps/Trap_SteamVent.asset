@@ -1,0 +1,22 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4bf6bb4dd426aa64d99cbf1d6b37618d, type: 3}
+  m_Name: Trap_SteamVent
+  m_EditorClassIdentifier: Lumenfall.Runtime::Lumenfall.Traps.TrapDefinition
+  displayName: Steam Vent
+  prefab: {fileID: 2080866242890638808, guid: 209692159fae75948977b455ceebc5aa, type: 3}
+  aetherCost: 75
+  damage: 22
+  interval: 2.5
+  knockback: 10
+  areaSize: {x: 3, y: 2, z: 4}
+  areaForwardOffset: 2

@@ -189,6 +189,13 @@ namespace Lumenfall.Player
         void VentFxRpc(Vector3 center)
         {
             PrototypeFx.Burst(center, ventRadius, new Color(1f, 0.8f, 0.5f));
+            PrototypeFx.Puff(center, Vector3.zero, new Color(0.9f, 0.85f, 0.75f, 0.5f), 24, ventRadius * 1.4f, 1.2f);
+            PrototypeFx.FlashLight(center, new Color(1f, 0.75f, 0.4f), ventRadius * 2f, 5f, 0.2f);
+            PrototypeAudio.Play(Sfx.Steam, center, 1f, 0.05f);
+            if (IsOwner)
+            {
+                ViewKick.Local?.Shake(0.45f);
+            }
         }
     }
 }

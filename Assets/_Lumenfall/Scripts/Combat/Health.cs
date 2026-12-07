@@ -20,6 +20,9 @@ namespace Lumenfall.Combat
         /// <summary>Server only. Raised once when health reaches zero.</summary>
         public event Action<Health> DiedServer;
 
+        /// <summary>Every machine. Raised when the replicated value changes: (previous, current). Use for feedback.</summary>
+        public event Action<float, float> Changed;
+
         public float Max => maxHealth;
         public float Current => m_Current.Value;
         public float Fraction => maxHealth > 0f ? m_Current.Value / maxHealth : 0f;
@@ -27,10 +30,21 @@ namespace Lumenfall.Combat
 
         public override void OnNetworkSpawn()
         {
+            m_Current.OnValueChanged += OnCurrentChanged;
             if (IsServer)
             {
                 m_Current.Value = maxHealth;
             }
+        }
+
+        public override void OnNetworkDespawn()
+        {
+            m_Current.OnValueChanged -= OnCurrentChanged;
+        }
+
+        void OnCurrentChanged(float previous, float current)
+        {
+            Changed?.Invoke(previous, current);
         }
 
         /// <summary>Server only. Sets the maximum (e.g. from an enemy definition) and refills.</summary>

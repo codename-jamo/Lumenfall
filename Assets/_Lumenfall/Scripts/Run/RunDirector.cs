@@ -163,6 +163,7 @@ namespace Lumenfall.Run
             int husks = WaveMath.HusksForNight(night, players);
             m_SpawnQueue.Clear();
             int total = wisps + husks;
+            Debug.Log($"[Run] Night {night}: {wisps} wisps + {husks} husks for {players} player(s)");
             int huskEvery = husks > 0 ? Mathf.Max(1, total / husks) : int.MaxValue;
             for (int i = 0; i < total; i++)
             {
@@ -221,6 +222,7 @@ namespace Lumenfall.Run
             IReadOnlyList<EnemySpawnPoint> points = EnemySpawnPoint.All;
             if (definition == null || definition.prefab == null || points.Count == 0)
             {
+                Debug.LogWarning($"[Run] Can't spawn enemy: definition={definition}, prefab={definition?.prefab}, spawn points={points.Count}");
                 return;
             }
             EnemySpawnPoint point = points[Random.Range(0, points.Count)];
@@ -230,10 +232,26 @@ namespace Lumenfall.Run
 
         void OnEnemyKilled(Enemy enemy)
         {
+            bool big = false;
             if (enemy.definition != null)
             {
                 m_Aether.Value += enemy.definition.aetherReward;
+                big = enemy.definition.maxHealth >= 80f;
             }
+            // Sent from here, not the enemy, because the enemy despawns right after this.
+            DeathFxRpc(enemy.transform.position, big);
+        }
+
+        [Rpc(SendTo.ClientsAndHost)]
+        void DeathFxRpc(Vector3 position, bool big)
+        {
+            float s = big ? 1.8f : 1f;
+            Vector3 core = position + Vector3.up * 0.7f * s;
+            Color glow = big ? new Color(1f, 0.45f, 0.15f) : new Color(0.4f, 1f, 0.9f);
+            PrototypeFx.Puff(core, Vector3.up * 0.8f, new Color(0.06f, 0.07f, 0.08f, 0.85f), Mathf.RoundToInt(10 * s), 1.6f * s, 0.9f * s);
+            PrototypeFx.Sparks(core, Vector3.up, glow, Mathf.RoundToInt(18 * s), 7f, 0.5f);
+            PrototypeFx.FlashLight(core, glow, 6f * s, 4f, 0.15f);
+            PrototypeAudio.Play(Sfx.Kill, position, big ? 1f : 0.7f, 0.15f);
         }
 
         void OnHearthDied(Health _)
@@ -250,6 +268,7 @@ namespace Lumenfall.Run
         {
             m_Phase.Value = phase;
             m_PhaseEndsAt.Value = NetworkManager.ServerTime.Time + seconds;
+            Debug.Log($"[Run] Night {m_Night.Value}: {phase} ({seconds:0} s), {Enemy.Alive.Count} enemies alive");
         }
 
         void UpdateEnemiesLeft()

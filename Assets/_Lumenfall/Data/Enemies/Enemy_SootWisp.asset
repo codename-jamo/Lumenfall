@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7e11c59fae46f6f439599041140f9c10, type: 3}
+  m_Name: Enemy_SootWisp
+  m_EditorClassIdentifier: Lumenfall.Runtime::Lumenfall.Enemies.EnemyDefinition
+  displayName: Soot Wisp
+  prefab: {fileID: 4624076700214693568, guid: 8d43e94aef75f054ea37effa2ed80557, type: 3}
+  maxHealth: 20
+  moveSpeed: 4.2
+  attackDamage: 5
+  attackRange: 1.5
+  attackInterval: 0.8
+  aggroRadius: 6
+  aetherReward: 4
+  lightBurnPerSecond:
+  - 0
+  - 0
+  - 1
+  - 3
+  damageTakenMultiplier:
+  - 1
+  - 1
+  - 1.25
+  - 1.5
+  darkRegenPerSecond: 3

@@ -1,0 +1,22 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4bf6bb4dd426aa64d99cbf1d6b37618d, type: 3}
+  m_Name: Trap_GearGrinder
+  m_EditorClassIdentifier: Lumenfall.Runtime::Lumenfall.Traps.TrapDefinition
+  displayName: Gear Grinder
+  prefab: {fileID: 7378207332118230780, guid: 234e51cd28df27947b540638a9cd2ccd, type: 3}
+  aetherCost: 50
+  damage: 6
+  interval: 0.4
+  knockback: 0
+  areaSize: {x: 2.6, y: 1.5, z: 2.6}
+  areaForwardOffset: 0

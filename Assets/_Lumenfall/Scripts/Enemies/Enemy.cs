@@ -185,14 +185,18 @@ namespace Lumenfall.Enemies
             }
         }
 
-        /// <summary>Server only. Damage from weapons, traps and the lantern; applies this enemy's light rules.</summary>
-        public void TakeDamage(float amount)
+        /// <summary>
+        /// Server only. Damage from weapons, traps and the lantern; applies this enemy's light rules.
+        /// Returns true if this damage killed it.
+        /// </summary>
+        public bool TakeDamage(float amount)
         {
-            if (!IsServer)
+            if (!IsServer || m_Health.IsDead)
             {
-                return;
+                return false;
             }
             m_Health.ApplyDamage(amount * definition.DamageTakenAt(CurrentLight));
+            return m_Health.IsDead;
         }
 
         /// <summary>Server only. Slows movement for a few seconds (lantern beam stagger).</summary>
