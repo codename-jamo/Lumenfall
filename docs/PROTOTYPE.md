@@ -20,8 +20,13 @@ The first milestone from the design doc: prove that fighting with **light and tr
 
 1. Finish `docs/SETUP.md` (project created, packages installed, code pulled).
 2. In Unity: **Lumenfall → Build Prototype Scene**. This generates materials, data assets, prefabs and `Assets/_Lumenfall/Scenes/Prototype.unity`. It's safe to re-run.
-3. Open `Prototype.unity`, press **Play**, click **Host**.
-4. To test co-op: either build the game (*File → Build And Run*) and click **Join** with `127.0.0.1` in the build, or use Multiplayer Play Mode to run a second player inside the editor. On a LAN, a friend joins with your local IP (port 7777). Builds also accept `-host` or `-join <ip>` on the command line to skip the menu (add `-batchmode -nographics` for a headless test instance). On a host, `-smoketest` drives the territory loop with no input (destroys a nest, raises its beacon, swaps weapons and fires the Rivet Scattergun at a Husk, cuts night 1 short and drafts an upgrade at dawn) and logs `[Smoke]` lines.
+3. Open `Prototype.unity`, press **Play**, click **Host on this network** (solo) or **Host online**.
+
+### Playing with friends
+- **Anywhere (recommended):** the host clicks **Host online — get a join code**; the code shows top-right in game with a **Copy** button. Friends type it under *Join a friend's game* and click **Join**. Goes through Unity Relay (free tier), so no IP addresses, port forwarding or firewall rules. Needs this project linked to its Unity Cloud project (already done: *Project Settings → Services*).
+- **Same network:** **Host on this network**; friends enter the host's local IP (e.g. `192.168.x.x`) and click **Join IP**. Allow Lumenfall through Windows Firewall when asked.
+- To send a build: `python tools/lf.py player`, then zip `Builds/Windows` (leave out the `..._DontShipItWithYourGame` folder).
+4. To test co-op: either build the game (*File → Build And Run*) and click **Join** with `127.0.0.1` in the build, or use Multiplayer Play Mode to run a second player inside the editor. On a LAN, a friend joins with your local IP (port 7777). Builds also accept `-host`, `-join <ip>`, `-hostonline` or `-joincode <code>` (with `-profile <name>` for a separate online identity per copy on one PC) on the command line to skip the menu (add `-batchmode -nographics` for a headless test instance). On a host, `-smoketest` drives the territory loop with no input (destroys a nest, raises its beacon, swaps weapons and fires the Rivet Scattergun at a Husk, cuts night 1 short and drafts an upgrade at dawn) and logs `[Smoke]` lines.
 
 ## Controls
 

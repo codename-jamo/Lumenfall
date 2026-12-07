@@ -1,6 +1,7 @@
 using Lumenfall.Beacons;
 using Lumenfall.Combat;
 using Lumenfall.Lighting;
+using Lumenfall.Net;
 using Lumenfall.Player;
 using Lumenfall.Run;
 using Lumenfall.Traps;
@@ -24,6 +25,7 @@ namespace Lumenfall.UI
         public ushort port = 7777;
 
         string m_Address = "127.0.0.1";
+        string m_JoinCode = "";
         GUIStyle m_Big;
         GUIStyle m_Center;
         GUIStyle m_Number;
@@ -62,6 +64,17 @@ namespace Lumenfall.UI
             }
             for (int i = 0; i < args.Length; i++)
             {
+                // "-hostonline" hosts through Relay and logs the join code; "-joincode <code>" joins one.
+                if (args[i] == "-hostonline")
+                {
+                    OnlineConnector.HostOnline(manager);
+                    return;
+                }
+                if (args[i] == "-joincode" && i + 1 < args.Length)
+                {
+                    OnlineConnector.JoinOnline(manager, args[i + 1]);
+                    return;
+                }
                 if (args[i] == "-host")
                 {
                     StartHost(manager);
@@ -76,17 +89,9 @@ namespace Lumenfall.UI
             }
         }
 
-        void StartHost(NetworkManager manager)
-        {
-            manager.GetComponent<UnityTransport>().SetConnectionData("127.0.0.1", port, "0.0.0.0");
-            manager.StartHost();
-        }
+        void StartHost(NetworkManager manager) => OnlineConnector.HostDirect(manager, port);
 
-        void StartClient(NetworkManager manager)
-        {
-            manager.GetComponent<UnityTransport>().SetConnectionData(m_Address.Trim(), port);
-            manager.StartClient();
-        }
+        void StartClient(NetworkManager manager) => OnlineConnector.JoinDirect(manager, m_Address, port);
 
         void Update()
         {
@@ -128,8 +133,8 @@ namespace Lumenfall.UI
 
         static bool IsPointerOverMenu(Vector2 screenPosition)
         {
-            // The disconnect button sits in the top-right corner.
-            return screenPosition.x > Screen.width - 160 && screenPosition.y > Screen.height - 50;
+            // The join code, Copy and Disconnect buttons sit in the top-right corner.
+            return screenPosition.x > Screen.width - 450 && screenPosition.y > Screen.height - 50;
         }
 
         void OnGUI()
@@ -148,9 +153,20 @@ namespace Lumenfall.UI
                 return;
             }
 
+            if (manager.IsHost && OnlineConnector.JoinCode != null)
+            {
+                // The online join code, for the host to send to friends.
+                GUI.Label(new Rect(Screen.width - 440, 14, 200, 26), $"Join code: {OnlineConnector.JoinCode}", m_Big);
+                if (GUI.Button(new Rect(Screen.width - 235, 10, 75, 30), "Copy"))
+                {
+                    GUIUtility.systemCopyBuffer = OnlineConnector.JoinCode;
+                }
+            }
+
             if (GUI.Button(new Rect(Screen.width - 150, 10, 140, 30), "Disconnect"))
             {
                 manager.Shutdown();
+                OnlineConnector.Clear();
                 Cursor.lockState = CursorLockMode.None;
                 Cursor.visible = true;
                 return;
@@ -251,25 +267,45 @@ namespace Lumenfall.UI
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
 
-            float w = 340, h = 230;
+            float w = 380, h = 400;
             GUILayout.BeginArea(new Rect((Screen.width - w) / 2, (Screen.height - h) / 2, w, h), GUI.skin.box);
             GUILayout.Label("LUMENFALL — graybox prototype", m_Big);
             GUILayout.Space(8);
 
-            if (GUILayout.Button("Host (you + friends join you)", GUILayout.Height(36)))
+            GUI.enabled = !OnlineConnector.Busy;
+            GUILayout.Label("PLAY ONLINE (anywhere, no setup)", m_Big);
+            if (GUILayout.Button("Host online — get a join code", GUILayout.Height(36)))
+            {
+                OnlineConnector.HostOnline(manager);
+            }
+            GUILayout.Label("Join a friend's game with their code:");
+            GUILayout.BeginHorizontal();
+            m_JoinCode = GUILayout.TextField(m_JoinCode.ToUpperInvariant(), 12, GUILayout.Height(30));
+            if (GUILayout.Button("Join", GUILayout.Width(80), GUILayout.Height(30)))
+            {
+                OnlineConnector.JoinOnline(manager, m_JoinCode);
+            }
+            GUILayout.EndHorizontal();
+            if (OnlineConnector.Status != null)
+            {
+                GUILayout.Label(OnlineConnector.Status);
+            }
+
+            GUILayout.Space(14);
+            GUILayout.Label("SAME NETWORK (LAN, by IP)", m_Big);
+            if (GUILayout.Button("Host on this network", GUILayout.Height(30)))
             {
                 StartHost(manager);
             }
-
-            GUILayout.Space(8);
-            GUILayout.Label("Join a host at IP address:");
-            m_Address = GUILayout.TextField(m_Address);
-            if (GUILayout.Button("Join", GUILayout.Height(36)))
+            GUILayout.BeginHorizontal();
+            m_Address = GUILayout.TextField(m_Address, GUILayout.Height(30));
+            if (GUILayout.Button("Join IP", GUILayout.Width(80), GUILayout.Height(30)))
             {
                 StartClient(manager);
             }
-            GUILayout.Space(6);
-            GUILayout.Label($"Port {port}. LAN or port-forwarded only until Steam relay is added.");
+            GUILayout.EndHorizontal();
+            GUILayout.Label($"Port {port} (UDP). Allow Lumenfall through Windows Firewall when asked.");
+            GUI.enabled = true;
             GUILayout.EndArea();
         }
 

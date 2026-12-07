@@ -31,7 +31,7 @@ One command per check; exit code 0 = pass. Use these instead of raw Unity comman
 | `test [--mode PlayMode]` | EditMode (or PlayMode) tests |
 | `scene` | Lumenfall > Build Prototype Scene (no prompts) |
 | `player` | Windows build to `Builds/Windows/Lumenfall.exe` |
-| `smoke [--build] [--seconds N]` | Headless host (`-smoketest`) + client: runs the claim/night loop, checks the client sees the right objects |
+| `smoke [--build] [--online] [--seconds N]` | Headless host (`-smoketest`) + client: runs the claim/night loop, checks the client sees the right objects. `--online` connects through Unity Relay with a join code |
 | `shot [--smoketest]` | Screenshot of a windowed host to `Builds/screenshots/` (never takes focus) |
 | `check [--full]` | compile + test + scene (`--full`: + player build + smoke) |
 | `mcp <tool> [json]` | Call any MCP for Unity tool on the open editor |

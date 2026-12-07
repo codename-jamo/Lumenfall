@@ -314,10 +314,33 @@ def cmd_smoke(args):
     port = str(free_port())
     host_log, client_log = os.path.join(LOGS, "smoke-host.log"), os.path.join(LOGS, "smoke-client.log")
     common = ["-batchmode", "-nographics", "-port", port]
-    log(f"[lf] smoke: host + client on port {port} for {args.seconds}s ...")
-    host = subprocess.Popen([PLAYER] + common + ["-host", "-smoketest", "-logFile", host_log])
-    time.sleep(6)
-    client = subprocess.Popen([PLAYER] + common + ["-join", "127.0.0.1", "-smoketest", "-logFile", client_log])
+    if args.online:
+        # Through Unity Relay with a join code, as two separate anonymous players.
+        log(f"[lf] smoke: ONLINE (Unity Relay) host + client for {args.seconds}s ...")
+        host = subprocess.Popen([PLAYER] + common + ["-hostonline", "-profile", "smokehost", "-smoketest", "-logFile", host_log])
+        code = None
+        deadline = time.time() + 45
+        while time.time() < deadline and code is None and host.poll() is None:
+            time.sleep(1)
+            if os.path.exists(host_log):
+                m = re.search(r"\[Relay\] Hosting online\. Join code: (\S+)",
+                              open(host_log, encoding="utf-8", errors="replace").read())
+                code = m.group(1) if m else None
+        if code is None:
+            host.kill()
+            text = open(host_log, encoding="utf-8", errors="replace").read() if os.path.exists(host_log) else ""
+            for line in text.splitlines():
+                if "[Relay]" in line or "Exception" in line:
+                    log("  " + line[:300])
+            log("[lf] smoke: FAILED - the host never got a Relay join code (see above)")
+            return 1
+        log(f"[lf] smoke: join code {code}")
+        client = subprocess.Popen([PLAYER] + common + ["-joincode", code, "-profile", "smokeclient", "-smoketest", "-logFile", client_log])
+    else:
+        log(f"[lf] smoke: host + client on port {port} for {args.seconds}s ...")
+        host = subprocess.Popen([PLAYER] + common + ["-host", "-smoketest", "-logFile", host_log])
+        time.sleep(6)
+        client = subprocess.Popen([PLAYER] + common + ["-join", "127.0.0.1", "-smoketest", "-logFile", client_log])
     try:
         time.sleep(args.seconds)
     finally:
@@ -331,7 +354,7 @@ def cmd_smoke(args):
         if line.startswith(("[Run]", "[Smoke]", "[Upgrades]")):
             log("  " + line)
     for line in client_text.splitlines():
-        if line.startswith("[Smoke] [client]"):
+        if line.startswith("[Smoke] [client]") or line.startswith("[Relay]"):
             log("  " + line)
     problems = [f"host: {l}" for l in host_text.splitlines() if BAD_LINE.search(l)]
     problems += [f"client: {l}" for l in client_text.splitlines() if BAD_LINE.search(l)]
@@ -487,6 +510,7 @@ def main():
     s = sub.add_parser("smoke")
     s.add_argument("--seconds", type=int, default=130)
     s.add_argument("--build", action="store_true", help="rebuild the player first")
+    s.add_argument("--online", action="store_true", help="connect through Unity Relay with a join code")
     sh = sub.add_parser("shot")
     sh.add_argument("--seconds", type=int, default=10)
     sh.add_argument("--smoketest", action="store_true", help="raise a beacon and stand in front of it")
