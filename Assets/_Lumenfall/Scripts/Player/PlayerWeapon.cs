@@ -20,6 +20,9 @@ namespace Lumenfall.Player
 
         // Slack for network jitter when the server checks the rate of fire.
         const float ServerFireTolerance = 0.03f;
+        const float ServerSwitchSlack = 0.1f;
+        const float ScrollCooldownSeconds = 0.15f;
+        float m_ScrollCooldown;
 
         [Tooltip("Carried weapons, in switch order. Index 0 is the one you spawn with.")]
         public WeaponDefinition[] weapons;
@@ -124,9 +127,13 @@ namespace Lumenfall.Player
             {
                 SelectWeapon(m_PreviousIndex != m_LocalIndex ? m_PreviousIndex : m_LocalIndex + 1);
             }
+            // One switch per scroll gesture: trackpads and free-spinning wheels report a flick over many
+            // frames, which would otherwise flip weapons every frame.
+            m_ScrollCooldown -= dt;
             int scroll = PrototypeInput.WeaponScroll;
-            if (scroll != 0)
+            if (scroll != 0 && m_ScrollCooldown <= 0f)
             {
+                m_ScrollCooldown = ScrollCooldownSeconds;
                 SelectWeapon(m_LocalIndex - scroll); // wheel down = next
             }
 
@@ -153,7 +160,7 @@ namespace Lumenfall.Player
         /// </summary>
         public void SelectWeapon(int index)
         {
-            if (!IsOwner || Count == 0)
+            if (!IsOwner || Count == 0 || !m_Avatar.IsAlive)
             {
                 return;
             }
@@ -171,7 +178,7 @@ namespace Lumenfall.Player
             SwitchWeaponRpc((byte)index);
         }
 
-        [Rpc(SendTo.Server)]
+        [Rpc(SendTo.Server, RequireOwnership = true)]
         void SwitchWeaponRpc(byte index)
         {
             if (index >= Count || index == m_Current.Value)
@@ -179,10 +186,12 @@ namespace Lumenfall.Player
                 return;
             }
             m_Current.Value = index;
-            m_ServerGates[index].Delay(SwitchSeconds);
+            // Slightly shorter than the owner's draw delay: if the switch and the next shot arrive in the
+            // same frame after network jitter, the server must not reject a shot the owner already showed.
+            m_ServerGates[index].Delay(SwitchSeconds - ServerSwitchSlack);
         }
 
-        [Rpc(SendTo.Server)]
+        [Rpc(SendTo.Server, RequireOwnership = true)]
         void FireRpc(Vector3 origin, Vector3 direction)
         {
             FireServer(origin, direction);
@@ -199,7 +208,9 @@ namespace Lumenfall.Player
             int index = m_Current.Value;
             WeaponDefinition def = Get(index);
             // Light validation: alive, rate of fire, origin near the shooter. Co-op, so we trust the aim.
-            if (!IsServer || def == null || !m_Avatar.IsAlive || !m_ServerGates[index].TryFire(def.Interval, ServerFireTolerance))
+            // Tolerance scales with the weapon: a dropped scattergun blast costs a whole 0.8 s cycle.
+            float tolerance = Mathf.Max(ServerFireTolerance, def != null ? def.Interval * 0.1f : 0f);
+            if (!IsServer || def == null || !m_Avatar.IsAlive || !m_ServerGates[index].TryFire(def.Interval, tolerance))
             {
                 return report;
             }
@@ -240,6 +251,11 @@ namespace Lumenfall.Player
                     if (hit.collider.GetComponentInParent<PlayerAvatar>() != null)
                     {
                         continue; // No friendly fire; shots pass through teammates.
+                    }
+                    Enemy dying = hit.collider.GetComponentInParent<Enemy>();
+                    if (dying != null && !dying.CanTakeDamage)
+                    {
+                        continue; // Killed by an earlier pellet this shot: its collider lingers until frame end.
                     }
                     fx.ends[p] = hit.point;
                     fx.normals[p] = hit.normal;
