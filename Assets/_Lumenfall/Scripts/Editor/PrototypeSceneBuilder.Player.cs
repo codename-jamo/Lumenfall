@@ -116,13 +116,19 @@ namespace Lumenfall.EditorTools
 
             // Steam Repeater, held on the right.
             // Dark iron with a brass band: shiny brass this close to your own lantern blows out to a white-orange slab.
-            var gun = Primitive(PrimitiveType.Cube, "SteamRepeater", pivot, new Vector3(0.3f, -0.25f, 0.45f), new Vector3(0.08f, 0.1f, 0.6f), s_Iron);
+            // Both guns hang off one mount, so recoil kicks whichever is shown; PlayerWeapon shows only the active one.
+            var gunMount = new GameObject("WeaponMount").transform;
+            gunMount.SetParent(pivot, false);
+            gunMount.localPosition = new Vector3(0.3f, -0.25f, 0.45f);
+            var gun = Primitive(PrimitiveType.Cube, "SteamRepeater", gunMount, Vector3.zero, new Vector3(0.08f, 0.1f, 0.6f), s_Iron);
             Primitive(PrimitiveType.Cube, "BrassBand", gun.transform, new Vector3(0f, 0f, 0.25f), new Vector3(1.15f, 1.15f, 0.08f), s_Brass);
             var muzzle = new GameObject("Muzzle").transform;
             muzzle.SetParent(gun.transform, false);
             muzzle.localPosition = new Vector3(0f, 0f, 0.55f);
+            GameObject scattergun = BuildScattergunModel(gunMount, out Transform scatterMuzzle);
+            scattergun.SetActive(false);
 
-            viewKick.gun = gun.transform;
+            viewKick.gun = gunMount;
 
             avatar.cameraPivot = pivot;
             avatar.playerCamera = cam;
@@ -131,9 +137,47 @@ namespace Lumenfall.EditorTools
             avatar.hideForOwner = new[] { body.GetComponent<Renderer>() };
             lantern.glow = glow;
             lantern.beam = beam;
-            weapon.muzzle = muzzle;
+            weapon.weapons = LoadWeapons();
+            weapon.models = new[] { gun, scattergun };
+            weapon.muzzles = new[] { muzzle, scatterMuzzle };
             builder.trapOptions = new[] { grinder, vent };
             return root;
+        }
+
+        // Rivet Scattergun: short and squat next to the Repeater's long rifle. A boxy iron breech, a fat
+        // stubby barrel with a flared brass mouth, and rings of brass rivets so it reads at a glance.
+        static GameObject BuildScattergunModel(Transform mount, out Transform muzzle)
+        {
+            var root = new GameObject("RivetScattergun").transform;
+            root.SetParent(mount, false);
+            // Scaled down and pushed out a little so the wide barrel doesn't swallow the corner of the screen.
+            root.localPosition = new Vector3(0.01f, 0f, 0.04f);
+            root.localScale = Vector3.one * 0.7f;
+
+            Primitive(PrimitiveType.Cube, "Breech", root, new Vector3(0f, 0f, -0.04f), new Vector3(0.15f, 0.13f, 0.22f), s_Iron);
+            var grip = Primitive(PrimitiveType.Cube, "Grip", root, new Vector3(0f, -0.1f, -0.1f), new Vector3(0.07f, 0.14f, 0.08f), s_Crate);
+            grip.transform.localRotation = Quaternion.Euler(-18f, 0f, 0f);
+            // Cylinders are 2 units tall along Y; lay them along Z.
+            var barrel = Primitive(PrimitiveType.Cylinder, "Barrel", root, new Vector3(0f, 0.01f, 0.17f), new Vector3(0.17f, 0.12f, 0.17f), s_Iron);
+            barrel.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            var bell = Primitive(PrimitiveType.Cylinder, "BrassMouth", root, new Vector3(0f, 0.01f, 0.3f), new Vector3(0.21f, 0.02f, 0.21f), s_Brass);
+            bell.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            var band = Primitive(PrimitiveType.Cylinder, "BrassBand", root, new Vector3(0f, 0.01f, 0.07f), new Vector3(0.185f, 0.012f, 0.185f), s_Brass);
+            band.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            for (int ring = 0; ring < 2; ring++)
+            {
+                for (int i = 0; i < 6; i++)
+                {
+                    float a = (30f + 60f * i + ring * 30f) * Mathf.Deg2Rad;
+                    var p = new Vector3(Mathf.Cos(a) * 0.088f, 0.01f + Mathf.Sin(a) * 0.088f, 0.13f + ring * 0.1f);
+                    Primitive(PrimitiveType.Sphere, $"Rivet{ring}_{i}", root, p, Vector3.one * 0.026f, s_Brass);
+                }
+            }
+
+            muzzle = new GameObject("Muzzle").transform;
+            muzzle.SetParent(root, false);
+            muzzle.localPosition = new Vector3(0f, 0.01f, 0.33f);
+            return root.gameObject;
         }
     }
 }

@@ -7,7 +7,7 @@ The first milestone from the design doc: prove that fighting with **light and tr
 | Area | What's there |
 | --- | --- |
 | Light | `LightField` with four levels (Dark, Dim, Lit, Blazing); two Lit sources stack to Blazing. Sources: lantern glow, lantern beam (cone), the Hearth, beacons, gas lamps. Buildings and walls (the `World` layer) block light |
-| Player | First-person movement (walk, sprint, jump), Steam Repeater hitscan rifle, brass lantern with pressure, arc beam and vent |
+| Player | First-person movement (walk, sprint, jump), two guns (Steam Repeater hitscan rifle, Rivet Scattergun: 8 pellets, close range, shoves Murk back), brass lantern with pressure, arc beam and vent |
 | Traps | Gear Grinder (fast, low damage) and Steam Vent (slow, heavy, knockback). Stalled in the dark, half speed when Dim, overcharged when Blazing or hit by your beam |
 | Enemies | Soot Wisp (fast swarm, burns in light, heals in the dark) and Murk Husk (tank, shielded in the dark). The night director sends each one at a beacon (often the weakest); they chase players who come close |
 | Beacons | The Hearth Engine lights the plaza and recharges lantern pressure; if it falls, the run is lost. Four **Murk Nests** hold the outer zones: get close and guardians wake; destroy the nest heart (+30 aether), then press E to raise an arc beacon (100 aether). A beacon lights its zone, unlocks its sockets and pays 25 aether at dawn, but each one makes nights 25% bigger. If it falls the zone goes dark; relighting costs 50 more each time |
@@ -20,14 +20,15 @@ The first milestone from the design doc: prove that fighting with **light and tr
 1. Finish `docs/SETUP.md` (project created, packages installed, code pulled).
 2. In Unity: **Lumenfall → Build Prototype Scene**. This generates materials, data assets, prefabs and `Assets/_Lumenfall/Scenes/Prototype.unity`. It's safe to re-run.
 3. Open `Prototype.unity`, press **Play**, click **Host**.
-4. To test co-op: either build the game (*File → Build And Run*) and click **Join** with `127.0.0.1` in the build, or use Multiplayer Play Mode to run a second player inside the editor. On a LAN, a friend joins with your local IP (port 7777). Builds also accept `-host` or `-join <ip>` on the command line to skip the menu (add `-batchmode -nographics` for a headless test instance). On a host, `-smoketest` drives the territory loop with no input (destroys a nest, raises its beacon) and logs `[Smoke]` lines.
+4. To test co-op: either build the game (*File → Build And Run*) and click **Join** with `127.0.0.1` in the build, or use Multiplayer Play Mode to run a second player inside the editor. On a LAN, a friend joins with your local IP (port 7777). Builds also accept `-host` or `-join <ip>` on the command line to skip the menu (add `-batchmode -nographics` for a headless test instance). On a host, `-smoketest` drives the territory loop with no input (destroys a nest, raises its beacon, swaps weapons and fires the Rivet Scattergun at a Husk) and logs `[Smoke]` lines.
 
 ## Controls
 
 | Input | Action |
 | --- | --- |
 | WASD / Shift / Space | Move / sprint / jump |
-| Left mouse | Fire the Steam Repeater |
+| Left mouse | Fire the active gun |
+| Q / mouse wheel | Swap between the Steam Repeater and the Rivet Scattergun |
 | Right mouse (hold) | Arc beam: sears and slows enemies, overcharges traps, drains pressure |
 | F | Vent: dump 35 pressure in a scalding knockback burst |
 | 1 / 2 (looking at a socket) | Build Gear Grinder (50) / Steam Vent (75). Pads glow amber where you can build, teal in zones you don't hold |
@@ -43,7 +44,8 @@ Balance lives in data assets, not code:
 - `Assets/_Lumenfall/Data/Enemies/` — health, speed, damage, aggro, aether reward, and light rules per level.
 - `Assets/_Lumenfall/Data/Traps/` — cost, damage, interval, knockback, area.
 - Run pacing is in `Scripts/Run/WaveMath.cs` (covered by EditMode tests).
-- Lantern and weapon numbers are on the `Lamplighter` prefab components.
+- `Assets/_Lumenfall/Data/Weapons/` — per gun: damage per pellet, pellets, spread, rate, range, knockback, recoil, shake, tracer and sound.
+- Lantern numbers are on the `Lamplighter` prefab components.
 
 ## Look and feedback
 

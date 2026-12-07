@@ -339,6 +339,11 @@ def cmd_smoke(args):
     if args.seconds >= 110:
         expect.append("[Run] Night 1: Night")
     problems += [f"missing expected log line: {e}" for e in expect if e not in host_text]
+    # Rivet Scattergun fired through the server path: pellets landed and shoved the target; the client saw the swap.
+    if not re.search(r"\[Smoke\] Scattergun: \d+ pellets, [1-9]\d* hits, .*knockback applied yes", host_text):
+        problems.append("scattergun smoke shot missing, missed, or applied no knockback")
+    if "host weapon changed to Rivet Scattergun" not in client_text:
+        problems.append("client never saw the host switch to the Rivet Scattergun")
     # The client must see the right objects (catches broken network prefab ids).
     if "CLIENT OK" not in client_text:
         problems.append("client did not report CLIENT OK (wrong or missing networked objects on the client)")

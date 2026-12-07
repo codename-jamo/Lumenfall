@@ -53,5 +53,19 @@ namespace Lumenfall.Player
             Keyboard k = Keyboard.current;
             return k != null && GameplayEnabled && read(k);
         }
+
+        /// <summary>Q: swap to the other weapon.</summary>
+        public static bool SwapWeaponPressed => Key(k => k.qKey.wasPressedThisFrame);
+
+        /// <summary>Mouse wheel this frame: +1 up, -1 down, 0 none.</summary>
+        public static int WeaponScroll
+        {
+            get
+            {
+                Mouse m = Mouse.current;
+                float y = m == null || !GameplayEnabled ? 0f : m.scroll.ReadValue().y;
+                return y > 0.01f ? 1 : y < -0.01f ? -1 : 0;
+            }
+        }
     }
 }
