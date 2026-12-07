@@ -49,11 +49,13 @@ namespace Lumenfall.Combat
         {
             HitMarker = 1f;
             HitMarkerKill = kill || (HitMarkerKill && HitMarker > 0.5f);
+            if (kill) PlaytestLog.RecordKill();
         }
 
         public static void RegisterHurt(float amount)
         {
             HurtFlash = Mathf.Min(1f, HurtFlash + 0.35f + amount / 30f);
+            PlaytestLog.RecordHurt(amount);
         }
 
         /// <summary>Ages everything. The HUD calls this once per frame.</summary>

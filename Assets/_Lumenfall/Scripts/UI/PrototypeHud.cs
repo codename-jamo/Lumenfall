@@ -6,6 +6,7 @@ using Lumenfall.Run;
 using Lumenfall.Traps;
 using Unity.Netcode;
 using Unity.Netcode.Transports.UTP;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -32,6 +33,16 @@ namespace Lumenfall.UI
 
         // Screen-edge tint for the light where you stand, eased so crossing an edge reads as a change.
         Color m_LightTint = Color.clear;
+
+        // What the playtest timeline last saw, so it logs changes only.
+        bool m_WasConnected;
+        RunPhase? m_LastPhase;
+        int m_LastNight;
+        bool m_WasAlive = true;
+        int m_LastTrapCount;
+
+        // "Opened in your browser" note after Send feedback.
+        float m_FeedbackNoteUntil;
 
         static readonly Color[] LevelColors =
         {
@@ -86,6 +97,7 @@ namespace Lumenfall.UI
         void Update()
         {
             CombatFeedback.Tick(Time.deltaTime);
+            TrackPlaytest();
 
             Color targetTint = Color.clear;
             if (PlayerAvatar.Local != null)
@@ -122,8 +134,8 @@ namespace Lumenfall.UI
 
         static bool IsPointerOverMenu(Vector2 screenPosition)
         {
-            // The disconnect button sits in the top-right corner.
-            return screenPosition.x > Screen.width - 160 && screenPosition.y > Screen.height - 50;
+            // The Disconnect and Send feedback buttons sit in the top-right corner.
+            return screenPosition.x > Screen.width - 160 && screenPosition.y > Screen.height - 86;
         }
 
         void OnGUI()
@@ -135,6 +147,8 @@ namespace Lumenfall.UI
                 GUI.Label(new Rect(20, 20, 600, 30), "No NetworkManager in scene. Run Lumenfall > Build Prototype Scene.", m_Big);
                 return;
             }
+
+            DrawFeedbackNote();
 
             if (!manager.IsClient && !manager.IsServer)
             {
@@ -148,6 +162,13 @@ namespace Lumenfall.UI
                 Cursor.lockState = CursorLockMode.None;
                 Cursor.visible = true;
                 return;
+            }
+
+            // Only while the mouse is free (Esc), so it can't be clicked by accident mid-fight.
+            if (Cursor.lockState != CursorLockMode.Locked
+                && GUI.Button(new Rect(Screen.width - 150, 46, 140, 30), "Send feedback"))
+            {
+                SendFeedback();
             }
 
             DrawVignettes();
@@ -244,7 +265,7 @@ namespace Lumenfall.UI
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
 
-            float w = 340, h = 230;
+            float w = 340, h = 270;
             GUILayout.BeginArea(new Rect((Screen.width - w) / 2, (Screen.height - h) / 2, w, h), GUI.skin.box);
             GUILayout.Label("LUMENFALL — graybox prototype", m_Big);
             GUILayout.Space(8);
@@ -263,6 +284,11 @@ namespace Lumenfall.UI
             }
             GUILayout.Space(6);
             GUILayout.Label($"Port {port}. LAN or port-forwarded only until Steam relay is added.");
+            GUILayout.Space(6);
+            if (GUILayout.Button("Send feedback (opens GitHub in your browser)"))
+            {
+                SendFeedback();
+            }
             GUILayout.EndArea();
         }
 
@@ -353,7 +379,119 @@ namespace Lumenfall.UI
             }
 
             GUI.Label(new Rect(Screen.width - 420, Screen.height - 30, 410, 24),
-                "WASD move · Shift sprint · LMB fire · RMB beam · F vent · Esc mouse");
+                "WASD move · Shift sprint · LMB fire · RMB beam · F vent · Esc mouse / feedback");
+        }
+
+        // ---- Feedback ----
+
+        /// <summary>
+        /// Opens the repo's GitHub "new issue" page in the browser, filled in with this session's
+        /// playtest stats. The tester writes their thoughts and clicks Submit.
+        /// </summary>
+        void SendFeedback()
+        {
+            PlaytestLog.Add("Opened Send feedback");
+            Application.OpenURL(FeedbackLink.Build(PlaytestLog.Report(CurrentGameLines())));
+            m_FeedbackNoteUntil = Time.unscaledTime + 8f;
+        }
+
+        void DrawFeedbackNote()
+        {
+            if (Time.unscaledTime > m_FeedbackNoteUntil)
+            {
+                return;
+            }
+            var rect = new Rect(Screen.width / 2f - 320, Screen.height - 150, 640, 52);
+            GUI.Box(rect, GUIContent.none);
+            GUI.Label(rect, "Feedback opened in your web browser (Alt+Tab if it's hidden).\n"
+                + "Write what you think and click Submit. Needs a free GitHub account.", m_Center);
+        }
+
+        /// <summary>Lines about the game right now, for the report.</summary>
+        static List<string> CurrentGameLines()
+        {
+            var lines = new List<string>();
+            NetworkManager manager = NetworkManager.Singleton;
+            if (manager == null || (!manager.IsClient && !manager.IsServer))
+            {
+                lines.Add("Now: in the main menu");
+                return lines;
+            }
+
+            string role = manager.IsHost ? "hosting" : manager.IsServer ? "server" : "joined a host";
+            lines.Add($"Now: {role}, {PlayerAvatar.All.Count} player(s), {Trap.All.Count} traps built");
+
+            RunDirector run = RunDirector.Instance;
+            Beacon hearth = Beacon.Hearth;
+            if (run != null)
+            {
+                string hearthText = hearth != null ? $"{hearth.Health.Fraction * 100f:0}%" : "?";
+                lines.Add($"Run: night {run.Night}/{WaveMath.NightsPerRun}, {run.Phase}, aether {run.Aether}, Hearth {hearthText}");
+            }
+
+            PlayerAvatar me = PlayerAvatar.Local;
+            if (me != null)
+            {
+                LightLevel here = LightField.Query(me.transform.position + Vector3.up);
+                var lantern = me.GetComponent<PlayerLantern>();
+                string pressure = lantern != null ? $", pressure {lantern.PressureFraction * 100f:0}%" : "";
+                lines.Add($"Me: health {me.Health.Fraction * 100f:0}%{pressure}, light here {here}{(me.IsAlive ? "" : ", down")}");
+            }
+            return lines;
+        }
+
+        /// <summary>Feeds the playtest timeline: connecting, run phases, going down, traps built, frame rate.</summary>
+        void TrackPlaytest()
+        {
+            NetworkManager manager = NetworkManager.Singleton;
+            bool connected = manager != null && (manager.IsClient || manager.IsServer);
+            if (connected != m_WasConnected)
+            {
+                m_WasConnected = connected;
+                PlaytestLog.Add(!connected ? "Left the game" : manager.IsHost ? "Hosted a game" : "Joined a game");
+                m_LastPhase = null;
+                m_WasAlive = true;
+                m_LastTrapCount = 0;
+            }
+            if (!connected)
+            {
+                return;
+            }
+
+            PlaytestLog.RecordFrame(Time.unscaledDeltaTime);
+
+            RunDirector run = RunDirector.Instance;
+            if (run != null && (m_LastPhase != run.Phase || m_LastNight != run.Night))
+            {
+                bool firstLook = m_LastPhase == null;
+                m_LastPhase = run.Phase;
+                m_LastNight = run.Night;
+                Beacon hearth = Beacon.Hearth;
+                string hearthText = hearth != null ? $"{hearth.Health.Fraction * 100f:0}%" : "?";
+                PlaytestLog.Add($"Night {run.Night}: {run.Phase} · Hearth {hearthText} · aether {run.Aether} · {PlayerAvatar.All.Count} player(s)");
+                if (!firstLook && (run.Phase == RunPhase.Victory || run.Phase == RunPhase.Defeat))
+                {
+                    PlaytestLog.RecordRunEnd(run.Phase == RunPhase.Victory);
+                }
+            }
+
+            PlayerAvatar me = PlayerAvatar.Local;
+            if (me != null && me.IsAlive != m_WasAlive)
+            {
+                m_WasAlive = me.IsAlive;
+                if (!m_WasAlive)
+                {
+                    PlaytestLog.RecordDown();
+                    LightLevel here = LightField.Query(me.transform.position + Vector3.up);
+                    PlaytestLog.Add($"I went down (light here: {here})");
+                }
+            }
+
+            if (Trap.All.Count > m_LastTrapCount)
+            {
+                PlaytestLog.Add($"Trap built ({Trap.All.Count} up)");
+            }
+            m_LastTrapCount = Trap.All.Count;
         }
 
         void Bar(Rect rect, float fraction, Color color)
