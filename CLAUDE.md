@@ -20,3 +20,31 @@ Gaslamp-steampunk co-op FPS roguelite with trap defense. Design: `docs/GAME_DESI
 - Keep pure logic (wave math, upgrade stacking, light-level rules) in plain C# classes with EditMode tests.
 - Third-party asset packs go under `Assets/ThirdParty/` and are never edited in place.
 - Commit `.meta` files with their assets. Large binaries go through Git LFS (see `.gitattributes`).
+- The prototype scene, prefabs and materials are **generated** by `PrototypeSceneBuilder` (partial files per system in `Scripts/Editor/`). Change the builder, never the generated `.unity`/`.prefab` files. Network prefabs must go through `FixNetworkPrefabIds` (unique Netcode ids) and `RegisterNetworkPrefabs`.
+
+## Dev tools: `python tools/lf.py <command>`
+One command per check; exit code 0 = pass. Use these instead of raw Unity command lines.
+
+| Command | Does |
+| --- | --- |
+| `compile` | Compile scripts, list errors |
+| `test [--mode PlayMode]` | EditMode (or PlayMode) tests |
+| `scene` | Lumenfall > Build Prototype Scene (no prompts) |
+| `player` | Windows build to `Builds/Windows/Lumenfall.exe` |
+| `smoke [--build] [--seconds N]` | Headless host (`-smoketest`) + client: runs the claim/night loop, checks the client sees the right objects |
+| `shot [--smoketest]` | Screenshot of a windowed host to `Builds/screenshots/` (never takes focus) |
+| `check [--full]` | compile + test + scene (`--full`: + player build + smoke) |
+| `mcp <tool> [json]` | Call any MCP for Unity tool on the open editor |
+| `worktree add/remove/list <name>` | Separate checkout for a parallel agent in `~/LumenfallWorktrees` (outside OneDrive), Unity Library copied in |
+
+If the Unity editor has this project open, commands go through MCP for Unity (`.mcp.json`, http://127.0.0.1:8080/mcp) in seconds; otherwise Unity runs headless (minutes). Don't close the user's editor to get headless mode; MCP is the point. Logs land in `Builds/logs/`.
+
+Run `check` before every commit and `check --full` before merging into `main`. Prove features with evidence (tool output, `[Smoke]` log lines, screenshots), not by reading code.
+
+## Working as a team of agents
+Agent definitions live in `.claude/agents/`: `gameplay-engineer` (builds one feature), `qa-verifier` (verifies, never edits), `code-reviewer` (reviews diffs, read-only).
+1. The lead session splits a milestone into independent features (ones that mostly touch different systems/partial files).
+2. Per feature: `python tools/lf.py worktree add <name>` (branch `agent/<name>`), then a `gameplay-engineer` works and commits only in that worktree, headless.
+3. `qa-verifier` and `code-reviewer` check each branch. Fix what they find on the same branch.
+4. The lead merges into the integration branch one at a time, runs `check --full` after each merge, then `worktree remove`.
+Parallel smoke tests pick random ports, so they don't collide. Only the main checkout talks to the open editor.

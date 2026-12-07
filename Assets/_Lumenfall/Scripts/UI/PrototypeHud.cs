@@ -51,10 +51,15 @@ namespace Lumenfall.UI
 
         void Start()
         {
-            // Command line: "-host" starts hosting, "-join <ip>" joins. Handy for co-op test builds.
+            // Command line: "-host" starts hosting, "-join <ip>" joins, "-port <n>" changes the port
+            // (so parallel test runs don't collide). Handy for co-op test builds.
             NetworkManager manager = NetworkManager.Singleton;
             if (manager == null) return;
             string[] args = System.Environment.GetCommandLineArgs();
+            for (int i = 0; i + 1 < args.Length; i++)
+            {
+                if (args[i] == "-port" && ushort.TryParse(args[i + 1], out ushort p)) port = p;
+            }
             for (int i = 0; i < args.Length; i++)
             {
                 if (args[i] == "-host")

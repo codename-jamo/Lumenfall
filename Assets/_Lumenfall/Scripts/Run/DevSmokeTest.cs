@@ -24,8 +24,16 @@ namespace Lumenfall.Run
 
         IEnumerator Start()
         {
-            while (NetworkManager.Singleton == null || !NetworkManager.Singleton.IsServer || RunDirector.Instance == null
-                   || BeaconSite.All.Count == 0)
+            while (NetworkManager.Singleton == null || !NetworkManager.Singleton.IsListening)
+            {
+                yield return null;
+            }
+            if (!NetworkManager.Singleton.IsServer)
+            {
+                yield return ClientChecks();
+                yield break;
+            }
+            while (RunDirector.Instance == null || BeaconSite.All.Count == 0)
             {
                 yield return null;
             }
@@ -67,6 +75,32 @@ namespace Lumenfall.Run
                 Beacon hearth = Beacon.Hearth;
                 Log($"{run.Phase} night {run.Night}: enemies {Enemies.Enemy.Alive.Count} (left {run.EnemiesLeft}), " +
                     $"{site.DisplayName} {site.State} {site.Health.Current:0}/{site.Health.Max:0}, Hearth {hearth?.Health.Current:0}, aether {run.Aether}");
+            }
+        }
+
+        /// <summary>
+        /// Client side: checks that what the host spawned arrived as the right things. Catches broken
+        /// network prefab ids (a client spawning the wrong prefab) that host-only checks can't see.
+        /// </summary>
+        static IEnumerator ClientChecks()
+        {
+            yield return new WaitForSeconds(15f);
+            int players = Player.PlayerAvatar.All.Count;
+            bool hearth = Beacon.Hearth != null;
+            bool director = RunDirector.Instance != null;
+            int sites = BeaconSite.All.Count;
+            bool local = Player.PlayerAvatar.Local != null;
+            bool ok = players >= 2 && hearth && director && sites == BeaconSiteSpot.All.Count && local;
+            Log($"[client] players {players}, local player {local}, hearth {hearth}, director {director}, sites {sites}/{BeaconSiteSpot.All.Count}: {(ok ? "CLIENT OK" : "CLIENT MISMATCH")}");
+
+            while (true)
+            {
+                yield return new WaitForSeconds(20f);
+                RunDirector run = RunDirector.Instance;
+                int enemies = Enemies.Enemy.Alive.Count;
+                int wrong = 0;
+                foreach (Enemies.Enemy e in Enemies.Enemy.Alive) if (e.definition == null) wrong++;
+                Log($"[client] {run?.Phase} night {run?.Night}: enemies {enemies} ({wrong} without a definition), aether {run?.Aether}");
             }
         }
 
