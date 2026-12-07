@@ -30,6 +30,7 @@ namespace Lumenfall.Run
             }
             if (!NetworkManager.Singleton.IsServer)
             {
+                StartCoroutine(WatchHostWeapon());
                 yield return ClientChecks();
                 yield break;
             }
@@ -60,13 +61,16 @@ namespace Lumenfall.Run
 
             // Put the host's player 14 m in front of the new beacon, facing it, for screenshots.
             Player.PlayerAvatar me = Player.PlayerAvatar.Local;
+            Vector3 toHearth = (Vector3.zero - site.transform.position).normalized;
+            Vector3 parkPosition = site.transform.position + toHearth * 14f + Vector3.up * 0.1f;
+            Quaternion parkRotation = Quaternion.LookRotation(-toHearth);
             if (me != null)
             {
-                Vector3 toHearth = (Vector3.zero - site.transform.position).normalized;
-                me.Controller.enabled = false;
-                me.transform.SetPositionAndRotation(site.transform.position + toHearth * 14f + Vector3.up * 0.1f, Quaternion.LookRotation(-toHearth));
-                me.Controller.enabled = true;
+                Teleport(me, parkPosition, parkRotation);
+                // Hold the scattergun so screenshots show its model.
+                me.GetComponent<Player.PlayerWeapon>()?.SelectWeapon(1);
             }
+            yield return ScattergunTest(me, parkPosition, parkRotation);
 
             while (true)
             {
@@ -76,6 +80,111 @@ namespace Lumenfall.Run
                 Log($"{run.Phase} night {run.Night}: enemies {Enemies.Enemy.Alive.Count} (left {run.EnemiesLeft}), " +
                     $"{site.DisplayName} {site.State} {site.Health.Current:0}/{site.Health.Max:0}, Hearth {hearth?.Health.Current:0}, aether {run.Aether}");
             }
+        }
+
+        /// <summary>
+        /// Host side: swaps weapons (so a joined client sees the change live), then fires the Rivet
+        /// Scattergun through the real server path at the toughest nearby enemy from 4 m and checks it
+        /// was hit and shoved back.
+        /// </summary>
+        IEnumerator ScattergunTest(Player.PlayerAvatar me, Vector3 parkPosition, Quaternion parkRotation)
+        {
+            Player.PlayerWeapon weapon = me != null ? me.GetComponent<Player.PlayerWeapon>() : null;
+            if (weapon == null || weapon.Count < 2)
+            {
+                Log("Scattergun: no local player with two weapons");
+                yield break;
+            }
+
+            // Give the smoke client time to join (screenshot runs have none and just wait it out).
+            for (float t = 0f; t < 12f && Player.PlayerAvatar.All.Count < 2; t += Time.deltaTime)
+            {
+                yield return null;
+            }
+            if (Player.PlayerAvatar.All.Count >= 2)
+            {
+                yield return new WaitForSeconds(2f);
+            }
+            weapon.SelectWeapon(0);
+            yield return new WaitForSeconds(1f);
+            weapon.SelectWeapon(1);
+            yield return new WaitForSeconds(Player.PlayerWeapon.SwitchSeconds + 0.2f);
+            Log($"Weapon swap: server says {weapon.Get(weapon.ServerIndex).displayName}, owner shows {weapon.Current.displayName}");
+
+            for (float t = 0f; t < 10f && !me.IsAlive; t += Time.deltaTime)
+            {
+                yield return null; // respawning
+            }
+
+            // The toughest enemy alive (a Husk survives a blast, so the shove is measurable), nearest first.
+            Enemies.Enemy target = null;
+            foreach (Enemies.Enemy e in Enemies.Enemy.Alive)
+            {
+                if (e == null || e.definition == null || e.Health.IsDead) continue;
+                if (target == null || e.definition.maxHealth > target.definition.maxHealth ||
+                    (e.definition.maxHealth == target.definition.maxHealth &&
+                     (e.transform.position - parkPosition).sqrMagnitude < (target.transform.position - parkPosition).sqrMagnitude))
+                {
+                    target = e;
+                }
+            }
+            if (target == null)
+            {
+                Log("Scattergun: no enemy to shoot");
+                yield break;
+            }
+
+            // Stand 4 m from it on the side facing the street and fire straight at its chest.
+            Vector3 side = parkPosition - target.transform.position;
+            side.y = 0f;
+            side = side.sqrMagnitude > 0.01f ? side.normalized : Vector3.forward;
+            Teleport(me, target.transform.position + side * 4f + Vector3.up * 0.1f, Quaternion.LookRotation(-side));
+            yield return null;
+
+            Collider body = target.GetComponent<Collider>();
+            Vector3 aimPoint = body != null ? body.bounds.center : target.transform.position + Vector3.up;
+            Vector3 origin = me.AimOrigin;
+            float before = FlatDistance(target.transform.position, me.transform.position);
+            float healthBefore = target.Health.Current;
+            Player.PlayerWeapon.ShotReport shot = weapon.FireServer(origin, (aimPoint - origin).normalized);
+            yield return new WaitForSeconds(0.2f);
+
+            bool alive = target != null && target.IsSpawned && !target.Health.IsDead;
+            float after = alive ? FlatDistance(target.transform.position, me.transform.position) : before;
+            bool pushed = shot.knockedBack > 0 && after > before + 0.2f;
+            Log($"Scattergun: {shot.pellets} pellets, {shot.hits} hits, {shot.damage:0} damage, knockback applied {(pushed ? "yes" : "no")} " +
+                $"(fired {shot.fired}, target {target.definition.displayName} {before:0.0} m -> {after:0.0} m, health {healthBefore:0} -> {(alive ? target.Health.Current : 0f):0})");
+
+            Teleport(me, parkPosition, parkRotation);
+        }
+
+        static float FlatDistance(Vector3 a, Vector3 b)
+        {
+            a.y = b.y = 0f;
+            return Vector3.Distance(a, b);
+        }
+
+        static void Teleport(Player.PlayerAvatar me, Vector3 position, Quaternion rotation)
+        {
+            me.Controller.enabled = false;
+            me.transform.SetPositionAndRotation(position, rotation);
+            me.Controller.enabled = true;
+        }
+
+        /// <summary>Client side: logs the host's active weapon as this client sees it, and every change.</summary>
+        static IEnumerator WatchHostWeapon()
+        {
+            Player.PlayerWeapon host = null;
+            while (host == null)
+            {
+                foreach (Player.PlayerAvatar a in Player.PlayerAvatar.All)
+                {
+                    if (a != null && a.OwnerClientId == NetworkManager.ServerClientId) host = a.GetComponent<Player.PlayerWeapon>();
+                }
+                yield return null;
+            }
+            Log($"[client] host active weapon on join: {host.Current?.displayName}");
+            host.ActiveWeaponChanged += i => Log($"[client] host weapon changed to {host.Get(i)?.displayName} (model shown: {host.models[i].activeSelf})");
         }
 
         /// <summary>

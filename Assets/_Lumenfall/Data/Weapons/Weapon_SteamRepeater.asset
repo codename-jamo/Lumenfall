@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1c9a09a41392a3b42bee68ac2ed97d60, type: 3}
+  m_Name: Weapon_SteamRepeater
+  m_EditorClassIdentifier: Lumenfall.Runtime::Lumenfall.Player.WeaponDefinition
+  displayName: Steam Repeater
+  damagePerPellet: 12
+  pellets: 1
+  spreadDegrees: 0.8
+  shotsPerSecond: 6
+  range: 80
+  knockback: 0
+  recoilDegrees: 0.9
+  screenShake: 0
+  tracerColor: {r: 1, g: 0.8, b: 0.5, a: 1}
+  shotSound: 0
+  shotVolume: 0.5

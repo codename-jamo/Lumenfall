@@ -11,6 +11,7 @@ namespace Lumenfall
         Steam,
         Grind,
         Build,
+        Scattergun,
     }
 
     /// <summary>
@@ -67,6 +68,7 @@ namespace Lumenfall
                     Make("Steam", 0.7f, Steam),
                     Make("Grind", 0.14f, Grind),
                     Make("Build", 0.35f, Build),
+                    Make("Scattergun", 0.55f, Scattergun),
                 };
             }
             return s_Clips[(int)sfx];
@@ -153,6 +155,23 @@ namespace Lumenfall
         {
             float ring = Sine(900f, t) + Sine(1347f, t) * 0.7f + Sine(2210f, t) * 0.4f;
             return ring * Mathf.Exp(-t * 30f) * 0.5f + Noise() * Mathf.Exp(-t * 40f) * 0.4f;
+        }
+
+        // Rivet Scattergun: a wide, dark boom with a chesty low drop, a rattle of rivets and a long steam exhale.
+        static float Scattergun(float t, ref float s)
+        {
+            float blast = Dark(ref s, 0.12f) * Mathf.Exp(-t * 9f) * 2.2f;
+            float crack = Noise() * Mathf.Exp(-t * 35f) * 0.6f;
+            float boom = Sine(Mathf.Lerp(80f, 32f, Mathf.Clamp01(t * 4f)), t) * Mathf.Exp(-t * 10f) * 1.3f;
+            // Rivets rattling in the breech: a few short metallic ticks just after the blast.
+            float rattle = 0f;
+            for (int i = 0; i < 3; i++)
+            {
+                float ti = t - 0.06f - i * 0.035f;
+                if (ti > 0f) rattle += Sine(1900f + i * 430f, ti) * Mathf.Exp(-ti * 120f) * 0.35f;
+            }
+            float hiss = Noise() * 0.14f * Mathf.Exp(-t * 4f) * Mathf.Clamp01(t * 12f);
+            return blast + crack + boom + rattle + hiss;
         }
 
         // Trap built: two brass clanks.
