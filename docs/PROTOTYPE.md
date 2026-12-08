@@ -79,5 +79,5 @@ Click **Send feedback** on the main menu, or press Esc in game and click it in t
 
 - One beacon type (Gas Main); no Watchtower, Workshop or Chapel yet. No cable lines.
 - The map is one fixed layout, not shuffled modules.
-- Upgrades are stat boosts only (no rarity, no trap or relic upgrades yet); no meta progression, no Steam relay (direct IP only).
+- Upgrades are stat boosts only (no rarity, no trap or relic upgrades yet); no meta progression. Online play uses Unity Relay join codes; no Steam relay yet.
 - Graybox visuals and IMGUI HUD.

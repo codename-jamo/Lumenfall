@@ -1,10 +1,10 @@
 # Lumenfall — Game Design Document
 
-*Last updated: 2026-12-06. The live working copy is the Claude doc; this file is a snapshot.*
+*Last updated: 2026-12-08. This file is the up-to-date copy. The Claude doc was last updated on 2026-12-06.*
 
 ## Overview
 
-Lumenfall is a gaslamp-steampunk co-op first-person roguelite for 1–4 players. You push back a living black smog, claim districts with arc-lamp beacons, and defend everything you own with clockwork traps and steam-powered guns each night. "Lumenfall" is the current title. Other games already use it, including roguelites on Steam, so it needs a trademark check before any store page.
+Lumenfall is a gaslamp-steampunk co-op first-person roguelite for 1–4 players. You push back a living black smog, claim districts with arc-lamp beacons, and defend everything you own with clockwork traps and steam-powered guns each night. "Lumenfall" is the working title. Other games already use it, including roguelites on Steam, so the final name is decided later, before any store page.
 
 **Setting:** Lumenport was a Victorian industrial harbor city powered by the great Aether Engine. When the Engine cracked, the **Murk** poured out: a living smog that swallowed the streets and twisted the people and machines inside it. You are lamplighters of the last Guild, engineers who relight the city district by district. The tone is gaslamp horror: fog, soot and dread in the dark, and warm brass and hissing gaslight inside the zones you hold.
 
@@ -246,6 +246,17 @@ The art direction is gaslamp horror: a stylized Victorian industrial city drowne
 - **The Murk is a character:** Oily black smog with tendrils that crawl over surfaces, rendered with volumetric fog, particles and a stylized shader. Things inside it are half seen.
 - **Readable enemies:** Soot-dark bodies with glowing ember or teal weak points; each type has a clear silhouette and color accent.
 
+**Concept art (2026-12-08)**
+
+![Night fight concept: first-person co-op fight around a gas lamp](art/night-fight-concept.webp)
+
+A candidate look: flat, graphic shapes and bold silhouettes, amber light against teal smog. It is simpler to build than painterly textures and reads clearly at a glance. Ideas from it to bring into the game:
+
+- **Light rings drawn on the ground.** Dashed amber circles show exactly where Lit and Dim end, so players can read the light without the HUD.
+- **Teammates on the HUD.** Each teammate's name and health in a corner.
+- **Landmarks on the skyline.** The Guild Lighthouse visible over the district ties the run to the hub.
+- **Differs from the current design:** the art shows lantern fuel (the game calls it pressure), ammo counts (guns have none yet) and Q / E for traps (the game uses 1 / 2). Decide per item whether the game or the art changes.
+
 **Districts (planned)**
 
 1. **Drowned Docks:** Flooded wharves, cranes, warehouses and the ruined harbor lighthouse. This is the vertical-slice district.
@@ -299,16 +310,18 @@ flowchart TD
     G3{"Gate: wishlists and demo feedback justify full production"}
     P5["<b>5. Early Access, then 1.0</b><br/>3 biomes, 4 classes, 3 bosses, Murk Pacts, daily runs, updates shaped by players"]
     P1 --> P2 --> G1 --> P3 --> G2 --> P4 --> G3 --> P5
-    style P2 stroke-width:3px
+    style G1 stroke-width:3px
 ```
+
+**Status (2026-12-08):** Phase 2 is built and goes beyond its plan: territory with Murk Nests and claimable beacons, light blocked by walls, two guns, two traps, two enemies, the Dawn upgrade draft, and online co-op with join codes. We are at the first gate: playtesting with friends, who report through the in-game Send feedback button. No new content until the feedback answers the gate's question.
 
 The phases have no dates yet. They depend on how much time you can put in each week.
 
 **Open questions**
 
 - [x] Lock the engine: Unity 6.
-- [ ] Hub: keep the Guild Lighthouse, or make it a walking steam engine you rebuild (the Colossus idea)?
+- [ ] Hub: keep the Guild Lighthouse, or make it a walking steam engine you rebuild (the Colossus idea)? Leaning Lighthouse: it fits the concept art.
 - [ ] Budget for art packs, a Unity subscription and tools.
 - [ ] Hours per week available for playtesting and editor work.
-- [ ] Confirm the name. "Lumenfall" is also used by several existing games, including roguelites on Steam: keep it, add a subtitle, or pick a new name before the store page.
+- [ ] Final name: later, before the store page. "Lumenfall" is the working title; other games use it, including roguelites on Steam.
 - [ ] Run length: is 45–60 minutes right, or should it be shorter for co-op sessions?

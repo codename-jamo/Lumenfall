@@ -2,6 +2,10 @@
 
 Gaslamp-steampunk co-op FPS roguelite with trap defense. Design: `docs/GAME_DESIGN.md`. Setup: `docs/SETUP.md`.
 
+## Start of every session
+- `git pull` first: work happens from the PC terminal, the phone and cloud sessions. `main` is the working branch; feature branches merge back into it.
+- Where things stand and what's next: the status line and open questions at the end of `docs/GAME_DESIGN.md` ("Scope and roadmap").
+
 ## Stack
 - Unity 6 LTS, URP. Unity project at the repo root.
 - Online co-op: Netcode for GameObjects, host-authoritative listen server. Steam transport later; Unity Transport for local testing.
