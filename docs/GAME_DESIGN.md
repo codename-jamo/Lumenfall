@@ -47,6 +47,8 @@ Playtests said the game felt like "a shooter with points to hold." The answer is
 
 **Planned next:** the Murk targets the horses (a wounded horse slows the cart until repaired); horses spook in deep dark; forks in the road where you choose the next beacon; a final destination per district (the harbor Lighthouse for the Drowned Docks). The rest of this document predates the cart: beacons, traps, enemies and upgrades all still apply, with the Hearth now on the move.
 
+**One game, not modes (decided 2026-12-12).** The cart is the whole game, not one mode among several. It is the hook and the pitch; a fixed-point defense mode would keep the version playtesters called generic, and every extra mode multiplies balancing, level design and testing. Variety comes from inside the cart idea: different roads per district (forks, a short dangerous road vs. a long safe one, a barge stretch on the canal), run modifiers (Murk Pacts such as "the boiler burns twice as fast"), an endless road for daily runs, and a last stand at each district's destination against its boss. Revisit only if playtests say the cart itself is a chore; if runs feel samey, add road variety first.
+
 **Graybox (built 2026-12-12):** the Hearth is a cart with two box horses that follows a fixed road through the Drowned Docks: plaza, Warehouse Row, Fish Market, Chandlery, then over the west canal bridge to Canal Quay. It rolls to the next beacon as soon as that beacon is relit. Numbers live on the `HearthCart` component (speed, gallop, boiler, supply-line penalty).
 
 ## Core loop
