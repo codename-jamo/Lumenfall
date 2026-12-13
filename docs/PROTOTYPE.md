@@ -10,7 +10,8 @@ The first milestone from the design doc: prove that fighting with **light and tr
 | Player | First-person movement (walk, sprint, jump), two guns (Steam Repeater hitscan rifle, Rivet Scattergun: 8 pellets, close range, shoves Murk back), brass lantern with pressure, arc beam and vent |
 | Traps | Gear Grinder (fast, low damage) and Steam Vent (slow, heavy, knockback). Stalled in the dark, half speed when Dim, overcharged when Blazing or hit by your beam |
 | Enemies | Soot Wisp (fast swarm, burns in light, heals in the dark) and Murk Husk (tank, shielded in the dark). The night director sends each one at a beacon (often the weakest); they chase players who come close |
-| Beacons | The Hearth Engine lights the plaza and recharges lantern pressure; if it falls, the run is lost. Four **Murk Nests** hold the outer zones: get close and guardians wake; destroy the nest heart (+30 aether), then press E to raise an arc beacon (100 aether). A beacon lights its zone, unlocks its sockets and pays 25 aether at dawn, but each one makes nights 25% bigger. If it falls the zone goes dark; relighting costs 50 more each time |
+| Hearth cart | The Hearth is a wagon hauled by two clockwork horses along a fixed road: plaza → Warehouse Row → Fish Market → Chandlery → over the west canal bridge → Canal Quay. It rolls to the next beacon as soon as that beacon is relit, and refuels its boiler there. A dry boiler shrinks its light; a fallen beacon behind it cuts the supply line (half speed). Anyone can climb up and drive (gallop, rein in, aim the Hearth's searchlight). Numbers on the `HearthCart` component |
+| Beacons | The Hearth Engine lights the area around it and recharges lantern pressure; if it falls, the run is lost. Four **Murk Nests** hold the outer zones: get close and guardians wake; destroy the nest heart (+30 aether), then press E to raise an arc beacon (100 aether). A beacon lights its zone, unlocks its sockets and pays 25 aether at dawn, but each one makes nights 25% bigger. If it falls the zone goes dark; relighting costs 50 more each time |
 | Run | 5 nights of Dusk (scout, claim, build: 90 s then 60 s) → Night (waves) → Dawn (+60 aether plus beacon payouts, repairs). Shared aether from kills and nests |
 | Upgrades | At each Dawn every player picks 1 of 3 upgrades (keys 1/2/3, or Esc and click). Picks stack for the run and reset on a new run. Dawn ends when everyone has picked (or after 25 s, auto-picking the first card). 8 upgrades: Reinforced Coat, Quick Boots, Deep Tank, Hot Arc, Efficient Valves, Scalding Vent, Beacon Leech, Second Wind |
 | Co-op | Host / Join by IP (Netcode for GameObjects). Movement is owner-authoritative; health, damage, AI, traps and aether run on the host |
@@ -40,6 +41,8 @@ The first milestone from the design doc: prove that fighting with **light and tr
 | 1 / 2 / 3 (during a Dawn draft) | Pick an upgrade card (takes priority over building) |
 | 1 / 2 (looking at a socket) | Build Gear Grinder (50) / Steam Vent (75). Pads glow amber where you can build, teal in zones you don't hold |
 | E (near a cleared site) | Raise (or relight) its arc beacon |
+| E (at the Hearth wagon) | Climb up and drive |
+| W / S / Space (driving) | Gallop (burns double fuel) / rein in and wait / jump down. Right mouse aims the Hearth's searchlight (long, wide, costs no pressure) |
 | Esc | Free the mouse (click to recapture) and show **Send feedback** |
 
 Pressure recharges inside any beacon's light and slowly drains outside it. Markers on screen show the Hearth and every site; a pip at the screen edge points to ones out of view.
@@ -76,6 +79,7 @@ Click **Send feedback** on the main menu, or press Esc in game and click it in t
 - Is the beam fun to use, and is pressure a good tension or just annoying?
 - Is choosing where to build (safe light vs. dark far sockets) an interesting decision?
 - In co-op, do players split up to hold lanes, or do they always clump?
+- The Hearth cart: does pushing forward vs. defending the beacons behind feel like a real choice? Is anyone driving, and is it fun?
 
 ## Known gaps (on purpose, for now)
 

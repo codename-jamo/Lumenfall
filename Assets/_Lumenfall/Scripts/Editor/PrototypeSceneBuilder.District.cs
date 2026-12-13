@@ -39,6 +39,42 @@ namespace Lumenfall.EditorTools
 
         static readonly string[] SiteNames = { "Canal Quay", "Warehouse Row", "Fish Market", "Chandlery" };
 
+        /// <summary>
+        /// The Hearth cart's road: out of the plaza along the east street to Warehouse Row, clockwise round
+        /// the ring street (Fish Market, Chandlery), over the west canal bridge, and on to Canal Quay.
+        /// Lanes keep clear of the street-centre sockets and the beacon sites. Returns the stop zone per point.
+        /// </summary>
+        static Vector3[] HearthRoadPoints(out int[] stopZones)
+        {
+            const float Lane = 2.5f, Ring = 37f;
+            float bridgeX = -SiteDistance;
+            var road = new (Vector3 point, int zone)[]
+            {
+                (Vector3.zero, 0),                                   // the plaza
+                (new Vector3(PlazaHalf, 0f, -Lane), 0),
+                (new Vector3(SiteDistance - 7f, 0f, -Lane), 2),      // Warehouse Row
+                (new Vector3(Ring, 0f, -7f), 0),
+                (new Vector3(Ring, 0f, -Ring), 0),
+                (new Vector3(5f, 0f, -Ring), 3),                     // Fish Market
+                (new Vector3(-Ring, 0f, -Ring), 0),
+                (new Vector3(-Ring, 0f, -5f), 4),                    // Chandlery
+                (new Vector3(-Ring, 0f, CanalMin - 4f), 0),
+                (new Vector3(bridgeX, 0f, CanalMin - 1f), 0),        // over the canal bridge
+                (new Vector3(bridgeX, 0f, CanalMax + 1f), 0),
+                (new Vector3(-Ring, 0f, CanalMax + 4f), 0),
+                (new Vector3(-Ring, 0f, Ring), 0),
+                (new Vector3(-5f, 0f, Ring), 1),                     // Canal Quay
+            };
+            var points = new Vector3[road.Length];
+            stopZones = new int[road.Length];
+            for (int i = 0; i < road.Length; i++)
+            {
+                points[i] = road[i].point;
+                stopZones[i] = road[i].zone;
+            }
+            return points;
+        }
+
         static int s_WorldLayer;
         static int s_BuildingIndex;
 

@@ -30,6 +30,14 @@ namespace Lumenfall.Player
         /// <summary>Owner only. A cleared beacon site in reach, for the HUD prompt.</summary>
         public BeaconSite TargetSite { get; private set; }
 
+        /// <summary>Owner only. Close enough to the Hearth cart to climb up and drive (E).</summary>
+        public bool CanMount { get; private set; }
+
+        /// <summary>Owner only. On the Hearth cart's box seat.</summary>
+        public bool Driving { get; private set; }
+
+        int m_SentThrottle;
+
         void Awake()
         {
             m_Avatar = GetComponent<PlayerAvatar>();
@@ -42,10 +50,39 @@ namespace Lumenfall.Player
                 return;
             }
 
+            HearthCart cart = HearthCart.Instance;
+            Driving = cart != null && cart.IsDriver(OwnerClientId);
+            if (Driving)
+            {
+                // On the box seat: W gallops, S reins in, Space or E jumps down. Building waits until you're off.
+                TargetSite = null;
+                TargetSocket = null;
+                CanMount = false;
+                Vector2 move = PrototypeInput.Move;
+                int throttle = move.y > 0.5f ? 1 : move.y < -0.5f ? -1 : 0;
+                if (throttle != m_SentThrottle)
+                {
+                    m_SentThrottle = throttle;
+                    ThrottleRpc(throttle);
+                }
+                if (PrototypeInput.JumpPressed || PrototypeInput.InteractPressed)
+                {
+                    DismountRpc();
+                }
+                return;
+            }
+            m_SentThrottle = 0;
+
             TargetSite = m_Avatar.IsAlive ? BeaconSite.NearestClaimable(transform.position, claimReach) : null;
+            CanMount = TargetSite == null && m_Avatar.IsAlive && cart != null && !cart.HasDriver
+                && Vector3.Distance(cart.transform.position, transform.position) <= cart.mountReach;
             if (TargetSite != null && PrototypeInput.InteractPressed)
             {
                 ClaimRpc(TargetSite.NetworkObject);
+            }
+            else if (CanMount && PrototypeInput.InteractPressed)
+            {
+                MountRpc();
             }
 
             TargetSocket = m_Avatar.IsAlive ? FindTargetSocket() : null;
@@ -110,6 +147,24 @@ namespace Lumenfall.Player
                 return;
             }
             site.TryClaimServer();
+        }
+
+        [Rpc(SendTo.Server)]
+        void MountRpc()
+        {
+            HearthCart.Instance?.TryMountServer(m_Avatar);
+        }
+
+        [Rpc(SendTo.Server)]
+        void DismountRpc()
+        {
+            HearthCart.Instance?.DismountServer(OwnerClientId);
+        }
+
+        [Rpc(SendTo.Server)]
+        void ThrottleRpc(int throttle)
+        {
+            HearthCart.Instance?.SetThrottleServer(OwnerClientId, throttle);
         }
 
         [Rpc(SendTo.Server)]

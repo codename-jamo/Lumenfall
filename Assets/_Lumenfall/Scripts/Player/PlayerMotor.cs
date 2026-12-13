@@ -1,3 +1,4 @@
+using Lumenfall.Beacons;
 using Unity.Netcode;
 using UnityEngine;
 
@@ -20,6 +21,7 @@ namespace Lumenfall.Player
         PlayerAvatar m_Avatar;
         Vector3 m_Velocity;
         float m_Pitch;
+        bool m_OnSeat;
 
         void Awake()
         {
@@ -44,6 +46,24 @@ namespace Lumenfall.Player
             m_Avatar.cameraPivot.localRotation = Quaternion.Euler(m_Pitch, 0f, 0f);
             m_Avatar.SetPitch(m_Pitch);
 
+            // On the Hearth cart's box seat the wagon carries you (see LateUpdate); you only look and shoot.
+            HearthCart cart = HearthCart.Instance;
+            bool driving = cart != null && cart.IsDriver(OwnerClientId);
+            if (driving)
+            {
+                m_OnSeat = true;
+                if (controller.enabled) controller.enabled = false; // also after a teleport re-enabled it
+                m_Velocity = Vector3.zero;
+                return;
+            }
+            if (m_OnSeat)
+            {
+                // Jump down beside the wagon.
+                m_OnSeat = false;
+                transform.position = cart != null ? cart.DismountPosition : transform.position;
+                controller.enabled = true;
+            }
+
             // Move.
             Vector2 input = alive ? PrototypeInput.Move : Vector2.zero;
             float speed = PrototypeInput.Sprint && input.y > 0f ? sprintSpeed : walkSpeed;
@@ -65,7 +85,19 @@ namespace Lumenfall.Player
             }
             m_Velocity.y += gravity * dt;
 
-            controller.Move(m_Velocity * dt);
+            if (controller.enabled)
+            {
+                controller.Move(m_Velocity * dt);
+            }
+        }
+
+        void LateUpdate()
+        {
+            // After the cart has moved this frame, so the driver sits still on the seat.
+            if (m_OnSeat && IsOwner && HearthCart.Instance != null)
+            {
+                transform.position = HearthCart.Instance.SeatPosition;
+            }
         }
     }
 }

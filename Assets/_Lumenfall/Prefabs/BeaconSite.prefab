@@ -1970,6 +1970,7 @@ MonoBehaviour:
   dashLength: 1.1
   gapLength: 0.7
   pulseSpeed: 1.6
+  moving: 0
 --- !u!1 &5626304706715246402
 GameObject:
   m_ObjectHideFlags: 0

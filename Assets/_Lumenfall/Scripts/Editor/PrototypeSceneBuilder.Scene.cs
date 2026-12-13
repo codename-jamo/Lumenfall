@@ -66,6 +66,8 @@ namespace Lumenfall.EditorTools
             }
 
             var hearthSpot = new GameObject("HearthSpot").transform;
+            var road = new GameObject("HearthRoute").AddComponent<HearthRoute>();
+            road.points = HearthRoadPoints(out road.stopZones);
 
             // Networking.
             var netGo = new GameObject("NetworkManager");

@@ -8,7 +8,9 @@ namespace Lumenfall.Lighting
     /// concept art), plus a soft solid ring at the Blazing edge. Built from the same
     /// <see cref="LightSource"/> numbers the game uses, so what you see is exactly where the rules
     /// change. Dashes a wall blocks are left out, matching <see cref="LightField"/> occlusion.
-    /// Hidden while the source is off. For static lights only.
+    /// Hidden while the source is off. Static lights are built once with wall occlusion; a
+    /// <see cref="moving"/> light (the Hearth cart) carries unbroken rings that follow it and rebuild
+    /// when its band radii change.
     /// </summary>
     [RequireComponent(typeof(LightSource))]
     public class LightBoundary : MonoBehaviour
@@ -26,6 +28,9 @@ namespace Lumenfall.Lighting
         [Tooltip("Gentle pulse so the edge reads as alive.")]
         public float pulseSpeed = 1.6f;
 
+        [Tooltip("The light moves (the Hearth cart): rings follow it, without wall occlusion, and rebuild when its radii change.")]
+        public bool moving;
+
         const int ArcSteps = 4;       // quads per dash, so long dashes still follow the curve
         const int BlazingSteps = 96;  // quads for the solid Blazing ring
 
@@ -35,6 +40,8 @@ namespace Lumenfall.Lighting
         Material m_Material;
         MaterialPropertyBlock m_Block;
         bool m_Shown = true;
+        Transform m_Container;
+        float[] m_BuiltRadii;
 
         static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
 
@@ -67,7 +74,17 @@ namespace Lumenfall.Lighting
                 m_Material.SetColor(BaseColorId, new Color(1.3f, 1.3f, 1.3f, 1f));
             }
             m_Block = new MaterialPropertyBlock();
+            if (moving)
+            {
+                m_Container = new GameObject("MovingRings").transform;
+                m_Container.SetParent(transform, false);
+            }
+            BuildAll();
+        }
 
+        void BuildAll()
+        {
+            m_BuiltRadii = (float[])m_Source.bandRadii.Clone();
             int count = Mathf.Min(m_Source.bandRadii.Length, m_Source.bandLevels.Length);
             for (int i = 0; i < count; i++)
             {
@@ -82,8 +99,7 @@ namespace Lumenfall.Lighting
         /// <summary>One ring as a flat mesh: dashes for Lit and Dim, a solid band for Blazing.</summary>
         void BuildRing(float radius, LightLevel level)
         {
-            Vector3 center = transform.position;
-            center.y = groundHeight;
+            Vector3 center = moving ? Vector3.zero : new Vector3(transform.position.x, groundHeight, transform.position.z);
             Color color = EdgeColor(level);
             float w = width * Mathf.Clamp(radius / 6f, 0.8f, 2.6f); // big rings are seen from far off at a grazing angle: widen them
             if (level == LightLevel.Dim) w *= 0.8f;
@@ -135,10 +151,17 @@ namespace Lumenfall.Lighting
             m_Meshes.Add(mesh);
 
             var go = new GameObject($"LightEdge {level}");
-            go.transform.SetParent(transform, false);
-            // The mesh is in world space; undo the parent's transform so it lands where it was built.
-            go.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
-            go.transform.localScale = new Vector3(1f / Safe(transform.lossyScale.x), 1f / Safe(transform.lossyScale.y), 1f / Safe(transform.lossyScale.z));
+            if (moving)
+            {
+                go.transform.SetParent(m_Container, false); // built round the container, which follows the light
+            }
+            else
+            {
+                go.transform.SetParent(transform, false);
+                // The mesh is in world space; undo the parent's transform so it lands where it was built.
+                go.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+                go.transform.localScale = new Vector3(1f / Safe(transform.lossyScale.x), 1f / Safe(transform.lossyScale.y), 1f / Safe(transform.lossyScale.z));
+            }
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var renderer = go.AddComponent<MeshRenderer>();
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -151,6 +174,10 @@ namespace Lumenfall.Lighting
 
         bool Visible(Vector3 center, float radius, float angle)
         {
+            if (moving)
+            {
+                return true; // walls change as it moves; a fixed occlusion snapshot would be wrong
+            }
             Vector3 point = center + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * radius;
             // Test at chest height, like gameplay queries, so a low kerb doesn't break the ring.
             return !LightField.Occluded(transform.position, point + Vector3.up);
@@ -184,6 +211,12 @@ namespace Lumenfall.Lighting
 
         void Update()
         {
+            if (moving && RadiiChanged())
+            {
+                Clear();
+                BuildAll();
+                m_Shown = true;
+            }
             bool show = m_Source.Active;
             if (show != m_Shown)
             {
@@ -198,6 +231,32 @@ namespace Lumenfall.Lighting
             float pulse = 0.8f + 0.2f * Mathf.Sin(Time.time * pulseSpeed);
             m_Block.SetColor(BaseColorId, new Color(1.3f, 1.3f, 1.3f, pulse));
             foreach (MeshRenderer r in m_Renderers) r.SetPropertyBlock(m_Block);
+        }
+
+        void LateUpdate()
+        {
+            if (m_Container != null)
+            {
+                // Flat on the ground under the light, whichever way the cart faces.
+                m_Container.SetPositionAndRotation(new Vector3(transform.position.x, groundHeight, transform.position.z), Quaternion.identity);
+                m_Container.localScale = Vector3.one;
+            }
+        }
+
+        bool RadiiChanged()
+        {
+            float[] radii = m_Source.bandRadii;
+            if (m_BuiltRadii == null || radii == null || radii.Length != m_BuiltRadii.Length) return true;
+            for (int i = 0; i < radii.Length; i++) if (!Mathf.Approximately(radii[i], m_BuiltRadii[i])) return true;
+            return false;
+        }
+
+        void Clear()
+        {
+            foreach (MeshRenderer r in m_Renderers) if (r != null) Destroy(r.gameObject);
+            foreach (Mesh mesh in m_Meshes) if (mesh != null) Destroy(mesh);
+            m_Renderers.Clear();
+            m_Meshes.Clear();
         }
 
         void OnDestroy()

@@ -31,6 +31,10 @@ namespace Lumenfall.Player
         public float beamStaggerSeconds = 0.4f;
         public float trapOverchargeSeconds = 3f;
 
+        [Header("Hearth searchlight (while driving the cart)")]
+        public float searchlightRangeMultiplier = 2.2f;
+        public float searchlightAngleMultiplier = 1.5f;
+
         [Header("Vent")]
         public float ventCost = 35f;
         public float ventRadius = 4.5f;
@@ -49,10 +53,33 @@ namespace Lumenfall.Player
 
         PlayerAvatar m_Avatar;
         readonly List<Enemy> m_Hits = new List<Enemy>();
+        float m_BaseBeamRange, m_BaseBeamAngle, m_BaseSpotRange, m_BaseSpotAngle, m_BaseSpotIntensity;
+        bool m_Searchlight;
+
+        /// <summary>Driving the Hearth cart: the beam becomes the Hearth's searchlight (longer, wider, free).</summary>
+        public bool Searchlight
+        {
+            get
+            {
+                Beacons.HearthCart cart = Beacons.HearthCart.Instance;
+                return cart != null && IsSpawned && cart.IsDriver(OwnerClientId);
+            }
+        }
 
         void Awake()
         {
             m_Avatar = GetComponent<PlayerAvatar>();
+            if (beam != null)
+            {
+                m_BaseBeamRange = beam.coneRange;
+                m_BaseBeamAngle = beam.coneHalfAngle;
+                if (beam.visual != null)
+                {
+                    m_BaseSpotRange = beam.visual.range;
+                    m_BaseSpotAngle = beam.visual.spotAngle;
+                    m_BaseSpotIntensity = beam.visual.intensity;
+                }
+            }
         }
 
         public override void OnNetworkSpawn()
@@ -84,6 +111,19 @@ namespace Lumenfall.Player
             }
 
             // Every machine derives the light state from replicated values.
+            bool searchlight = Searchlight;
+            if (beam != null && searchlight != m_Searchlight)
+            {
+                m_Searchlight = searchlight;
+                beam.coneRange = m_BaseBeamRange * (searchlight ? searchlightRangeMultiplier : 1f);
+                beam.coneHalfAngle = m_BaseBeamAngle * (searchlight ? searchlightAngleMultiplier : 1f);
+                if (beam.visual != null)
+                {
+                    beam.visual.range = m_BaseSpotRange * (searchlight ? searchlightRangeMultiplier : 1f);
+                    beam.visual.spotAngle = Mathf.Min(150f, m_BaseSpotAngle * (searchlight ? searchlightAngleMultiplier : 1f));
+                    beam.visual.intensity = m_BaseSpotIntensity * (searchlight ? 2.5f : 1f);
+                }
+            }
             bool hasPressure = m_Pressure.Value > 0f && m_Avatar.IsAlive;
             if (glow != null && glow.Active != hasPressure) glow.Active = hasPressure;
             bool beamOn = BeamActive;
@@ -114,7 +154,7 @@ namespace Lumenfall.Player
 
             if (BeamActive)
             {
-                pressure -= beamDrainPerSecond * dt;
+                if (!m_Searchlight) pressure -= beamDrainPerSecond * dt; // the Hearth's boiler feeds the searchlight
                 ApplyBeam(dt);
             }
 

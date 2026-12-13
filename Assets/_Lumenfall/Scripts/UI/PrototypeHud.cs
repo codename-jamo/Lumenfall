@@ -202,6 +202,7 @@ namespace Lumenfall.UI
             DrawDamageNumbers();
             DrawRunInfo();
             DrawPlayerInfo();
+            DrawCartPrompt();
             DrawHint();
         }
 
@@ -549,8 +550,8 @@ namespace Lumenfall.UI
                 GUI.Label(new Rect(0, cy + 70, Screen.width, 30), prompt, m_Center);
             }
 
-            GUI.Label(new Rect(Screen.width - 600, Screen.height - 30, 590, 24),
-                "WASD move · Shift sprint · LMB fire · RMB beam · F vent · E raise beacon · Esc mouse / feedback");
+            GUI.Label(new Rect(Screen.width - 720, Screen.height - 30, 710, 24),
+                "WASD move · Shift sprint · LMB fire · RMB beam · F vent · E raise beacon / drive the Hearth · Esc mouse / feedback");
         }
 
         // ---- Feedback ----

@@ -26,6 +26,7 @@ namespace Lumenfall.UI
         GUIStyle m_ObjTimer;
         GUIStyle m_MateName;
         GUIStyle m_Small;
+        GUIStyle m_SmallCenter;
         GUIStyle m_HintText;
         readonly List<PlayerAvatar> m_Mates = new List<PlayerAvatar>();
 
@@ -53,6 +54,36 @@ namespace Lumenfall.UI
             ShadowLabel(new Rect(x, 12, w, 34), lines.title, m_ObjTitle, Parchment);
             ShadowLabel(new Rect(x, 44, w, 24), lines.objective, m_ObjLine, Amber);
             ShadowLabel(new Rect(x, 66, w, 28), lines.timer, m_ObjTimer, Parchment);
+
+            HearthCart cart = HearthCart.Instance;
+            if (cart != null)
+            {
+                string cartLine = ObjectiveText.CartLine(cart.Status, cart.CurrentStopName, cart.NextStopName, cart.RoadToNext,
+                    cart.FuelFraction, cart.SupplyCut, cart.Throttle);
+                bool trouble = cart.SupplyCut || cart.BoilerDry;
+                ShadowLabel(new Rect((Screen.width - 900f) / 2f, 92, 900f, 24), cartLine, m_SmallCenter,
+                    trouble ? new Color(1f, 0.45f, 0.35f) : new Color(0.9f, 0.85f, 0.75f));
+            }
+        }
+
+        /// <summary>Climb-up prompt next to the wagon, and the controls while driving.</summary>
+        void DrawCartPrompt()
+        {
+            PlayerAvatar me = PlayerAvatar.Local;
+            var builder = me != null ? me.GetComponent<PlayerBuilder>() : null;
+            if (builder == null || Upgrades.PlayerUpgrades.LocalDraftOpen)
+            {
+                return;
+            }
+            float cy = Screen.height / 2f;
+            if (builder.Driving)
+            {
+                ShadowLabel(new Rect(0, cy + 100, Screen.width, 30), "Driving the Hearth · W gallop · S rein in · RMB searchlight · Space jump down", m_Center, Amber);
+            }
+            else if (builder.CanMount)
+            {
+                ShadowLabel(new Rect(0, cy + 100, Screen.width, 30), "[E] Climb up and drive the Hearth", m_Center, Parchment);
+            }
         }
 
         // ---- Teammates ----
@@ -136,6 +167,13 @@ namespace Lumenfall.UI
                     RequestHint(Hint.TrapsNeedLight);
                 }
 
+                HearthCart cart = HearthCart.Instance;
+                var mountCheck = me.GetComponent<PlayerBuilder>();
+                if (cart != null && (cart.Status == CartStatus.Rolling || (mountCheck != null && mountCheck.CanMount)))
+                {
+                    RequestHint(Hint.DriveHearth);
+                }
+
                 if (!m_Hints.Seen(Hint.ClearNest))
                 {
                     foreach (BeaconSite site in BeaconSite.All)
@@ -210,8 +248,9 @@ namespace Lumenfall.UI
             m_ObjTimer = new GUIStyle(GUI.skin.label) { fontSize = 19, alignment = TextAnchor.MiddleCenter };
             m_MateName = new GUIStyle(GUI.skin.label) { fontSize = 16, fontStyle = FontStyle.Bold };
             m_Small = new GUIStyle(GUI.skin.label) { fontSize = 13 };
+            m_SmallCenter = new GUIStyle(GUI.skin.label) { fontSize = 14, alignment = TextAnchor.MiddleCenter };
             m_HintText = new GUIStyle(GUI.skin.label) { fontSize = 18, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
-            foreach (GUIStyle style in new[] { m_ObjTitle, m_ObjLine, m_ObjTimer, m_MateName, m_Small, m_HintText })
+            foreach (GUIStyle style in new[] { m_ObjTitle, m_ObjLine, m_ObjTimer, m_MateName, m_Small, m_SmallCenter, m_HintText })
             {
                 style.normal.textColor = Color.white; // tinted by GUI.color
             }

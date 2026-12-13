@@ -368,7 +368,16 @@ def cmd_smoke(args):
             problems.append("host upgrade pick did not change its stat")
     if args.seconds >= 155:  # the client never picks: the dawn timeout must auto-pick for it
         expect.append("auto-picked")
+    # The Hearth cart: relighting its next beacon sends it rolling; it arrives; a driver gallops faster than it walks.
+    expect += ["[Run] Hearth rolling to", "[Run] Hearth arrived at", "[Run] Smoke Host took the reins"]
     problems += [f"missing expected log line: {e}" for e in expect if e not in host_text]
+    m = re.search(r"\[Smoke\] Driver: mounted True, .*walk ([\d.]+) m/s, gallop ([\d.]+) m/s, on seat yes, searchlight True, .*jumped down True", host_text)
+    if not m:
+        problems.append("driver test failed: not mounted, not on the seat, no searchlight, or did not jump down")
+    elif float(m.group(2)) < float(m.group(1)) * 1.4:
+        problems.append(f"galloping ({m.group(2)} m/s) is not faster than walking ({m.group(1)} m/s)")
+    if not re.search(r"\[client\] hearth road ([1-9]\d*)m", client_text):
+        problems.append("client never saw the Hearth cart move along its road")
     # Rivet Scattergun fired through the server path: pellets landed and shoved the target; the client saw the swap.
     if not re.search(r"\[Smoke\] Scattergun: \d+ pellets, [1-9]\d* hits, .*knockback applied yes", host_text):
         problems.append("scattergun smoke shot missing, missed, or applied no knockback")

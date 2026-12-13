@@ -153,6 +153,7 @@ namespace Lumenfall.Run
             {
                 site.ResetServer();
             }
+            HearthCart.Instance?.ResetServer();
             foreach (PlayerAvatar player in PlayerAvatar.All)
             {
                 if (player.Health.IsDead) player.Health.Revive();

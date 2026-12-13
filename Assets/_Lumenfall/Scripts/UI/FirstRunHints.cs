@@ -7,6 +7,7 @@ namespace Lumenfall.UI
         HearthPressure,
         TrapsNeedLight,
         ClearNest,
+        DriveHearth,
     }
 
     /// <summary>
@@ -45,6 +46,7 @@ namespace Lumenfall.UI
                 case Hint.HearthPressure: return "Stand in the Hearth's light to refill pressure";
                 case Hint.TrapsNeedLight: return "Traps stall in the dark — build where it's lit";
                 case Hint.ClearNest: return "Clear the nest, then press E to raise a beacon";
+                case Hint.DriveHearth: return "The Hearth rolls on to each beacon you relight — press E at the wagon to drive";
                 default: return string.Empty;
             }
         }

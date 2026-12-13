@@ -49,7 +49,10 @@ namespace Lumenfall.Run
             Log($"Light on diagonal street corner (10,1,10) (open): {LightField.Query(new Vector3(10f, 1f, 10f))}");
             Log($"Light at (20,1,-12), 12 m behind a warehouse wall: {LightField.Query(new Vector3(20f, 1f, -12f))} (should be Dark)");
 
-            BeaconSite site = BeaconSite.All[0];
+            // The beacon the Hearth cart is waiting on: relighting it sends the cart rolling.
+            HearthCart cart = HearthCart.Instance;
+            BeaconSite site = cart != null && cart.NextSite != null ? cart.NextSite : BeaconSite.All[0];
+            Log($"Hearth cart: {cart?.Status}, parked at {cart?.CurrentStopName}, next {cart?.NextStopName}, boiler {cart?.FuelFraction * 100f:0}%");
             Log($"Site {site.DisplayName}: {site.State}, nest health {site.Health.Current}");
             site.TakeDamage(99999f); // also wakes its guardians
             yield return null;
@@ -59,6 +62,7 @@ namespace Lumenfall.Run
             yield return null;
             Log($"Claim: {claimed}, state {site.State}, beacon alive {site.Beacon.IsAlive}, aether {RunDirector.Instance.Aether}, zone owned {BeaconSite.ZoneOwned(site.Zone)}");
             Log($"Light at the new beacon (+5 m): {LightField.Query(site.transform.position + site.transform.forward * 5f + Vector3.up)}");
+            yield return DriverTest(cart);
 
             // Put the host's player 14 m in front of the new beacon, facing it, for screenshots.
             Player.PlayerAvatar me = Player.PlayerAvatar.Local;
@@ -91,6 +95,42 @@ namespace Lumenfall.Run
                 Log($"{run.Phase} night {run.Night}: enemies {Enemies.Enemy.Alive.Count} (left {run.EnemiesLeft}), " +
                     $"{site.DisplayName} {site.State} {site.Health.Current:0}/{site.Health.Max:0}, Hearth {hearth?.Health.Current:0}, aether {run.Aether}");
             }
+        }
+
+        /// <summary>
+        /// Host side: the host's player climbs onto the rolling Hearth cart, gallops for a few seconds
+        /// (checks the speed went up), then jumps down.
+        /// </summary>
+        IEnumerator DriverTest(HearthCart cart)
+        {
+            Player.PlayerAvatar me = Player.PlayerAvatar.Local;
+            if (cart == null || me == null)
+            {
+                Log("Driver: no cart or no local player");
+                yield break;
+            }
+            yield return new WaitForSeconds(1f);
+            float d0 = cart.Distance;
+            yield return new WaitForSeconds(2f);
+            float walk = (cart.Distance - d0) / 2f;
+
+            Teleport(me, cart.DismountPosition, cart.transform.rotation);
+            yield return null;
+            bool mounted = cart.TryMountServer(me);
+            cart.SetThrottleServer(me.OwnerClientId, 1);
+            yield return new WaitForSeconds(0.5f);
+            float d1 = cart.Distance;
+            yield return new WaitForSeconds(2f);
+            float gallop = (cart.Distance - d1) / 2f;
+            float seatGap = Vector3.Distance(me.transform.position, cart.SeatPosition);
+            bool searchlight = me.GetComponent<Player.PlayerLantern>()?.Searchlight ?? false;
+            cart.SetThrottleServer(me.OwnerClientId, 0);
+            cart.DismountServer(me.OwnerClientId);
+            yield return null;
+            yield return null;
+            Log($"Driver: mounted {mounted}, status {cart.Status}, walk {walk:0.0} m/s, gallop {gallop:0.0} m/s, " +
+                $"on seat {(seatGap < 0.5f ? "yes" : $"no ({seatGap:0.0} m)")}, searchlight {searchlight}, boiler {cart.FuelFraction * 100f:0}%, " +
+                $"jumped down {!cart.HasDriver}");
         }
 
         /// <summary>
@@ -303,6 +343,8 @@ namespace Lumenfall.Run
                 int wrong = 0;
                 foreach (Enemies.Enemy e in Enemies.Enemy.Alive) if (e.definition == null) wrong++;
                 PlayerUpgrades mine = PlayerUpgrades.Local;
+                HearthCart cart = HearthCart.Instance;
+                Log($"[client] hearth road {cart?.Distance:0}m, {cart?.Status}, next {cart?.NextStopName}");
                 Log($"[client] {run?.Phase} night {run?.Night}: enemies {enemies} ({wrong} without a definition), aether {run?.Aether}, " +
                     $"my upgrades {mine?.TotalStacks}, max health {mine?.CurrentValue(UpgradeStat.MaxHealth):0}, walk {mine?.CurrentValue(UpgradeStat.MoveSpeed):0.##}, " +
                     $"max pressure {mine?.CurrentValue(UpgradeStat.MaxPressure):0}");

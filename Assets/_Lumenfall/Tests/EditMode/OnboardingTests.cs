@@ -1,3 +1,4 @@
+using Lumenfall.Beacons;
 using Lumenfall.Run;
 using Lumenfall.UI;
 using NUnit.Framework;
@@ -103,11 +104,24 @@ namespace Lumenfall.Tests
         [Test]
         public void Night_ShowsMurkLeft_AndWhatToHold()
         {
-            Assert.AreEqual("HOLD THE HEARTH", ObjectiveText.For(RunPhase.Night, 1, 5, 0f, 12, 0).objective);
+            Assert.AreEqual("PROTECT THE HEARTH", ObjectiveText.For(RunPhase.Night, 1, 5, 0f, 12, 0).objective);
             var lines = ObjectiveText.For(RunPhase.Night, 3, 5, 0f, 1, 2);
             Assert.AreEqual("NIGHT 3 / 5", lines.title);
-            Assert.AreEqual("HOLD THE BEACONS", lines.objective);
+            Assert.AreEqual("PROTECT THE HEARTH AND THE CHAIN", lines.objective);
             Assert.AreEqual("1 Murk left", lines.timer);
+        }
+
+        [Test]
+        public void CartLine_SaysWhereTheHearthIsGoing_AndItsTrouble()
+        {
+            StringAssert.StartsWith("Hearth parked at the plaza · relight Warehouse Row",
+                ObjectiveText.CartLine(CartStatus.Waiting, "the plaza", "Warehouse Row", 33f, 1f, false, 0));
+            string rolling = ObjectiveText.CartLine(CartStatus.Rolling, "the plaza", "Warehouse Row", 12.4f, 0.5f, true, 1);
+            StringAssert.Contains("rolling to Warehouse Row · 12 m · galloping", rolling);
+            StringAssert.Contains("boiler 50%", rolling);
+            StringAssert.Contains("SUPPLY LINE CUT", rolling);
+            StringAssert.Contains("BOILER DRY", ObjectiveText.CartLine(CartStatus.Reined, "a", "b", 5f, 0f, false, -1));
+            StringAssert.Contains("reached Canal Quay", ObjectiveText.CartLine(CartStatus.Arrived, "Canal Quay", null, 0f, 1f, false, 0));
         }
 
         [Test]

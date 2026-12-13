@@ -28,6 +28,27 @@ Lumenfall is a gaslamp-steampunk co-op first-person roguelite for 1–4 players.
 | Dishonored, Bloodborne, Hunt: Showdown | Gaslamp tone, Victorian industrial horror | Co-op defense roguelite, not stealth or soulslike |
 | Torch of Shadows, Beaconfall | Same light-vs-dark theme | Those are fantasy and top-down or strategy; ours is a steampunk co-op shooter |
 
+## The Hearth cart (core hook, 2026-12-12)
+
+Playtests said the game felt like "a shooter with points to hold." The answer is to make the base move. **The Hearth is a wagon hauled by two clockwork horses**, brass and iron with furnaces glowing in their chests, carrying the Guild's great arc lamp through the dark district. A run is a journey, not a siege.
+
+**The loop**
+
+1. **Scout ahead:** the next beacon on the road is overgrown by a Murk Nest. Clear it.
+2. **Relight it:** raise the arc beacon. Its zone and sockets become yours, and the road to it is open.
+3. **Roll on:** the horses haul the Hearth to the new beacon. This is the vulnerable stretch: an escort through the dark, lighting the street as it goes.
+4. **Hold the chain:** the Murk attacks the Hearth *and* every beacon behind it. Build defenses before pushing on.
+
+**What keeps it moving.** The Hearth's boiler burns down over time and refuels at each new beacon it reaches. When it runs dry the Hearth's light shrinks. Stalling costs light; rushing costs defenses. Expanding too fast spreads the team too thin.
+
+**The chain behind is the supply line.** If a beacon you've passed falls, the horses slow to half speed until it is relit. Losing ground behind you hurts the push ahead, so splitting up is a real decision.
+
+**The driver's seat (optional).** The horses know the road and plod along on their own. A player can climb up (E at the Hearth) to drive: W to gallop (faster, burns double fuel), S to rein in and wait, Space or E to jump down. The driver aims the Hearth's searchlight, a long, wide version of the lantern beam that costs no pressure. Solo works: the seat is a choice, not a job.
+
+**Planned next:** the Murk targets the horses (a wounded horse slows the cart until repaired); horses spook in deep dark; forks in the road where you choose the next beacon; a final destination per district (the harbor Lighthouse for the Drowned Docks). The rest of this document predates the cart: beacons, traps, enemies and upgrades all still apply, with the Hearth now on the move.
+
+**Graybox (built 2026-12-12):** the Hearth is a cart with two box horses that follows a fixed road through the Drowned Docks: plaza, Warehouse Row, Fish Market, Chandlery, then over the west canal bridge to Canal Quay. It rolls to the next beacon as soon as that beacon is relit. Numbers live on the `HearthCart` component (speed, gallop, boiler, supply-line penalty).
+
 ## Core loop
 
 A run is about 8 nights and lasts 45–60 minutes. Each night has four phases, and each phase uses a different skill: exploring, assaulting, defending and planning.
@@ -313,7 +334,9 @@ flowchart TD
     style G1 stroke-width:3px
 ```
 
-**Status (2026-12-08):** Phase 2 is built and goes beyond its plan: territory with Murk Nests and claimable beacons, light blocked by walls, two guns, two traps, two enemies, the Dawn upgrade draft, and online co-op with join codes. We are at the first gate: playtesting with friends, who report through the in-game Send feedback button. No new content until the feedback answers the gate's question.
+**Status (2026-12-12):** First playtests with friends: the idea works but felt like "a shooter with points to hold." The new core hook is the horse-drawn Hearth cart (see "The Hearth cart"), built as a graybox for the next round of playtests.
+
+**Earlier status (2026-12-08):** Phase 2 is built and goes beyond its plan: territory with Murk Nests and claimable beacons, light blocked by walls, two guns, two traps, two enemies, the Dawn upgrade draft, and online co-op with join codes. We are at the first gate: playtesting with friends, who report through the in-game Send feedback button. No new content until the feedback answers the gate's question.
 
 The phases have no dates yet. They depend on how much time you can put in each week.
 
