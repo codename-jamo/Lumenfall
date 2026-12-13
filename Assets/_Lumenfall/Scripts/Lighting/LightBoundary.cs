@@ -17,7 +17,7 @@ namespace Lumenfall.Lighting
         public float groundHeight = 0.04f;
 
         [Tooltip("Width of the Lit-edge dashes in metres; Dim is thinner, both widen a little on big rings.")]
-        public float width = 0.16f;
+        public float width = 0.2f;
 
         [Tooltip("Length of one dash and of the gap after it, in metres.")]
         public float dashLength = 1.1f;
@@ -43,9 +43,9 @@ namespace Lumenfall.Lighting
         {
             switch (level)
             {
-                case LightLevel.Blazing: return new Color(1f, 0.8f, 0.5f, 0.35f);
+                case LightLevel.Blazing: return new Color(1f, 0.72f, 0.36f, 0.4f);
                 case LightLevel.Lit: return new Color(1f, 0.66f, 0.24f, 0.95f);
-                case LightLevel.Dim: return new Color(0.95f, 0.55f, 0.2f, 0.55f);
+                case LightLevel.Dim: return new Color(0.95f, 0.55f, 0.2f, 0.7f);
                 default: return Color.clear;
             }
         }
@@ -85,8 +85,8 @@ namespace Lumenfall.Lighting
             Vector3 center = transform.position;
             center.y = groundHeight;
             Color color = EdgeColor(level);
-            float w = width * Mathf.Clamp(radius / 8f, 0.75f, 1.8f); // wider rings stay readable at a distance
-            if (level == LightLevel.Dim) w *= 0.7f;
+            float w = width * Mathf.Clamp(radius / 6f, 0.8f, 2.6f); // big rings are seen from far off at a grazing angle: widen them
+            if (level == LightLevel.Dim) w *= 0.8f;
             if (level == LightLevel.Blazing) w *= 0.6f;
 
             var vertices = new List<Vector3>();

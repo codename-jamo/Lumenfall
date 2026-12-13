@@ -225,7 +225,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Lumenfall.Runtime::Lumenfall.Lighting.LightBoundary
   groundHeight: 0.04
-  width: 0.16
+  width: 0.2
   dashLength: 1.1
   gapLength: 0.7
   pulseSpeed: 1.6
