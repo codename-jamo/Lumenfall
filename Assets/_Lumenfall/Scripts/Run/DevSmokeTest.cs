@@ -149,11 +149,25 @@ namespace Lumenfall.Run
             Vector3 side = parkPosition - target.transform.position;
             side.y = 0f;
             side = side.sqrMagnitude > 0.01f ? side.normalized : Vector3.forward;
+            Collider body = target.GetComponent<Collider>();
+            Vector3 aimPoint = body != null ? body.bounds.center : target.transform.position + Vector3.up;
+            // Which site gets claimed first varies run to run, and the beacon or a wall can stand between;
+            // walk round the target until the shot is clear.
+            float eyeHeight = me.AimOrigin.y - me.transform.position.y;
+            for (int k = 0; k < 8; k++)
+            {
+                Vector3 dir = Quaternion.Euler(0f, 45f * k, 0f) * side;
+                Vector3 eye = target.transform.position + dir * 4f + Vector3.up * (0.1f + eyeHeight);
+                if (body == null || !Physics.Raycast(eye, aimPoint - eye, out RaycastHit hit, 6f, ~0, QueryTriggerInteraction.Ignore)
+                    || hit.collider.GetComponentInParent<Enemies.Enemy>() == target)
+                {
+                    side = dir;
+                    break;
+                }
+            }
             Teleport(me, target.transform.position + side * 4f + Vector3.up * 0.1f, Quaternion.LookRotation(-side));
             yield return null;
 
-            Collider body = target.GetComponent<Collider>();
-            Vector3 aimPoint = body != null ? body.bounds.center : target.transform.position + Vector3.up;
             Vector3 origin = me.AimOrigin;
             float before = FlatDistance(target.transform.position, me.transform.position);
             float healthBefore = target.Health.Current;
