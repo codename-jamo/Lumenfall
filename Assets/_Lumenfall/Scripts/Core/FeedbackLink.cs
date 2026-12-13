@@ -11,6 +11,14 @@ namespace Lumenfall
     /// </summary>
     public static class FeedbackLink
     {
+        /// <summary>The playtest-gate questions, asked in every report (see docs/PROTOTYPE.md "What to judge").</summary>
+        public static readonly string[] GateQuestions =
+        {
+            "Did the light matter?",
+            "Did your team split up or stick together?",
+            "Would you play another run?",
+        };
+
         public const string NewIssueUrl = "https://github.com/codename-jamo/lumenfall/issues/new";
         public const string Label = "feedback";
 
@@ -28,6 +36,9 @@ namespace Lumenfall
             {
                 "**What happened, or what is your idea?**", "", "", "",
                 "**Anything confusing, annoying, or really fun?**", "", "", "",
+                $"**{GateQuestions[0]}**", "", "",
+                $"**{GateQuestions[1]}**", "", "",
+                $"**{GateQuestions[2]}**", "", "",
                 "<details><summary>Playtest stats (added automatically)</summary>", "",
                 "```", TrimStats(stats ?? string.Empty, MaxStatsLength), "```",
                 "</details>",

@@ -4,35 +4,48 @@ using UnityEngine;
 namespace Lumenfall.Lighting
 {
     /// <summary>
-    /// Draws glowing rings on the ground where a point light's bands end (the Blazing, Lit and Dim
-    /// edges), built from the same <see cref="LightSource"/> numbers the game uses, so what you see
-    /// is exactly where the rules change. Where a wall blocks the light the ring breaks, matching
-    /// <see cref="LightField"/> occlusion. Hidden while the source is off. For static lights only.
+    /// Draws dashed amber circles on the ground where a point light's Lit and Dim bands end (like the
+    /// concept art), plus a soft solid ring at the Blazing edge. Built from the same
+    /// <see cref="LightSource"/> numbers the game uses, so what you see is exactly where the rules
+    /// change. Dashes a wall blocks are left out, matching <see cref="LightField"/> occlusion.
+    /// Hidden while the source is off. For static lights only.
     /// </summary>
     [RequireComponent(typeof(LightSource))]
     public class LightBoundary : MonoBehaviour
     {
         [Tooltip("World height of the rings (just above the cobblestones).")]
         public float groundHeight = 0.04f;
-        public float width = 0.09f;
-        public int segments = 160;
+
+        [Tooltip("Width of the Lit-edge dashes in metres; Dim is thinner, both widen a little on big rings.")]
+        public float width = 0.16f;
+
+        [Tooltip("Length of one dash and of the gap after it, in metres.")]
+        public float dashLength = 1.1f;
+        public float gapLength = 0.7f;
 
         [Tooltip("Gentle pulse so the edge reads as alive.")]
         public float pulseSpeed = 1.6f;
 
+        const int ArcSteps = 4;       // quads per dash, so long dashes still follow the curve
+        const int BlazingSteps = 96;  // quads for the solid Blazing ring
+
         LightSource m_Source;
-        readonly List<LineRenderer> m_Lines = new List<LineRenderer>();
-        readonly List<Color> m_Colors = new List<Color>();
+        readonly List<MeshRenderer> m_Renderers = new List<MeshRenderer>();
+        readonly List<Mesh> m_Meshes = new List<Mesh>();
         Material m_Material;
+        MaterialPropertyBlock m_Block;
         bool m_Shown = true;
 
+        static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+
+        /// <summary>Amber like the gas light: strong at the Lit edge, fainter at Dim, soft at Blazing.</summary>
         static Color EdgeColor(LightLevel level)
         {
             switch (level)
             {
-                case LightLevel.Blazing: return new Color(1f, 0.78f, 0.45f, 0.55f);
-                case LightLevel.Lit: return new Color(1f, 0.6f, 0.22f, 0.85f);
-                case LightLevel.Dim: return new Color(0.9f, 0.45f, 0.18f, 0.3f);
+                case LightLevel.Blazing: return new Color(1f, 0.8f, 0.5f, 0.35f);
+                case LightLevel.Lit: return new Color(1f, 0.66f, 0.24f, 0.95f);
+                case LightLevel.Dim: return new Color(0.95f, 0.55f, 0.2f, 0.55f);
                 default: return Color.clear;
             }
         }
@@ -51,8 +64,9 @@ namespace Lumenfall.Lighting
             {
                 // Dimmer than sparks: the edge should read, not glare.
                 m_Material = new Material(baseMaterial);
-                m_Material.SetColor("_BaseColor", new Color(1.3f, 1.3f, 1.3f, 1f));
+                m_Material.SetColor(BaseColorId, new Color(1.3f, 1.3f, 1.3f, 1f));
             }
+            m_Block = new MaterialPropertyBlock();
 
             int count = Mathf.Min(m_Source.bandRadii.Length, m_Source.bandLevels.Length);
             for (int i = 0; i < count; i++)
@@ -65,79 +79,107 @@ namespace Lumenfall.Lighting
             }
         }
 
-        /// <summary>One ring, split into a line per unblocked arc.</summary>
+        /// <summary>One ring as a flat mesh: dashes for Lit and Dim, a solid band for Blazing.</summary>
         void BuildRing(float radius, LightLevel level)
         {
             Vector3 center = transform.position;
             center.y = groundHeight;
-
-            var points = new Vector3[segments];
-            var visible = new bool[segments];
-            int visibleCount = 0;
-            for (int i = 0; i < segments; i++)
-            {
-                float a = i / (float)segments * Mathf.PI * 2f;
-                points[i] = center + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * radius;
-                // Test at chest height, like gameplay queries, so a low kerb doesn't break the ring.
-                visible[i] = !LightField.Occluded(transform.position, points[i] + Vector3.up);
-                if (visible[i]) visibleCount++;
-            }
-            if (visibleCount == 0)
-            {
-                return;
-            }
-
-            float w = width * Mathf.Clamp(radius / 6f, 0.6f, 2.2f); // wider rings stay solid at a distance
-            if (level == LightLevel.Dim) w *= 0.6f;
             Color color = EdgeColor(level);
+            float w = width * Mathf.Clamp(radius / 8f, 0.75f, 1.8f); // wider rings stay readable at a distance
+            if (level == LightLevel.Dim) w *= 0.7f;
+            if (level == LightLevel.Blazing) w *= 0.6f;
 
-            if (visibleCount == segments)
+            var vertices = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var colors = new List<Color>();
+            var triangles = new List<int>();
+
+            if (level == LightLevel.Blazing)
             {
-                AddLine(points, true, w, color);
+                // Solid, broken only where a wall blocks it.
+                float step = Mathf.PI * 2f / BlazingSteps;
+                for (int i = 0; i < BlazingSteps; i++)
+                {
+                    float a0 = i * step, a1 = a0 + step;
+                    if (Visible(center, radius, (a0 + a1) * 0.5f))
+                    {
+                        AddArc(center, radius, w, a0, a1, 1, color, vertices, uvs, colors, triangles);
+                    }
+                }
+            }
+            else
+            {
+                int dashes = RingDashes.Count(radius, dashLength, gapLength);
+                for (int i = 0; i < dashes; i++)
+                {
+                    RingDashes.Span(i, dashes, dashLength, gapLength, out float a0, out float a1);
+                    // Drop the dash if either end or its middle is behind a wall: a half-blocked dash would lie.
+                    if (Visible(center, radius, a0) && Visible(center, radius, a1) && Visible(center, radius, (a0 + a1) * 0.5f))
+                    {
+                        AddArc(center, radius, w, a0, a1, ArcSteps, color, vertices, uvs, colors, triangles);
+                    }
+                }
+            }
+
+            if (vertices.Count == 0)
+            {
                 return;
             }
 
-            // Start just after a blocked point so no visible run wraps around the array end.
-            int start = 0;
-            while (visible[start]) start++;
-            var run = new List<Vector3>();
-            for (int k = 1; k <= segments; k++)
-            {
-                int i = (start + k) % segments;
-                if (visible[i])
-                {
-                    run.Add(points[i]);
-                }
-                else if (run.Count > 0)
-                {
-                    if (run.Count > 1) AddLine(run.ToArray(), false, w, color);
-                    run.Clear();
-                }
-            }
-            if (run.Count > 1) AddLine(run.ToArray(), false, w, color);
+            var mesh = new Mesh { name = $"LightEdge {level} {radius:0.#}m" };
+            mesh.SetVertices(vertices);
+            mesh.SetUVs(0, uvs);
+            mesh.SetColors(colors);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateBounds();
+            m_Meshes.Add(mesh);
+
+            var go = new GameObject($"LightEdge {level}");
+            go.transform.SetParent(transform, false);
+            // The mesh is in world space; undo the parent's transform so it lands where it was built.
+            go.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+            go.transform.localScale = new Vector3(1f / Safe(transform.lossyScale.x), 1f / Safe(transform.lossyScale.y), 1f / Safe(transform.lossyScale.z));
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var renderer = go.AddComponent<MeshRenderer>();
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            if (m_Material != null) renderer.sharedMaterial = m_Material;
+            m_Renderers.Add(renderer);
         }
 
-        void AddLine(Vector3[] points, bool loop, float lineWidth, Color color)
+        static float Safe(float scale) => Mathf.Abs(scale) < 1e-4f ? 1f : scale;
+
+        bool Visible(Vector3 center, float radius, float angle)
         {
-            var go = new GameObject("LightEdge");
-            go.transform.SetParent(transform, false);
-            // TransformZ alignment with Z pointing up lays the ribbon flat on the ground.
-            go.transform.rotation = Quaternion.LookRotation(Vector3.up);
+            Vector3 point = center + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * radius;
+            // Test at chest height, like gameplay queries, so a low kerb doesn't break the ring.
+            return !LightField.Occluded(transform.position, point + Vector3.up);
+        }
 
-            var line = go.AddComponent<LineRenderer>();
-            line.useWorldSpace = true;
-            line.loop = loop;
-            line.alignment = LineAlignment.TransformZ;
-            line.widthMultiplier = lineWidth;
-            line.numCapVertices = 2;
-            line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            line.receiveShadows = false;
-            if (m_Material != null) line.sharedMaterial = m_Material;
-            line.positionCount = points.Length;
-            line.SetPositions(points);
-
-            m_Lines.Add(line);
-            m_Colors.Add(color);
+        /// <summary>A flat curved strip from angle a0 to a1, facing up. V runs across the width so the soft dot texture feathers the edges.</summary>
+        static void AddArc(Vector3 center, float radius, float w, float a0, float a1, int steps, Color color,
+            List<Vector3> vertices, List<Vector2> uvs, List<Color> colors, List<int> triangles)
+        {
+            float inner = radius - w * 0.5f, outer = radius + w * 0.5f;
+            int first = vertices.Count;
+            for (int s = 0; s <= steps; s++)
+            {
+                float a = Mathf.Lerp(a0, a1, s / (float)steps);
+                var dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                vertices.Add(center + dir * inner);
+                vertices.Add(center + dir * outer);
+                uvs.Add(new Vector2(0.5f, 0f));
+                uvs.Add(new Vector2(0.5f, 1f));
+                colors.Add(color);
+                colors.Add(color);
+            }
+            for (int s = 0; s < steps; s++)
+            {
+                int i = first + s * 2;
+                // Clockwise seen from above (Unity's front face), so it faces up.
+                triangles.Add(i); triangles.Add(i + 3); triangles.Add(i + 1);
+                triangles.Add(i); triangles.Add(i + 2); triangles.Add(i + 3);
+            }
         }
 
         void Update()
@@ -146,29 +188,22 @@ namespace Lumenfall.Lighting
             if (show != m_Shown)
             {
                 m_Shown = show;
-                foreach (LineRenderer line in m_Lines) line.enabled = show;
+                foreach (MeshRenderer r in m_Renderers) r.enabled = show;
             }
-            if (!show)
+            if (!show || m_Renderers.Count == 0)
             {
                 return;
             }
 
             float pulse = 0.8f + 0.2f * Mathf.Sin(Time.time * pulseSpeed);
-            for (int i = 0; i < m_Lines.Count; i++)
-            {
-                Color c = m_Colors[i];
-                c.a *= pulse;
-                m_Lines[i].startColor = c;
-                m_Lines[i].endColor = c;
-            }
+            m_Block.SetColor(BaseColorId, new Color(1.3f, 1.3f, 1.3f, pulse));
+            foreach (MeshRenderer r in m_Renderers) r.SetPropertyBlock(m_Block);
         }
 
         void OnDestroy()
         {
-            if (m_Material != null)
-            {
-                Destroy(m_Material);
-            }
+            if (m_Material != null) Destroy(m_Material);
+            foreach (Mesh mesh in m_Meshes) if (mesh != null) Destroy(mesh);
         }
     }
 }

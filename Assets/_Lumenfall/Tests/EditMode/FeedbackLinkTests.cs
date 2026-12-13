@@ -29,6 +29,18 @@ namespace Lumenfall.Tests
         }
 
         [Test]
+        public void Build_AsksThePlaytestGateQuestions()
+        {
+            string url = FeedbackLink.Build("stats");
+            string body = Uri.UnescapeDataString(url.Substring(url.IndexOf("&body=", StringComparison.Ordinal) + 6));
+            StringAssert.Contains("**Did the light matter?**", body);
+            StringAssert.Contains("**Did your team split up or stick together?**", body);
+            StringAssert.Contains("**Would you play another run?**", body);
+            // Questions come before the collapsed stats, so testers see them first.
+            Assert.Less(body.IndexOf("Would you play another run?", StringComparison.Ordinal), body.IndexOf("<details>", StringComparison.Ordinal));
+        }
+
+        [Test]
         public void TrimStats_ShortStats_AreUnchanged()
         {
             string stats = Stats(3);

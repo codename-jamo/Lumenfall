@@ -273,6 +273,13 @@ namespace Lumenfall.Run
             bool local = Player.PlayerAvatar.Local != null;
             bool ok = players >= 2 && hearth && director && sites == BeaconSiteSpot.All.Count && local;
             Log($"[client] players {players}, local player {local}, hearth {hearth}, director {director}, sites {sites}/{BeaconSiteSpot.All.Count}: {(ok ? "CLIENT OK" : "CLIENT MISMATCH")}");
+            // What the co-op HUD shows this client: every teammate's replicated name and health.
+            var mates = new System.Collections.Generic.List<string>();
+            foreach (Player.PlayerAvatar p in Player.PlayerAvatar.All)
+            {
+                if (p != Player.PlayerAvatar.Local) mates.Add($"{p.DisplayName} {p.Health.Fraction * 100f:0}%");
+            }
+            Log($"[client] teammates: {string.Join(", ", mates)}");
 
             while (true)
             {

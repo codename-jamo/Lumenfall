@@ -318,7 +318,7 @@ def cmd_smoke(args):
     if args.online:
         # Through Unity Relay with a join code, as two separate anonymous players.
         log(f"[lf] smoke: ONLINE (Unity Relay) host + client for {args.seconds}s ...")
-        host = subprocess.Popen([PLAYER] + common + ["-hostonline", "-profile", "smokehost", "-smoketest", "-logFile", host_log])
+        host = subprocess.Popen([PLAYER] + common + ["-hostonline", "-profile", "smokehost", "-smoketest", "-name", "Smoke Host", "-logFile", host_log])
         code = None
         deadline = time.time() + 45
         while time.time() < deadline and code is None and host.poll() is None:
@@ -339,7 +339,7 @@ def cmd_smoke(args):
         client = subprocess.Popen([PLAYER] + common + ["-joincode", code, "-profile", "smokeclient", "-smoketest", "-logFile", client_log])
     else:
         log(f"[lf] smoke: host + client on port {port} for {args.seconds}s ...")
-        host = subprocess.Popen([PLAYER] + common + ["-host", "-smoketest", "-logFile", host_log])
+        host = subprocess.Popen([PLAYER] + common + ["-host", "-smoketest", "-name", "Smoke Host", "-logFile", host_log])
         time.sleep(6)
         client = subprocess.Popen([PLAYER] + common + ["-join", "127.0.0.1", "-smoketest", "-logFile", client_log])
     try:
@@ -372,6 +372,9 @@ def cmd_smoke(args):
     # Rivet Scattergun fired through the server path: pellets landed and shoved the target; the client saw the swap.
     if not re.search(r"\[Smoke\] Scattergun: \d+ pellets, [1-9]\d* hits, .*knockback applied yes", host_text):
         problems.append("scattergun smoke shot missing, missed, or applied no knockback")
+    # Co-op HUD: the client sees the host's chosen name (replicated from the host's -name).
+    if "[Smoke] [client] teammates: Smoke Host" not in client_text:
+        problems.append("client HUD did not see the host as teammate 'Smoke Host' (player names not replicated?)")
     if "host weapon changed to Rivet Scattergun" not in client_text:
         problems.append("client never saw the host switch to the Rivet Scattergun")
     # The client must see the right objects (catches broken network prefab ids).
@@ -393,8 +396,16 @@ def cmd_shot(args):
     out = args.out or os.path.join(BUILDS, "screenshots", time.strftime("shot-%Y%m%d-%H%M%S.png"))
     os.makedirs(os.path.dirname(out), exist_ok=True)
     extra = ["-smoketest"] if args.smoketest else []
+    port = str(free_port())
     proc = subprocess.Popen([PLAYER, "-screen-fullscreen", "0", "-screen-width", "1280", "-screen-height", "720",
-                             "-port", str(free_port()), "-host", "-logFile", os.path.join(LOGS, "shot.log")] + extra)
+                             "-port", port, "-host", "-name", "Host", "-logFile", os.path.join(LOGS, "shot.log")] + extra)
+    mates = []
+    if args.coop:
+        # Headless teammates join so the co-op HUD has someone to show.
+        time.sleep(6)
+        for i in range(args.coop):
+            mates.append(subprocess.Popen([PLAYER, "-batchmode", "-nographics", "-port", port, "-join", "127.0.0.1",
+                                           "-name", f"Teammate {i + 2}", "-logFile", os.path.join(LOGS, f"shot-mate{i + 2}.log")]))
     try:
         time.sleep(args.seconds)
         subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
@@ -402,6 +413,8 @@ def cmd_shot(args):
                        check=True, capture_output=True)
     finally:
         proc.kill()
+        for m in mates:
+            m.kill()
     log(f"[lf] shot: {out}")
     return 0
 
@@ -529,6 +542,7 @@ def main():
     sh = sub.add_parser("shot")
     sh.add_argument("--seconds", type=int, default=10)
     sh.add_argument("--smoketest", action="store_true", help="raise a beacon and stand in front of it")
+    sh.add_argument("--coop", type=int, default=0, metavar="N", help="also join N headless teammates (shows the co-op HUD)")
     sh.add_argument("--out")
     sh.add_argument("--build", action="store_true")
     pk = sub.add_parser("package")

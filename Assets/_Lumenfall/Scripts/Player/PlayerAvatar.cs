@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Lumenfall.Beacons;
 using Lumenfall.Combat;
+using Unity.Collections;
 using Unity.Netcode;
 using UnityEngine;
 
@@ -33,6 +34,34 @@ namespace Lumenfall.Player
 
         readonly NetworkVariable<float> m_Pitch = new NetworkVariable<float>(
             0f, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+
+        // Cosmetic, so the owner sets it; everyone cleans it again before showing it.
+        readonly NetworkVariable<FixedString64Bytes> m_Name = new NetworkVariable<FixedString64Bytes>(
+            default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+
+        /// <summary>The name this machine wants to be shown as (main menu field or "-name"; saved between sessions).</summary>
+        public static string LocalNameSetting
+        {
+            get
+            {
+                string[] args = System.Environment.GetCommandLineArgs();
+                for (int i = 0; i + 1 < args.Length; i++)
+                {
+                    if (args[i] == "-name") return PlayerNames.Clean(args[i + 1]);
+                }
+                return PlayerNames.Clean(PlayerPrefs.GetString(NamePrefKey, string.Empty));
+            }
+            set
+            {
+                PlayerPrefs.SetString(NamePrefKey, PlayerNames.Clean(value));
+                PlayerPrefs.Save();
+            }
+        }
+
+        const string NamePrefKey = "lumenfall.playerName";
+
+        /// <summary>Name shown to teammates: the player's chosen name or "Lamplighter N".</summary>
+        public string DisplayName => PlayerNames.Display(m_Name.Value.ToString(), OwnerClientId);
 
         public Health Health { get; private set; }
         public CharacterController Controller { get; private set; }
@@ -72,6 +101,7 @@ namespace Lumenfall.Player
             {
                 Local = this;
                 ViewKick.Local = viewKick;
+                m_Name.Value = new FixedString64Bytes(LocalNameSetting);
                 Health.Changed += OnOwnerHealthChanged;
                 MoveTo(PlayerSpawnPoint.Pick(OwnerClientId));
                 Cursor.lockState = CursorLockMode.Locked;

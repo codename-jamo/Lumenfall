@@ -15,10 +15,11 @@ namespace Lumenfall.UI
 {
     /// <summary>
     /// Graybox HUD and connection menu drawn with IMGUI, so the prototype needs no UI assets.
-    /// Host / Join, then: phase and timer, aether, Hearth health, your health, lantern pressure,
-    /// the light level where you stand, and the build prompt. Replace with UI Toolkit in the slice.
+    /// Host / Join, then: the objective and timer (top centre), teammates (top left), aether, Hearth
+    /// and territory, your health, lantern pressure, the light level where you stand, the build prompt
+    /// and first-run hints (<c>PrototypeHud.Onboarding.cs</c>). Replace with UI Toolkit in the slice.
     /// </summary>
-    public class PrototypeHud : MonoBehaviour
+    public partial class PrototypeHud : MonoBehaviour
     {
         [Tooltip("Camera shown before the local player spawns; disabled afterwards.")]
         public Camera menuCamera;
@@ -27,6 +28,7 @@ namespace Lumenfall.UI
 
         string m_Address = "127.0.0.1";
         string m_JoinCode = "";
+        string m_PlayerName;
         GUIStyle m_Big;
         GUIStyle m_Center;
         GUIStyle m_Number;
@@ -108,6 +110,7 @@ namespace Lumenfall.UI
         {
             CombatFeedback.Tick(Time.deltaTime);
             TrackPlaytest();
+            UpdateHints();
 
             Color targetTint = Color.clear;
             if (PlayerAvatar.Local != null)
@@ -170,8 +173,9 @@ namespace Lumenfall.UI
             if (manager.IsHost && OnlineConnector.JoinCode != null)
             {
                 // The online join code, for the host to send to friends.
-                GUI.Label(new Rect(Screen.width - 440, 14, 200, 26), $"Join code: {OnlineConnector.JoinCode}", m_Big);
-                if (GUI.Button(new Rect(Screen.width - 235, 10, 75, 30), "Copy"))
+                // Second row, so it never runs into the objective block in the top centre.
+                GUI.Label(new Rect(Screen.width - 440, 50, 200, 26), $"Join code: {OnlineConnector.JoinCode}", m_Big);
+                if (GUI.Button(new Rect(Screen.width - 235, 46, 75, 30), "Copy"))
                 {
                     GUIUtility.systemCopyBuffer = OnlineConnector.JoinCode;
                 }
@@ -198,6 +202,7 @@ namespace Lumenfall.UI
             DrawDamageNumbers();
             DrawRunInfo();
             DrawPlayerInfo();
+            DrawHint();
         }
 
         void DrawVignettes()
@@ -288,9 +293,22 @@ namespace Lumenfall.UI
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
 
-            float w = 380, h = 440;
+            float w = 380, h = 500;
             GUILayout.BeginArea(new Rect((Screen.width - w) / 2, (Screen.height - h) / 2, w, h), GUI.skin.box);
             GUILayout.Label("LUMENFALL — graybox prototype", m_Big);
+            GUILayout.Space(8);
+
+            // Shown to teammates on their HUD; saved for next time.
+            if (m_PlayerName == null) m_PlayerName = PlayerAvatar.LocalNameSetting;
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("Your name:", GUILayout.Width(80));
+            string typed = GUILayout.TextField(m_PlayerName, PlayerNames.MaxLength, GUILayout.Height(26));
+            if (typed != m_PlayerName)
+            {
+                m_PlayerName = typed;
+                PlayerAvatar.LocalNameSetting = typed;
+            }
+            GUILayout.EndHorizontal();
             GUILayout.Space(8);
 
             GUI.enabled = !OnlineConnector.Busy;
@@ -340,34 +358,16 @@ namespace Lumenfall.UI
             RunDirector run = RunDirector.Instance;
             if (run == null)
             {
-                GUI.Label(new Rect(20, 20, 400, 30), "Connecting…", m_Big);
+                GUI.Label(new Rect(20, 16, 400, 30), "Connecting…", m_Big);
                 return;
             }
 
-            string phase;
-            switch (run.Phase)
-            {
-                case RunPhase.Dusk:
-                    phase = $"DUSK {run.Night}/{WaveMath.NightsPerRun} — clear nests, raise beacons, build · night falls in {run.SecondsLeft:0}s";
-                    break;
-                case RunPhase.Night:
-                    phase = $"NIGHT {run.Night}/{WaveMath.NightsPerRun} — hold the Hearth · {run.EnemiesLeft} Murk left";
-                    break;
-                case RunPhase.Dawn:
-                    phase = $"DAWN — beacons paid out, repairs done · dusk in {run.SecondsLeft:0}s";
-                    break;
-                case RunPhase.Victory:
-                    phase = $"THE DISTRICT IS LIT — victory! New run in {run.SecondsLeft:0}s";
-                    break;
-                default:
-                    phase = $"THE HEARTH HAS FALLEN — new run in {run.SecondsLeft:0}s";
-                    break;
-            }
-            GUI.Label(new Rect(20, 16, Screen.width - 200, 30), phase, m_Big);
-            GUI.Label(new Rect(20, 44, 300, 24), $"Aether: {run.Aether}");
+            DrawObjective(run);
+            float y = DrawTeammates(16f) + 6f;
+            GUI.Label(new Rect(20, y, 300, 24), $"Aether: {run.Aether}");
+            y += 24;
 
             Beacon hearth = Beacon.Hearth;
-            float y = 68;
             if (hearth != null)
             {
                 GUI.Label(new Rect(20, y, 120, 24), "Hearth Engine");
@@ -687,6 +687,7 @@ namespace Lumenfall.UI
             m_Big = new GUIStyle(GUI.skin.label) { fontSize = 18, fontStyle = FontStyle.Bold };
             m_Center = new GUIStyle(GUI.skin.label) { fontSize = 16, alignment = TextAnchor.MiddleCenter };
             m_Number = new GUIStyle(GUI.skin.label) { fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+            EnsureOnboardingStyles();
             m_White = Texture2D.whiteTexture;
             m_Vignette = MakeVignette(128);
         }
