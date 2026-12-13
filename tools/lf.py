@@ -551,6 +551,7 @@ def main():
     c.add_argument("--full", action="store_true", help="also rebuild the player and run the smoke test")
     c.add_argument("--mode", default="EditMode")
     c.add_argument("--seconds", type=int, default=130)
+    c.add_argument("--online", action="store_true", help="with --full: smoke through Unity Relay")
     sub.add_parser("clean-generated")
     w = sub.add_parser("worktree")
     w.add_argument("action", choices=["add", "remove", "list"])
