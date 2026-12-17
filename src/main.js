@@ -13,7 +13,6 @@ import { updateHouses, saveHouse } from './houses.js';
 import { updateEnemies, damageEnemy, doBurst, spawnEnemy } from './enemies.js';
 import { updatePlayer, hurtPlayer, Viewmodel, makePlayer } from './player.js';
 import { routeS } from './world.js';
-import { updateGuide, endTutorial, feedbackUrl, runStats } from './guide.js';
 import { newRun, startNight, startStand, updateRun, draftChoices, takeCard, computeStats } from './run.js';
 
 // ------------------------------------------------------------------ renderer / scene
@@ -173,7 +172,6 @@ function simStep(dt, first) {
     updateLamps(G, dt);
     if (G.phase === 'walk' || G.phase === 'stand') { updateHouses(G); G.tide.update(G, dt); }
     updateRun(G, dt);
-    if (['walk', 'stand', 'boss', 'bossIntro'].includes(G.phase)) updateGuide(G, dt);
     for (const b of G.pendingBursts) b.t -= dt;
     const ready = G.pendingBursts.filter((b) => b.t <= 0);
     G.pendingBursts = G.pendingBursts.filter((b) => b.t > 0);
@@ -278,7 +276,7 @@ document.querySelectorAll('#killrule button, #killrule2 button').forEach((b) => 
 
 function parseHash() {
   const h = decodeURIComponent(location.hash || '').replace(/^#/, '');
-  const out = { tutorial: /tutorial/.test(h), test: /(^|[-_&,])test($|[-_&,])/.test(h) || h.startsWith('test') };
+  const out = { test: /(^|[-_&,])test($|[-_&,])/.test(h) || h.startsWith('test') };
   const m = h.match(/seed[-=_]?(\d+)/);
   if (m) out.seed = Number(m[1]);
   if (/overlap/.test(h)) out.killRule = 'overlap';
@@ -329,7 +327,7 @@ G.input.onLockChange = (locked) => {
   if (!locked && G.input.enabled && !G.testMode) pause();
 };
 G.input.onKey = (code) => {
-  if (code === 'KeyH') G.ui.cycleHud();
+  if (code === 'KeyH') { G.ui.debug = !G.ui.debug; G.ui.show('debug', G.ui.debug); }
   if ((code === 'Escape' || code === 'KeyP') && G.input.enabled && (G.input.noLock || !G.input.locked)) pause();
 };
 
@@ -395,14 +393,6 @@ window.__game = {
     renderNow();
     return G.phase;
   },
-  // onboarding: tutorial(true) restarts night 1's taught street in #test mode (it is off there by default, so bots
-  // and deterministic QA play the normal night); tutorialState() reports the current lesson
-  tutorial(on = true) { G.tutorialInTest = !!on; G.ui.hintShown.delete('tutorialDone'); startNight(G, 0); enterPlay(false); renderNow(); return this.tutorialState(); },
-  tutorialState() { return G.tut ? { step: G.tut.i, pressure: G.tut.pressure, hint: G.ui.sticky, t: G.tut.t } : null; },
-  endTutorial() { endTutorial(G); },
-  hintText() { return document.getElementById('hint').style.opacity > 0 ? document.getElementById('hint').textContent : ''; },
-  feedbackUrl: () => feedbackUrl(G), runStats: () => runStats(G),
-  pause() { pause(); return G.paused; },
   render: renderNow,
   noRender(b = true) { G.qaNoRender = !!b; },
 };
@@ -410,7 +400,6 @@ window.__game = {
 // ------------------------------------------------------------------ boot
 if (hashOpts.test) {
   G.testMode = true;
-  G.tutorialInTest = hashOpts.tutorial;
   G.ui.resetHints();
   newRun(G, hashOpts.seed || 1);
   G.ui.screen(null);

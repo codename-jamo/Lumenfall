@@ -9,7 +9,6 @@ import { removeLamp, relightStreetLamp } from './lamps.js';
 import { applyMeta, tallyNight, dailySeed } from './meta.js';
 import { loseHouse } from './houses.js';
 import { makePlayer, glowRadii } from './player.js';
-import { startTutorial, updateTutorial, tutorialHolds, endTutorial } from './guide.js';
 
 export function baseStats() {
   const p = DATA.player, b = DATA.beam;
@@ -78,12 +77,11 @@ export function startNight(G, idx) {
     const first = G.world.streetLamps.filter((l) => l.alley < 0).sort((a, b) => a.s - b.s)[0];
     if (first) { relightStreetLamp(G, first); G.stats.lampsRelit--; }
   }
-  G.ui.clearHints(); G.ui.sticky = null; G.rampT0 = 0;
+  G.ui.clearHints();
   G.ui.banner(N.name.toUpperCase(), N.title, 5);
   G.ui.fade(false);
   G.audio.nightStart();
-  startTutorial(G);
-  if (!G.tut) G.ui.hint(DATA.hints.move, 'move');
+  G.ui.hint(DATA.hints.move, 'move');
 }
 
 export function startStand(G) {
@@ -104,7 +102,6 @@ export function startStand(G) {
 }
 
 function finishStand(G) {
-  endTutorial(G);
   const W = G.world, b = W.beacon;
   b.lit = true; b.progress = 1;
   G.fx.burst(b.x, b.z, 12);
@@ -165,11 +162,11 @@ export function updateRun(G, dt) {
   if (G.phase === 'walk' || G.phase === 'stand') {
     // spawn director
     const cfg = G.phase === 'walk' ? N.spawn : N.stand;
-    const held = G.phase === 'walk' && (tutorialHolds(G) || (!G.tut && cfg.waitForMove && P.s < cfg.waitForMove.s && G.nightStats.time < cfg.waitForMove.time));
+    const held = G.phase === 'walk' && cfg.waitForMove && P.s < cfg.waitForMove.s && G.nightStats.time < cfg.waitForMove.time;
     if (!held) G.spawnT -= dt;
     if (G.spawnT <= 0) {
       // optional ramp: the walk's spawn interval starts ramp.mult times longer and eases to normal over ramp.time s
-      const R = G.phase === 'walk' && cfg.ramp ? Math.max(0, 1 - (G.nightStats.time - (G.rampT0 || 0)) / cfg.ramp.time) : 0;
+      const R = G.phase === 'walk' && cfg.ramp ? Math.max(0, 1 - G.nightStats.time / cfg.ramp.time) : 0;
       G.spawnT = cfg.interval * (1 + (R ? (cfg.ramp.mult - 1) * R : 0)) * G.rng.range(0.75, 1.25);
       if (aliveCount(G) < cfg.maxAlive) {
         const type = G.rng.weighted(cfg.weights);
@@ -183,15 +180,6 @@ export function updateRun(G, dt) {
     }
   }
 
-  if (G.tut) updateTutorial(G, dt, () => {
-    // the taught first enemy: one wisp, a little ahead, in the dark
-    const p = W.route.sample(Math.min(W.route.L - 4, P.s + 11));
-    for (let k = 0; k < 8; k++) {
-      const q = W.route.sample(Math.min(W.route.L - 4, P.s + 9 + k * 1.5));
-      if (worldLevelAt(G, q.x, q.z) === DARK) { spawnEnemy(G, 'wisp', q.x, q.z); return; }
-    }
-    spawnEnemy(G, 'wisp', p.x, p.z);
-  });
   if (G.phase === 'walk') {
     hints(G);
   } else if (G.phase === 'stand') {
@@ -245,7 +233,6 @@ export function updateRun(G, dt) {
 
 function hints(G) {
   const P = G.player, W = G.world, H = DATA.hints, ui = G.ui;
-  if (G.tut) { const gap0 = P.s - G.tide.s; if (gap0 < 15 && G.nightStats.time > 6 && G.tideWarnT <= 0) { G.tideWarnT = 1e9; ui.hint(H.tideBehind, null, true); } return; }
   for (const l of W.streetLamps) if (!l.lit && !l.swallowed && Math.hypot(l.x - P.x, l.z - P.z) < 7) { ui.hint(H.relight, 'relight', false, () => W.streetLamps.some((q) => !q.lit && Math.hypot(q.x - P.x, q.z - P.z) < 10)); break; }
   const gap = P.s - G.tide.s;
   if (G.nightStats.time > 6 && G.night === 0) ui.hint(H.tide, 'tide');

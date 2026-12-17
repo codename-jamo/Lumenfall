@@ -2,7 +2,6 @@
 import { DATA } from './data.js';
 import { LEVEL_NAMES } from './light.js';
 import * as Meta from './meta.js';
-import { chipInfo, cardDelta, draftWhy, KIND_LABEL, renderFieldGuide, refreshFeedbackLinks } from './guide.js';
 
 const $ = (id) => document.getElementById(id);
 const ICONS = { lantern: '\u2742', lamp: '\u2735', household: '\u2302' };
@@ -11,7 +10,7 @@ export class UI {
   constructor(G) {
     this.G = G;
     this.hintQ = []; this.hintShown = new Set(); this.hintT = 0; this.hintCur = null;
-    this.hurtA = 0; this.flashA = 0; this.debug = false; this.sticky = null; this.hudMode = 0; this.chipKey = '';
+    this.hurtA = 0; this.flashA = 0; this.debug = false;
     this.routeCtx = $('route').getContext('2d');
     this.routeT = 0;
     try { const s = JSON.parse(localStorage.getItem('lamplighters.hints') || '[]'); s.forEach((k) => this.hintShown.add(k)); } catch (e) { /* storage blocked */ }
@@ -25,8 +24,6 @@ export class UI {
   screen(name) {
     for (const s of ['title', 'pause', 'dawn', 'end', 'ledger']) this.show(s, s === name);
     if (name === 'title') this.renderTitleMeta();
-    if (name === 'pause') renderFieldGuide(this.G);
-    if (name === 'title' || name === 'pause' || name === 'end') refreshFeedbackLinks(this.G);
     if (name === 'dawn' || name === 'end') { $('toasts').innerHTML = ''; this.clearHints(); }
     // no HUD under any overlay screen (it showed through the dawn/pause scrims)
     this.show('hud', !name);
@@ -43,24 +40,9 @@ export class UI {
     if (key && this.hintShown.has(key) && !force) return;
     if (key) { this.hintShown.add(key); this.persist(); }
     if (this.hintCur === text || this.hintQ.some((q) => q.text === text)) return;
-    const item = { text, valid, t: this.G.time || 0, dur: 4.2 };
+    const item = { text, valid, t: this.G.time || 0 };
     if (force) { this.hintQ.unshift(item); if (this.hintCur) this.hintT = Math.min(this.hintT, 0.6); }
     else this.hintQ.push(item);
-  }
-  // a once-per-player explanation that jumps the queue and stays up a little longer (tier captions, oil, heat)
-  caption(text, key) {
-    if (!text || (key && this.hintShown.has(key))) return;
-    if (key) { this.hintShown.add(key); this.persist(); }
-    // after any other captions already waiting, ahead of ordinary hints
-    const i = this.hintQ.findIndex((q) => !q.cap);
-    this.hintQ.splice(i < 0 ? this.hintQ.length : i, 0, { text, valid: null, t: this.G.time || 0, dur: 6, cap: true });
-    if (this.hintCur) this.hintT = Math.min(this.hintT, 0.3);
-  }
-  // H cycles: 0 normal (chip + strip), 1 + test HUD, 2 clean (no chip, strip or test HUD)
-  cycleHud() {
-    this.hudMode = (this.hudMode + 1) % 3;
-    this.debug = this.hudMode === 1;
-    this.show('debug', this.debug);
   }
   toast(text, cls = '') {
     const d = document.createElement('div'); d.className = 'toast ' + cls; d.textContent = text;
@@ -80,16 +62,9 @@ export class UI {
     const h = $('hint');
     if (this.hintT <= 0) {
       // drop hints that went stale while waiting (out of context, or queued > 10 s ago)
-      while (this.hintQ.length && ((this.hintQ[0].valid && !this.hintQ[0].valid()) || (G.time || 0) - this.hintQ[0].t > (this.hintQ[0].cap ? 40 : 10))) this.hintQ.shift();
-      // while a lesson is up (night 1), captions take turns with it: the lesson always gets at least 4 s between them
-      const wait = this.sticky && this.hintQ.length && this.hintQ[0].cap && (G.time || 0) < (this.capFree || 0);
-      if (this.hintQ.length && !wait) { const it = this.hintQ.shift(); this.hintCur = it.text; h.textContent = it.text; h.classList.toggle('cap', !!it.cap); h.classList.remove('sticky'); h.style.opacity = 1; this.hintT = it.dur || 4.2;
-        if (it.cap) { if (this.sticky) this.hintT = 4.5; this.capFree = (G.time || 0) + this.hintT + 4; } }
-      else if (this.sticky && ['walk', 'stand'].includes(G.phase) && P.alive) {
-        // the night 1 lesson: stays up (and repeats) until it is done
-        if (this.hintCur !== this.sticky) { this.hintCur = this.sticky; h.textContent = this.sticky; h.classList.remove('cap'); h.classList.add('sticky'); }
-        h.style.opacity = 1; this.hintT = 0.25;
-      } else if (this.hintCur) { this.hintCur = null; h.style.opacity = 0; }
+      while (this.hintQ.length && ((this.hintQ[0].valid && !this.hintQ[0].valid()) || (G.time || 0) - this.hintQ[0].t > 10)) this.hintQ.shift();
+      if (this.hintQ.length) { this.hintCur = this.hintQ.shift().text; h.textContent = this.hintCur; h.style.opacity = 1; this.hintT = 4.2; }
+      else if (this.hintCur) { this.hintCur = null; h.style.opacity = 0; }
     }
     if (this.bannerT !== undefined) { this.bannerT -= dt; if (this.bannerT < 0) $('banner').style.opacity = G.phase === 'stand' || G.phase === 'boss' ? 1 : 0.0; }
 
@@ -121,36 +96,8 @@ export class UI {
       $('intkey').textContent = G.input.isTouch ? 'USE' : 'E';
     } else this.show('interact', false);
 
-    // light chip (bottom-left): the band under your feet, live
-    const playing = ['walk', 'stand', 'boss', 'bossIntro'].includes(G.phase) && P.alive;
-    const ci = playing && G.feet !== undefined ? chipInfo(G, G.feet) : null;
-    if (ci) {
-      const k = ci.cls + ci.line;
-      if (k !== this.chipKey) { this.chipKey = k; $('chip').className = 'chip-' + ci.cls; $('chipword').textContent = ci.word; $('chipline').textContent = ci.line; }
-    }
-    this.show('chip', !!ci && this.hudMode !== 2);
-    // controls strip: every verb, night 1 only (the pause screen always has them)
-    const showStrip = playing && G.night === 0 && this.hudMode !== 2 && !G.input.isTouch;
-    this.show('ctlstrip', showStrip);
-    if (showStrip) {
-      const multi = G.unlockedLamps.length > 1;
-      const k = `${P.lamps}|${multi}|${P.lampType}`;
-      if (k !== this.stripKey) {
-        this.stripKey = k;
-        $('ctlstrip').innerHTML = `<span><b>WASD</b> move</span><span><b>Mouse</b> look</span><span><b>LMB</b> beam</span>` +
-          `<span><b>RMB / Q</b> plant lamp (${P.lamps})</span><span><b>Hold E</b> use</span>` +
-          (multi ? `<span><b>R</b> switch lamp</span>` : '') + `<span><b>Esc</b> guide</span>`;
-      }
-    }
     // lamps
-    const multiT = G.unlockedLamps.length > 1;
-    $('btn-cycle').style.display = multiT ? '' : 'none';
-    if (multiT) {
-      const short = DATA.lamps.types[P.lampType].name.replace(/ (lamp|post)$/i, '').toUpperCase();
-      if ($('btn-cycle').dataset.t !== short) { $('btn-cycle').dataset.t = short; $('btn-cycle').innerHTML = `TYPE<small>${short}</small>`; }
-    }
-    const lampTxt = `LAMP<small>${P.lamps}</small>`;
-    if ($('btn-lamp').innerHTML !== lampTxt) $('btn-lamp').innerHTML = lampTxt;
+    $('btn-cycle').style.display = G.unlockedLamps.length > 1 ? '' : 'none';
     const max = Math.max(G.stats0.maxLamps, P.lamps);
     let row = '';
     for (let i = 0; i < max; i++) row += i < P.lamps ? '\u25C6' : '\u25C7';
@@ -238,15 +185,13 @@ export class UI {
         ? 'The windows you saved burn through the morning. The grateful offer more.'
         : 'Too many windows stayed dark. Little is offered.';
     const pct = (x) => Math.round(x * 100);
-    $('dawn-why').textContent = draftWhy(G, choices.length);
-    $('dawn-foot').textContent = `Pick one. Houses saved decide the offer: ${D.choices} cards, ${D.choices + 1} at ${pct(D.thirdChoiceAtSavedShare)}% saved, ${D.choices + 2} at ${pct(D.fourthChoiceAtSavedShare)}%, a rare card when all are saved.`;
+    $('dawn-foot').textContent = `Pick one. Houses saved decide the offer: ${D.choices} cards, ${D.choices + 1} at ${pct(D.thirdChoiceAtSavedShare)}%, ${D.choices + 2} at ${pct(D.fourthChoiceAtSavedShare)}%, a rare card when all are saved.`;
     const box = $('cards'); box.innerHTML = '';
     choices.forEach((c, i) => {
       const d = document.createElement('div');
       d.className = 'card' + (c.rare ? ' rare' : '');
-      d.innerHTML = `<div class="kind caps">${KIND_LABEL[c.kind]}</div><div class="ico">${ICONS[c.kind]}</div><div class="nm"></div><div class="tx"></div><div class="delta"></div>`;
+      d.innerHTML = `<div class="kind caps">${c.kind === 'lamp' ? 'Lamp' : c.kind === 'household' ? 'Household' : 'Lantern'}</div><div class="ico">${ICONS[c.kind]}</div><div class="nm"></div><div class="tx"></div>`;
       d.querySelector('.nm').textContent = c.name; d.querySelector('.tx').textContent = c.text;
-      d.querySelector('.delta').innerHTML = cardDelta(G, c).map((l) => `<div>${esc(l)}</div>`).join('');
       d.dataset.card = c.id;
       d.addEventListener('click', () => onPick(c));
       box.appendChild(d);

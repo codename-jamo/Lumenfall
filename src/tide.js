@@ -35,8 +35,6 @@ export class Tide {
     let mult = 1;
     const gap = G.player.s - this.s;
     if (gap > T.catchUpGap) mult *= T.catchUpMult;
-    // night 1 while it is still being taught (src/guide.js): the Tide creeps
-    if (G.tut && !G.tut.pressure) mult *= DATA.guide.tutorialTideMult;
     // lit street lamps near the front hold it back
     const S = DATA.streetLamps;
     for (const l of this.world.streetLamps) {

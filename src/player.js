@@ -95,7 +95,7 @@ export function updatePlayer(G, dt, input) {
   } else if (wantBeam) {
     P.beamOn = true;
     P.heat += st.beamHeat * dt;
-    if (P.heat >= 1) { P.heat = 1; P.lock = DATA.beam.overheatLock; P.beamOn = false; G.audio.overheat(); G.ui.caption(DATA.hints.overheat, 'overheat'); G.fx.puff(P.x + fx * 0.6, 1.2, P.z + fz * 0.6, 6, 0.8, false, 1.5); G.stats.overheats++; }
+    if (P.heat >= 1) { P.heat = 1; P.lock = DATA.beam.overheatLock; P.beamOn = false; G.audio.overheat(); G.ui.hint(DATA.hints.overheat, 'overheat'); G.fx.puff(P.x + fx * 0.6, 1.2, P.z + fz * 0.6, 6, 0.8, false, 1.5); G.stats.overheats++; }
   } else {
     P.beamOn = false;
     P.heat = Math.max(0, P.heat - st.beamCool * dt);
@@ -113,7 +113,7 @@ export function updatePlayer(G, dt, input) {
       let [lx, lz] = clampWalkable(G.world, P.x + fx * DATA.lamps.plantDistance, P.z + fz * DATA.lamps.plantDistance, 0.5);
       plantLamp(G, lx, lz, P.lampType);
       P.lamps--; P.plantCd = DATA.lamps.plantCooldown;
-      if (G.lamps.length === 1 && !G.tut) G.ui.hint(DATA.hints.blazing, 'blazing');
+      if (G.lamps.length === 1) G.ui.hint(DATA.hints.blazing, 'blazing');
     } else if (P.lamps <= 0) { G.audio.denied(); G.ui.toast('No lamps left: save a house for more', 'bad'); }
   }
   if (input.cyclePressed && G.unlockedLamps.length > 1) {
@@ -159,6 +159,7 @@ export function hurtPlayer(G, amount, fromX, fromZ, src) {
   G.audio.hurt(amount);
   G.stats.damageTaken += amount;
   G.stats.dmgBy = G.stats.dmgBy || {}; G.stats.dmgBy[src || '?'] = (G.stats.dmgBy[src || '?'] || 0) + amount;
+  G.ui.hint(DATA.hints.hurt, 'hurt');
   [P.glowR, P.litR] = glowRadii(P, G.stats0);
   if (P.oil <= 0 && !G.god) G.onSnuffed();
 }
