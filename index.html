@@ -34,6 +34,8 @@
   <div id="hint"></div>
   <div id="toasts"></div>
   <div id="lamps"><div class="row" id="lamprow"></div><div class="lbl caps" id="lamplbl">Lamps</div></div>
+  <div id="chip" class="hidden"><i class="sw"></i><b id="chipword" class="caps">Lit</b><span id="chipline"></span></div>
+  <div id="ctlstrip" class="hidden"></div>
   <div id="debug" class="hidden"></div>
 </div>
 <div id="lowoil"></div>
@@ -66,6 +68,8 @@
     <button class="btn ghost" id="daily">Today's street <small id="daily-seed"></small></button>
     <button class="btn ghost" id="open-ledger">The Ledger <small id="ledger-count"></small></button>
   </div>
+  <button class="btn ghost mini" id="replay-tut" type="button">Replay tutorial</button>
+  <a class="btn ghost mini feedback" id="fb-title" href="https://github.com/codename-jamo/Lumenfall/issues/new?labels=feedback" target="_blank" rel="noopener">Send feedback</a>
   <div id="pacts" class="hidden">
     <div class="pact-head caps">Murk Pacts <span id="pact-level"></span></div>
     <div id="pact-list"></div>
@@ -73,20 +77,23 @@
   <p class="small" id="pacts-locked">Light the harbour once to unlock the Murk Pacts.</p>
   <div class="controls" id="controls-desktop">
     <b>WASD</b> walk &nbsp; <b>Mouse</b> look &nbsp; <b>Shift</b> sprint &nbsp; <b>LMB</b> beam &nbsp; <b>RMB / Q</b> plant lamp &nbsp;
-    <b>R / wheel</b> lamp type &nbsp; <b>E</b> hold to relight / save &nbsp; <b>&larr; &rarr;</b> turn &nbsp; <b>H</b> test HUD &nbsp; <b>Esc</b> pause
+    <b>R / wheel</b> lamp type &nbsp; <b>E</b> hold to relight / save &nbsp; <b>&larr; &rarr;</b> turn &nbsp; <b>H</b> hide hints / test HUD &nbsp; <b>Esc</b> pause + field guide
   </div>
-  <div class="controls" id="controls-touch">Left thumb: walk (push to the edge to sprint). Drag right side: look. BEAM, LAMP, USE buttons.</div>
+  <div class="controls" id="controls-touch">Left thumb: walk (push to the edge to sprint). Drag right side: look. BEAM burns, LAMP plants a lamp, USE (hold) relights and saves, TYPE switches lamp, II pauses with a field guide.</div>
 </div>
 
 <div id="pause" class="screen hidden">
   <h2>PAUSED</h2>
+  <div class="sub caps">Field guide</div>
+  <div id="fieldguide"></div>
   <div class="opts">
     <span>Kill rule</span><span class="seg" id="killrule2"><button data-v="beam">Beam sears</button><button data-v="overlap">Overlap only</button></span>
     <span>Look speed</span><span><input type="range" id="sens" min="0.3" max="2.5" step="0.1" value="1"></span>
     <span>Volume</span><span><input type="range" id="vol" min="0" max="1" step="0.05" value="0.8"></span>
   </div>
-  <button class="btn" id="resume">Resume</button>
+  <div class="row"><button class="btn" id="resume">Resume</button>
   <button class="btn ghost" id="restart">Restart run</button>
+  <a class="btn ghost feedback" id="fb-pause" href="https://github.com/codename-jamo/Lumenfall/issues/new?labels=feedback" target="_blank" rel="noopener">Send feedback</a></div>
   <p id="pause-note" class="small"></p>
 </div>
 
@@ -94,6 +101,7 @@
   <h2>DAWN</h2>
   <div class="sub caps" id="dawn-sub"></div>
   <p id="dawn-text"></p>
+  <p id="dawn-why"></p>
   <div id="cards"></div>
   <p class="small" id="dawn-foot">Pick one. Houses saved decide the offer.</p>
 </div>
@@ -109,6 +117,7 @@
     <button class="btn" id="again">Run again (new seed)</button>
     <button class="btn ghost" id="same">Same seed</button>
     <button class="btn ghost" id="to-title">Title</button>
+    <a class="btn ghost feedback" id="fb-end" href="https://github.com/codename-jamo/Lumenfall/issues/new?labels=feedback" target="_blank" rel="noopener">Send feedback</a>
   </div>
 </div>
 
