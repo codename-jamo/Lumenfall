@@ -1,4 +1,5 @@
-// DOM overlay: banner, route strip, hints (one line at a time), interact ring, lamps, heat arc, screens.
+// DOM overlay: banner, district map (corner + pause), hints (one line at a time), interact ring, lamps, heat arc,
+// surge marker, screens.
 import { DATA } from './data.js';
 import { LEVEL_NAMES } from './light.js';
 import * as Meta from './meta.js';
@@ -12,8 +13,8 @@ export class UI {
     this.G = G;
     this.hintQ = []; this.hintShown = new Set(); this.hintT = 0; this.hintCur = null;
     this.hurtA = 0; this.flashA = 0; this.debug = false; this.sticky = null; this.hudMode = 0; this.chipKey = '';
-    this.routeCtx = $('route').getContext('2d');
-    this.routeT = 0;
+    this.mapT = 0; this.mapBig = false;
+    this.drawMap = (cv, big) => drawMap(this.G, cv, big);
     try { const s = JSON.parse(localStorage.getItem('lamplighters.hints') || '[]'); s.forEach((k) => this.hintShown.add(k)); } catch (e) { /* storage blocked */ }
     this.initMeta();
   }
@@ -30,7 +31,7 @@ export class UI {
     if (name === 'dawn' || name === 'end') { $('toasts').innerHTML = ''; this.clearHints(); }
     // no HUD under any overlay screen (it showed through the dawn/pause scrims)
     this.show('hud', !name);
-    for (const id of ['lowoil', 'tidewarn']) $(id).classList.toggle('hidden', !!name && name !== 'pause');
+    for (const id of ['lowoil', 'surgewarn']) $(id).classList.toggle('hidden', !!name && name !== 'pause');
     $('touch').classList.toggle('active', !name);
   }
 
@@ -99,9 +100,9 @@ export class UI {
     $('flash').style.opacity = this.flashA;
     const oilF = P.oil / DATA.player.maxOil;
     $('lowoil').style.opacity = G.world && P.alive ? Math.max(0, (0.35 - oilF) / 0.35) * 0.8 * (0.85 + 0.15 * Math.sin(G.time * 6)) : 0;
-    // behind-you warning: teal smog creeps in at the screen edges as the Tide closes within 10 m
-    const gap = G.world && G.phase === 'walk' && P.alive ? P.s - G.tide.s : 99;
-    $('tidewarn').style.opacity = gap < 10 ? Math.min(1, (10 - Math.max(0, gap)) / 8) * (0.8 + 0.2 * Math.sin(G.time * 3)) : 0;
+    // surge: teal smog creeps in at the screen edges as it closes in
+    const si = G.world && P.alive && ['walk', 'stand'].includes(G.phase) ? (G.surge.intensity || 0) : 0;
+    $('surgewarn').style.opacity = si > 0.05 ? Math.min(1, si * 1.1) * (0.8 + 0.2 * Math.sin(G.time * 3)) : 0;
 
     if (!G.world) return;
     // heat arc around the crosshair
@@ -158,20 +159,22 @@ export class UI {
     const tName = DATA.lamps.types[P.lampType].name;
     $('lamplbl').textContent = G.unlockedLamps.length > 1 ? `${tName}  (${G.input.isTouch ? 'TYPE' : 'R'} to switch)` : (G.input.isTouch ? 'Lamps' : 'Lamps  \u00B7  RMB / Q');
 
-    // houses
+    // houses + reclaimed
     const W = G.world;
-    let hs = '';
-    for (const x of W.houses) hs += x.state === 'saved' ? '\u25C6' : x.state === 'lost' ? '\u2715' : '\u25C7';
-    $('houses').innerHTML = `${hs}<small class="caps">Houses saved ${G.nightStats.saved} / ${W.houses.length}</small>`;
+    const hk = `${G.nightStats.saved}|${W.houses.length}|${G.nightStats.lost}|${Math.round(G.chain.reclaimed * 100)}`;
+    if (hk !== this.housesKey) {
+      this.housesKey = hk;
+      $('houses').innerHTML = `<b class="caps">District reclaimed ${Math.round(G.chain.reclaimed * 100)}%</b><small class="caps">Houses saved ${G.nightStats.saved} / ${W.houses.length}${G.nightStats.lost ? ` \u00B7 ${G.nightStats.lost} lost` : ''}</small>`;
+    }
 
     // stand / boss bars
     const b = W.beacon;
     this.show('standbar', G.phase === 'stand');
     if (G.phase === 'stand') {
       document.querySelector('#standbar .fill').style.width = (b.progress * 100).toFixed(1) + '%';
-      $('standbar').classList.toggle('out', !G.inStandRing);
+      $('standbar').classList.toggle('out', !G.inStandRing || !G.beaconLinked);
       const lostN = G.nightStats.lost * DATA.houses.lostExtraEnemies;
-      const lbl = G.inStandRing ? (W.isHarbour ? 'Lighting the lighthouse' : 'Lighting the beacon') : 'Get back inside the ring!';
+      const lbl = !G.beaconLinked ? 'The beacon is cut off: link your chain to it!' : G.inStandRing ? (W.isHarbour ? 'Lighting the lighthouse' : 'Lighting the beacon') : 'Get back inside the ring!';
       const key = lbl + lostN;
       if (this.standKey !== key) {
         this.standKey = key;
@@ -182,9 +185,26 @@ export class UI {
     this.show('bossbar', !!boss);
     if (boss) document.querySelector('#bossbar .fill').style.width = (boss.hp / boss.maxHp * 100).toFixed(1) + '%';
 
-    // route strip (throttled)
-    this.routeT -= dt;
-    if (this.routeT <= 0) { this.routeT = 0.1; this.drawRoute(); }
+    // district map (throttled)
+    this.mapT -= dt;
+    if (this.mapT <= 0) { this.mapT = 0.12; drawMap(G, $('minimap'), false); }
+    $('minimap').classList.toggle('big', this.mapBig);
+
+    // surge marker at the screen edge, pointing at where it comes from
+    const mk = ['walk', 'stand'].includes(G.phase) && P.alive ? G.surge.marker() : null;
+    const sm = $('surgemark');
+    if (mk) {
+      const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), rx = Math.cos(P.yaw), rz = -Math.sin(P.yaw);
+      const dx = mk.x - P.x, dz = mk.z - P.z, fwd = dx * fx + dz * fz, side = dx * rx + dz * rz;
+      const ang = Math.atan2(side, fwd);
+      const w = innerWidth, h = innerHeight, ex = w / 2 - 70, ey = h / 2 - 90;
+      const k = Math.min(ex / Math.max(1e-3, Math.abs(Math.sin(ang))), ey / Math.max(1e-3, Math.abs(Math.cos(ang))));
+      sm.style.transform = `translate(${(w / 2 + Math.sin(ang) * k).toFixed(0)}px, ${(h / 2 - Math.cos(ang) * k).toFixed(0)}px)`;
+      sm.querySelector('.arr').style.transform = `rotate(${ang.toFixed(3)}rad)`;
+      const txt = mk.warn ? `SURGE in ${Math.ceil(mk.t)}` : `SURGE ${Math.round(Math.hypot(dx, dz))} m`;
+      if (sm.dataset.t !== txt) { sm.dataset.t = txt; sm.querySelector('.lbl').textContent = txt; }
+      sm.classList.remove('hidden'); sm.classList.toggle('warn', mk.warn);
+    } else sm.classList.add('hidden');
 
     // debug HUD (H)
     if (this.debug) {
@@ -194,46 +214,20 @@ export class UI {
         `oil ${P.oil.toFixed(1)} / ${G.stats0.maxOil}  ring ${P.glowR.toFixed(2)} m\n` +
         `heat ${(P.heat * 100).toFixed(0)}%${P.lock > 0 ? ' LOCKED' : ''}  lamps ${P.lamps}\n` +
         `light here ${LEVEL_NAMES[lv]}  world ${LEVEL_NAMES[P.worldLevel || 0]}\n` +
-        `pos ${P.x.toFixed(1)}, ${P.z.toFixed(1)}  s ${P.s.toFixed(1)} / ${W.route.L}\n` +
-        `tide ${G.tide.s.toFixed(1)} (${(P.s - G.tide.s).toFixed(1)} m behind)  ${(G.tide.speed * G.tide.mult).toFixed(2)} m/s\n` +
+        `pos ${P.x.toFixed(1)}, ${P.z.toFixed(1)}  oil ${(P.oilRate || 0) >= 0 ? '+' : ''}${(P.oilRate || 0).toFixed(1)}/s  ${P.inMurk ? 'MURK' : 'connected'}\n` +
+        `chain ${G.chain.connectedCount} connected, ${G.chain.cutCount} cut  reclaimed ${(G.chain.reclaimed * 100).toFixed(0)}%  hearth x${G.chain.hearthScale.toFixed(2)}\n` +
+        `surge ${G.surge.cur ? G.surge.cur.phase + ' ' + G.surge.cur.foes.filter((e) => !e.dead).length + ' left' : 'next in ' + G.surge.nextT.toFixed(0) + ' s'}  #${G.surge.count}\n` +
         `enemies ${G.enemies.filter((e) => !e.dead).length}  lights ${G.lights.length}\n` +
         `kill rule ${G.killRule}  cards ${G.cards.length}${G.god ? '  GOD' : ''}`;
     }
   }
 
-  drawRoute() {
-    const G = this.G, W = G.world, c = this.routeCtx, w = 840, h = 44;
-    c.clearRect(0, 0, w, h);
-    const L = W.route.L + 6, x0 = 20, x1 = w - 40;
-    const X = (s) => x0 + (x1 - x0) * Math.max(0, Math.min(1, s / L));
-    c.strokeStyle = 'rgba(230,166,74,0.8)'; c.lineWidth = 2;
-    c.beginPath(); c.moveTo(x0, 22); c.lineTo(x1, 22); c.stroke();
-    // tide: a solid teal bar eating the route from the left
-    const ts = Math.max(0, G.tide.s);
-    c.fillStyle = '#2f6e66'; c.fillRect(x0 - 20, 16, X(ts) - x0 + 20, 12);
-    c.fillStyle = 'rgba(143,247,228,0.95)'; c.fillRect(X(ts) - 2, 10, 3, 24);
-    // street lamps
-    for (const l of W.streetLamps) { if (l.alley >= 0) continue; c.fillStyle = l.lit ? '#ffcf7a' : 'rgba(255,240,200,0.25)'; c.fillRect(X(l.s) - 1, 19, 2, 6); }
-    // houses
-    c.font = '18px Georgia'; c.textAlign = 'center'; c.textBaseline = 'middle';
-    for (const hs of W.houses) {
-      const x = X(hs.s), y = hs.alley >= 0 ? 10 : 34;
-      c.fillStyle = hs.state === 'saved' ? '#ffcf7a' : hs.state === 'lost' ? '#4f8f86' : '#fff0c8';
-      c.fillText(hs.state === 'saved' ? '\u25C6' : hs.state === 'lost' ? '\u2715' : '\u25C7', x, y);
-    }
-    // beacon
-    c.fillStyle = W.beacon.lit ? '#fff0c8' : '#e6a64a'; c.font = '24px Georgia'; c.fillText('\u2737', X(W.route.L + 5), 22);
-    // player
-    c.fillStyle = '#ffd98a'; c.beginPath(); c.arc(X(G.player.s), 22, 7, 0, Math.PI * 2); c.fill();
-    c.strokeStyle = '#2a1a08'; c.lineWidth = 2; c.stroke();
-  }
-
   showDawn(G, choices, onPick) {
     const ns = G.nightStats;
-    $('dawn-sub').textContent = `${DATA.nights[G.night].title}  \u00B7  ${ns.saved} saved, ${ns.lost} lost`;
+    $('dawn-sub').textContent = `${DATA.nights[G.night].title}  \u00B7  ${Math.round((ns.reclaimed || 0) * 100)}% reclaimed  \u00B7  ${ns.saved} saved, ${ns.lost} lost`;
     const D = DATA.dawn, share = ns.houses ? ns.saved / ns.houses : 0;
     $('dawn-text').textContent = ns.houses && ns.saved >= ns.houses
-      ? 'Every window on the street burns. The grateful offer their best.'
+      ? 'Every window in the district burns. The grateful offer their best.'
       : share >= D.thirdChoiceAtSavedShare
         ? 'The windows you saved burn through the morning. The grateful offer more.'
         : 'Too many windows stayed dark. Little is offered.';
@@ -285,6 +279,7 @@ export class UI {
     const lvl = (G.meta && G.meta.level) || 0;
     const rows = [
       ['Nights survived', `${won ? 3 : G.night} / 3`], ['Houses saved', S.saved], ['Houses lost', S.lost],
+      ['Best reclaimed', `${Math.round((S.reclaimedMax || 0) * 100)}%`], ['Surges', S.surges || 0],
       ['Street lamps relit', S.lampsRelit], ['Murk burned', S.kills], ['Blazing bursts', S.bursts],
       ['Time', `${mins}:${String(secs).padStart(2, '0')}`], ['Pact level', lvl ? `${lvl}` : 'None'],
     ];
@@ -368,3 +363,86 @@ export class UI {
 }
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// ---------------------------------------------------------------- the district map
+// Whole district, north up. Streets you have reclaimed turn amber, blocks go from teal to amber as the ground around them
+// is taken back. Hearth (warm disc), beacon (star), houses (diamond dark / filled saved / cross lost), lit lamps and
+// the links of your chain, you (arrow), and the surge (teal wedge + line to its target).
+const mapCache = new WeakMap();
+function drawMap(G, cv, big) {
+  const W = G.world; if (!W || !cv || !W.nav) return;
+  const c = cv.getContext('2d'), S = cv.width, E = W.E, k = S / E;
+  const X = (x) => x * k, Y = (z) => S - z * k;
+  const nav = W.nav, n = nav.n;
+  // ground cells (offscreen n x n image)
+  let m = mapCache.get(W);
+  if (!m) { const off = document.createElement('canvas'); off.width = off.height = n; m = { off, img: off.getContext('2d').createImageData(n, n) }; mapCache.set(W, m); }
+  const d = m.img.data, R = G.chain.reclaimedCells;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const cell = j * n + i, o = ((n - 1 - j) * n + i) * 4;
+    if (nav.walk[cell]) {
+      if (R && R[cell]) { d[o] = 150; d[o + 1] = 98; d[o + 2] = 38; } else { d[o] = 22; d[o + 1] = 52; d[o + 2] = 52; }
+      d[o + 3] = 255;
+    } else d[o + 3] = 0;
+  }
+  m.off.getContext('2d').putImageData(m.img, 0, 0);
+  c.clearRect(0, 0, S, S);
+  c.fillStyle = 'rgba(4,12,14,0.86)'; c.fillRect(0, 0, S, S);
+  for (const w of W.water) { c.fillStyle = '#071a22'; c.fillRect(X(w.x0), Y(w.z1), (w.x1 - w.x0) * k, (w.z1 - w.z0) * k); }
+  c.imageSmoothingEnabled = false;
+  c.drawImage(m.off, 0, 0, S, S);
+  // blocks: teal -> amber by how much of the ground around them is reclaimed
+  const fr = G.chain.blockFrac || [];
+  for (const b of W.blocks) {
+    const f = Math.min(1, (fr[b.id] || 0) * 1.4), pad = 0.8 * k;
+    const r = Math.round(30 + (192 - 30) * f), g = Math.round(64 + (127 - 64) * f), bl = Math.round(62 + (44 - 62) * f);
+    c.fillStyle = b.kind === 'hearth' ? '#c07f2c' : `rgb(${r},${g},${bl})`;
+    if (b.kind === 'plaza' || b.kind === 'beacon') c.globalAlpha = 0.45;
+    c.fillRect(X(b.x0) + pad, Y(b.z1) + pad, (b.x1 - b.x0) * k - 2 * pad, (b.z1 - b.z0) * k - 2 * pad);
+    c.globalAlpha = 1;
+  }
+  // links
+  c.lineWidth = big ? 2 : 1.5;
+  for (const [a, b, ok] of G.chain.links) {
+    c.strokeStyle = ok ? 'rgba(255,207,122,0.9)' : 'rgba(95,211,196,0.9)';
+    c.beginPath(); c.moveTo(X(a.x), Y(a.z)); c.lineTo(X(b.x), Y(b.z)); c.stroke();
+  }
+  // lamps: lit (amber / teal if cut off), dead (faint)
+  const dot = big ? 2.4 : 1.8;
+  for (const l of W.streetLamps) {
+    c.fillStyle = l.lit ? (l.connected ? '#ffd98a' : '#5fd3c4') : 'rgba(255,240,200,0.28)';
+    c.fillRect(X(l.x) - dot / 2, Y(l.z) - dot / 2, dot, dot);
+  }
+  for (const l of G.lamps) { c.fillStyle = l.connected ? '#fff0c8' : '#5fd3c4'; c.beginPath(); c.arc(X(l.x), Y(l.z), dot * 1.1, 0, Math.PI * 2); c.fill(); }
+  // houses
+  const fs = big ? 15 : 12;
+  c.font = `${fs}px Georgia`; c.textAlign = 'center'; c.textBaseline = 'middle';
+  for (const h of W.houses) {
+    c.fillStyle = h.state === 'saved' ? '#ffcf7a' : h.state === 'lost' ? '#4f8f86' : '#fff0c8';
+    c.fillText(h.state === 'saved' ? '\u25C6' : h.state === 'lost' ? '\u2715' : '\u25C7', X(h.x), Y(h.z));
+  }
+  // Hearth + beacon
+  const H = W.hearth;
+  c.fillStyle = '#ffe6a6'; c.beginPath(); c.arc(X(H.x), Y(H.z), big ? 6 : 4.5, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = '#7a3d0c'; c.lineWidth = 1.5; c.stroke();
+  const B = W.beacon;
+  c.font = `${big ? 26 : 20}px Georgia`;
+  c.fillStyle = B.lit ? '#fff0c8' : B.connected ? '#ffcf7a' : '#e6a64a';
+  c.fillText('\u2737', X(B.x), Y(B.z));
+  if (!B.lit && Math.sin(G.time * 4) > 0) { c.strokeStyle = 'rgba(255,207,122,0.6)'; c.lineWidth = 1; c.beginPath(); c.arc(X(B.x), Y(B.z), (big ? 15 : 11), 0, Math.PI * 2); c.stroke(); }
+  // surge
+  const mk = G.surge && G.surge.marker();
+  if (mk) {
+    const pulse = 0.5 + 0.5 * Math.sin(G.time * 8);
+    c.strokeStyle = `rgba(95,211,196,${0.5 + 0.5 * pulse})`; c.lineWidth = big ? 3 : 2;
+    c.setLineDash([4, 3]); c.beginPath(); c.moveTo(X(mk.x), Y(mk.z)); c.lineTo(X(mk.tx), Y(mk.tz)); c.stroke(); c.setLineDash([]);
+    c.fillStyle = `rgba(95,211,196,${0.35 + 0.4 * pulse})`; c.beginPath(); c.arc(X(mk.x), Y(mk.z), (big ? 10 : 7) * (1 + 0.3 * pulse), 0, Math.PI * 2); c.fill();
+  }
+  // you
+  const P = G.player, fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), sz = big ? 9 : 7;
+  const px = X(P.x), py = Y(P.z), ax = fx, ay = -fz;
+  c.fillStyle = '#fff6dc'; c.strokeStyle = '#2a1a08'; c.lineWidth = 2;
+  c.beginPath(); c.moveTo(px + ax * sz, py + ay * sz); c.lineTo(px - ax * sz * 0.6 - ay * sz * 0.55, py - ay * sz * 0.6 + ax * sz * 0.55);
+  c.lineTo(px - ax * sz * 0.6 + ay * sz * 0.55, py - ay * sz * 0.6 - ax * sz * 0.55); c.closePath(); c.stroke(); c.fill();
+  c.strokeStyle = 'rgba(255,207,122,0.6)'; c.lineWidth = 1; c.strokeRect(0.5, 0.5, S - 1, S - 1);
+}

@@ -102,7 +102,7 @@ export class FX {
     this.glow = new PointPool(700, true, true);
     this.smoke = new PointPool(380, false, true);
     this.halos = new PointPool(160, true, true); // manual: size/colour set each frame
-    this.lines = new Ribbons(900, false);   // normal blend: ground telegraphs, tethers
+    this.lines = new Ribbons(4000, false);  // normal blend: ground telegraphs, tethers, chain links
     this.rays = new Ribbons(200, true);     // additive: mirror rays
     scene.add(this.glow.points, this.smoke.points, this.halos.points, this.lines.mesh, this.rays.mesh);
     this.flashes = [];

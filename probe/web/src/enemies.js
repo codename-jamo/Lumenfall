@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { DATA } from './data.js';
 import { enemyMaterial } from './shaders.js';
 import { sample, beamReaches, BLAZING, DARK, DIM, LIT } from './light.js';
-import { clampWalkable, routeS } from './world.js';
+import { clampWalkable } from './world.js';
+import { fieldTo, stepAlong, clearLine } from './nav.js';
 import { paint, merge, place, angleWrap } from './util.js';
 import { removeLamp, snuffStreetLamp } from './lamps.js';
 import { loseHouse } from './houses.js';
@@ -167,17 +168,28 @@ function findBell(G, e) {
   return best;
 }
 
+// Snuffers go for the link in your chain whose loss would cut off the most lights (chain.js cutValue),
+// then the nearest lamp, then a dark house.
 function snufferTarget(G, e) {
-  const D = e.D;
-  let best = null, bd = D.seekRange * D.seekRange;
-  const consider = (obj, x, z, kind) => {
-    const d = (x - e.x) ** 2 + (z - e.z) ** 2;
-    if (d < bd) { bd = d; best = { obj, x, z, kind }; }
+  const D = e.D, R2 = D.seekRange * D.seekRange;
+  let best = null, bs = -Infinity;
+  const consider = (obj, x, z, kind, value) => {
+    const d2 = (x - e.x) ** 2 + (z - e.z) ** 2;
+    if (d2 > R2) return;
+    const s = value * 10 - Math.sqrt(d2) * 0.15;
+    if (s > bs) { bs = s; best = { obj, x, z, kind }; }
   };
-  for (const l of G.lamps) if (l.lit) consider(l, l.x, l.z, 'lamp');
-  for (const l of G.world.streetLamps) if (l.lit) consider(l, l.x, l.z, 'street');
-  for (const h of G.world.houses) if (h.state === 'dark') consider(h, h.x, h.z, 'house');
+  for (const l of G.lamps) if (l.lit) consider(l, l.x, l.z, 'lamp', (l.cutValue || 0) + (l.connected ? 0.5 : 0));
+  for (const l of G.world.streetLamps) if (l.lit) consider(l, l.x, l.z, 'street', (l.cutValue || 0) + (l.connected ? 0.5 : 0));
+  for (const h of G.world.houses) if (h.state === 'dark') consider(h, h.x, h.z, 'house', 0);
   return best;
+}
+
+function snuffGoal(G, l) {
+  if (l.kind === 'planted') removeLamp(G, l); else snuffStreetLamp(G, l);
+  l.surgeSnuff = 0;
+  G.stats.surgeSnuffed = (G.stats.surgeSnuffed || 0) + 1;
+  G.ui.toast('The surge snuffed a lamp', 'bad');
 }
 
 export function updateEnemies(G, dt) {
@@ -235,15 +247,39 @@ export function updateEnemies(G, dt) {
     if (e.lvl === BLAZING) damageEnemy(G, e, DATA.light.blazingBurnDps * dt, 'burn');
     if (e.dead) continue;
     if (e.lvl <= DIM && e.beamedT <= 0) {
-      const inTide = routeS(G.world, e.x, e.z) < G.tide.s;
-      const regen = (D.regenDark || 0) * (e.lvl === DARK ? 1 : 0.4) * (inTide ? 2 : 1);
+      const regen = (D.regenDark || 0) * (e.lvl === DARK ? 1 : 0.4);
       e.hp = Math.min(e.maxHp, e.hp + regen * dt);
     }
 
     // ---- behaviour: desired direction
     let tx = P.x, tz = P.z, speed = D.speed, want = true;
     const dpx = P.x - e.x, dpz = P.z - e.z, dP = Math.hypot(dpx, dpz);
-    if (e.type === 'wisp') {
+    // ---- surge Murk: head for the target lamp and snuff it, unless you're right on top of them
+    let surging = false;
+    // a spent surge (its lamp is out, or it lost it) that isn't fighting you sinks back into the Murk after a while
+    if (e.surge && !e.goal && e.type !== 'lampEater') {
+      e.spentT = dP > 16 ? (e.spentT || 0) + dt : 0;
+      if (e.spentT > 12) { e.dead = true; e.deadT = 0; G.fx.puff(e.x, 0.8, e.z, 4, 1.2, true, 1); continue; }
+    }
+    if (e.goal && e.type !== 'snuffer' && e.type !== 'lampEater') {
+      const l = e.goal;
+      if (l.lit === false || (l.kind === 'planted' && !G.lamps.includes(l))) e.goal = null; // already snuffed: the surge spent, now they hunt you
+      else if (l === G.world.hearth) e.goal = null;
+    }
+    if (e.goal && e.type !== 'snuffer' && e.type !== 'lampEater' && dP > 6 && !(e.state === 'tell' || e.state === 'lunge' || e.state === 'windup')) {
+      surging = true;
+      const l = e.goal, dl = Math.hypot(l.x - e.x, l.z - e.z);
+      tx = l.x; tz = l.z;
+      if (dl < 2.2 && e.rise >= 1) {
+        want = false;
+        if (!e.beamed) { l.surgeSnuff = (l.surgeSnuff || 0) + dt; l.surgeTouch = G.time; }
+        const f = Math.min(1, (l.surgeSnuff || 0) / DATA.surge.snuffTime);
+        if (G.fx.rng() < dt * 4) G.fx.groundArc(l.x, l.z, 1.3, 0, Math.PI * f, 0.14, 0.4, 0.95, 0.9, 0.9, Math.max(1, Math.round(12 * f)));
+        if (G.fx.rng() < dt * 10) G.fx.puff(l.x, 1 + G.fx.rng() * 2, l.z, 1, 1, true, 1.4);
+        if (f >= 1) { snuffGoal(G, l); e.goal = null; } // one lamp per surge: then they hunt you
+      }
+    }
+    if (surging) { /* steering below */ } else if (e.type === 'wisp') {
       const bell = dP > 3 ? findBell(G, e) : null;
       if (bell) { tx = bell.x + Math.cos(e.t * 2 + e.seed * 6) * 1.5; tz = bell.z + Math.sin(e.t * 2 + e.seed * 6) * 1.5; }
       const touching = dP < D.radius + P.radius + 0.35;
@@ -460,7 +496,18 @@ export function updateEnemies(G, dt) {
       e.mat.uniforms.uGlowCol.value.set(e.lvl === BLAZING ? 0xffd27a : 0x7fffe0);
     }
 
-    // ---- move
+    if (surging && e.type === 'wisp') e.y = 1.1 + Math.sin(e.t * 5 + e.seed * 9) * 0.25;
+
+    // ---- move: straight at the target when the way is clear, else along the nav field (around the blocks)
+    if (want && e.state !== 'retreat' && e.rise >= 1) {
+      const nav = G.world.nav, dT = Math.hypot(tx - e.x, tz - e.z);
+      if (dT > 1.2 && (dT > 16 || !clearLine(nav, e.x, e.z, tx, tz))) {
+        const nearP = Math.hypot(tx - P.x, tz - P.z) < 4;
+        const ax = nearP ? P.x : tx, az = nearP ? P.z : tz;
+        const field = fieldTo(nav, ax, az, G.time, nearP ? 0.4 : 1.0);
+        [tx, tz] = stepAlong(nav, field, e.x, e.z);
+      }
+    }
     let ddx = tx - e.x, ddz = tz - e.z; const dl = Math.hypot(ddx, ddz) || 1;
     ddx /= dl; ddz /= dl;
     // separation
@@ -534,5 +581,9 @@ export function updateEnemies(G, dt) {
     e.mat.uniforms.uFlashE.value = e.rise < 1 ? 0 : Math.min(0.9, e.flash + tellFlash + (e.beamed || mirrored ? 0.08 + 0.06 * Math.sin(G.time * 40) : 0) + (guttering ? 0.2 * Math.max(0, Math.sin(G.time * 18)) : 0));
     e.mat.uniforms.uHot.value = hot;
     if (e.beamed && G.time - e.lastHitSnd > 0.12) { e.lastHitSnd = G.time; G.audio.sizzle(e.lvl === BLAZING); }
+  }
+  // a lamp nobody is snuffing recovers
+  for (const arr of [G.world.streetLamps, G.lamps]) for (const l of arr) {
+    if (l.surgeSnuff > 0 && G.time - (l.surgeTouch || 0) > 0.3) l.surgeSnuff = Math.max(0, l.surgeSnuff - dt * 0.5);
   }
 }

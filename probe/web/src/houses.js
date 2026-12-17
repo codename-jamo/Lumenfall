@@ -1,4 +1,5 @@
-// Households: save them (hold interact at the door lantern) or lose them to the Tide / Snuffers.
+// Households: save them (hold interact at the door lantern): full oil, +1 lamp, and the house becomes a strong light
+// source in your chain (src/chain.js). A Snuffer can put out a dark house (lost).
 import { DATA } from './data.js';
 
 export function saveHouse(G, h) {
@@ -29,9 +30,3 @@ export function loseHouse(G, h, why) {
   G.ui.hint(DATA.hints.lost, 'lost');
 }
 
-export function updateHouses(G) {
-  if (!G.tide.active) return;
-  for (const h of G.world.houses) {
-    if (h.state === 'dark' && G.tide.s > h.s + DATA.houses.lostMargin) loseHouse(G, h, 'tide');
-  }
-}

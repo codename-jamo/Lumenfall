@@ -87,7 +87,7 @@ export class Audio {
     this.whine = this.loopOsc('triangle', 620, 'bandpass', 700, 0, this.sfx);
     this.lfo(5.5, 14, this.whine.osc.frequency);
 
-    // ---- the Tide choir: a low dissonant cluster sung through drifting vowel formants, plus whispers
+    // ---- the Murk choir (louder in the Murk and when a surge rolls): a low dissonant cluster sung through drifting vowel formants, plus whispers
     this.choir = ctx.createGain(); this.choir.gain.value = 0;
     this.choir.connect(this.mus); const cs = ctx.createGain(); cs.gain.value = 0.6; this.choir.connect(cs); cs.connect(this.verb);
     const pre = ctx.createGain(); pre.gain.value = 0.5;
@@ -258,9 +258,9 @@ export class Audio {
       }
     }
 
-    // the Tide choir swells with proximity
+    // the Murk choir: a low murmur on the Murk's ground, swelling as a surge closes in
     let tide = 0;
-    if (G.tide && G.tide.active && playing) { const gap = P.s - G.tide.s; tide = clamp01(1 - gap / 35); }
+    if (playing) tide = Math.max(P.inMurk ? 0.22 : 0, (G.surge && G.surge.intensity) || 0);
     if (G.phase === 'boss') tide = Math.max(tide, 0.55);
     this.set(this.choir.gain, Math.pow(tide, 1.5) * 0.45, 0.5);
     this.set(this.whisper.gain, clamp01((tide - 0.35) / 0.65) ** 2 * 0.5, 0.6);
@@ -445,6 +445,14 @@ export class Audio {
     this.Nz({ type: 'bandpass', f: 2500, to: 200, q: 2, dur: 1.5, peak: 0.18 });
     this.T({ f: 220, to: 55, dur: 2.5, peak: 0.09, delay: 0.3, verb: 0.4 });
     this.churchBell(98, 0.1, 0.5, 4);
+  }
+  // a surge is coming: a low horn through the smog + a rising rush
+  surgeWarn() {
+    if (!this.gate('surgeWarn', 2)) return;
+    this.T({ f: 73.4, to: 69, dur: 2.6, type: 'sawtooth', peak: 0.07, lp: 420, a: 0.5, verb: 0.5 });
+    this.T({ f: 110, to: 104, dur: 2.4, type: 'sawtooth', peak: 0.05, lp: 520, a: 0.5, delay: 0.15, verb: 0.5 });
+    this.Nz({ type: 'lowpass', f: 150, to: 1400, dur: 3.5, peak: 0.16, a: 2.2, buf: this.brownBuf, verb: 0.4 });
+    this.churchBell(98, 0.08, 0.4, 3.5);
   }
   nightStart() { this.churchBell(196, 0.14, 0, 4); this.churchBell(146.8, 0.11, 0.7, 4); }
   win() { this.dawn(); this.churchBell(523, 0.12, 1.6, 4); this.churchBell(784, 0.08, 1.8, 4); }

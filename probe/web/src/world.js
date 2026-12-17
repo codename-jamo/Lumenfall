@@ -1,92 +1,28 @@
-// Seeded procedural street: a winding main street through blocks of houses, side alleys with houses
-// worth the detour, dead street lamps every ~15 m and a beacon plaza at the end.
+// Seeded district (Reclaim): a grid of blocks and streets, all dark. The Hearth sits in a square at the near (south)
+// edge, the great beacon in a square on the far (north) side. Dead street lamps stand at every crossing and halfway
+// along every street (some posts are broken: gaps you bridge with planted lamps). Houses with dark windows on the
+// blocks; alleys split some blocks; a plaza or a canal with bridges for variety. Night 3: the far edge is the harbour.
+//
+// Coordinates: x east, z north, both from 0 to world.E. Street line i covers [i*pitch, i*pitch + S].
+// Buildings are axis-aligned boxes (rot is a multiple of 90 degrees), so walking is circle-vs-box push-out
+// (clampWalkable) and enemies path on the nav grid (src/nav.js).
 import * as THREE from 'three';
-import { makeRng, hashSeed, clamp, paint, merge, PartList, place } from './util.js';
+import { makeRng, hashSeed, paint, merge, PartList, place } from './util.js';
 import { groundMaterial, wallMaterial, glassMaterial } from './shaders.js';
-
-export const HALF_W = 4.2;        // main street half width
-const ALLEY_HW = 2.3;
-const ALLEY_LEN = 27;
-const SETBACK = 0.25;
+import { DATA } from './data.js';
 
 const FAMILIES = ['Pell', 'Harrow', 'Marsh', 'Quill', 'Thorne', 'Ashby', 'Vane', 'Coyle', 'Brindle', 'Locke', 'Moth',
-  'Fenwick', 'Grail', 'Hobb', 'Sallow', 'Tindall', 'Wren', 'Bligh', 'Crane', 'Dunmore', 'Ember', 'Kettle', 'Lark', 'Oakes'];
-
-// ---------------------------------------------------------------- route
-function buildRoute(rng, L) {
-  const pts = [];
-  let x = 0, z = 0, h = 0, target = 0, segLeft = rng.range(22, 32);
-  for (let s = 0; s <= L + 30; s++) {
-    pts.push({ x, z, h });
-    segLeft -= 1;
-    if (segLeft <= 0) {
-      const turn = rng.range(0.3, 0.6) * (target > 0.25 ? -1 : target < -0.25 ? 1 : rng.sign());
-      target = clamp(target + turn, -0.75, 0.75);
-      segLeft = rng.range(24, 42);
-    }
-    h += clamp(target - h, -0.045, 0.045);
-    x += Math.sin(h); z += Math.cos(h);
-  }
-  // spatial hash for projection
-  const CELL = 8, grid = new Map();
-  const key = (cx, cz) => cx * 73856093 ^ cz * 19349663;
-  pts.forEach((p, i) => {
-    const k = key(Math.floor(p.x / CELL), Math.floor(p.z / CELL));
-    if (!grid.has(k)) grid.set(k, []);
-    grid.get(k).push(i);
-  });
-  const route = { pts, L };
-  route.sample = (s) => {
-    if (s <= 0) return { x: 0, z: s, tx: 0, tz: 1, nx: 1, nz: 0 };
-    const i = Math.min(Math.floor(s), pts.length - 2), f = Math.min(1, s - i);
-    const a = pts[i], b = pts[i + 1];
-    const h = a.h + (b.h - a.h) * f;
-    return { x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f, tx: Math.sin(h), tz: Math.cos(h), nx: Math.cos(h), nz: -Math.sin(h) };
-  };
-  // nearest point on the route: {s, lat (signed, + = n side), x, z}
-  route.project = (x, z) => {
-    let best = -1, bd = Infinity;
-    const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL);
-    for (let ox = -1; ox <= 1; ox++) for (let oz = -1; oz <= 1; oz++) {
-      const list = grid.get(key(cx + ox, cz + oz));
-      if (!list) continue;
-      for (const i of list) { const p = pts[i]; const d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < bd) { bd = d; best = i; } }
-    }
-    if (best < 0) {
-      for (let i = 0; i < pts.length; i++) { const p = pts[i]; const d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < bd) { bd = d; best = i; } }
-    }
-    // refine on the two neighbouring segments
-    let bs = best, bx = pts[best].x, bz = pts[best].z; bd = (bx - x) ** 2 + (bz - z) ** 2;
-    for (const j of [best - 1, best]) {
-      if (j < 0 || j >= pts.length - 1) continue;
-      const a = pts[j], b = pts[j + 1];
-      const abx = b.x - a.x, abz = b.z - a.z;
-      const t = clamp(((x - a.x) * abx + (z - a.z) * abz) / (abx * abx + abz * abz), 0, 1);
-      const px = a.x + abx * t, pz = a.z + abz * t;
-      const d = (px - x) ** 2 + (pz - z) ** 2;
-      if (d < bd) { bd = d; bs = j + t; bx = px; bz = pz; }
-    }
-    // behind the start: straight extension
-    if (bs <= 0.001 && z < 0) { bs = z; bx = 0; bz = z; }
-    const smp = route.sample(bs);
-    const lat = (x - bx) * smp.nx + (z - bz) * smp.nz;
-    return { s: bs, lat, x: bx, z: bz };
-  };
-  return route;
-}
+  'Fenwick', 'Grail', 'Hobb', 'Sallow', 'Tindall', 'Wren', 'Bligh', 'Crane', 'Dunmore', 'Ember', 'Kettle', 'Lark', 'Oakes',
+  'Pryce', 'Rook', 'Tallow', 'Voss'];
 
 // ---------------------------------------------------------------- geometry helpers
 function gable(w, d, rh) {
   // prism along local x, ridge at top, spanning depth d (local z)
   const hw = w / 2, hd = d / 2;
   const v = [
-    // left end
     -hw, 0, -hd, -hw, 0, hd, -hw, rh, 0,
-    // right end
     hw, 0, hd, hw, 0, -hd, hw, rh, 0,
-    // front slope
     -hw, 0, hd, hw, 0, hd, hw, rh, 0, -hw, 0, hd, hw, rh, 0, -hw, rh, 0,
-    // back slope
     hw, 0, -hd, -hw, 0, -hd, -hw, rh, 0, hw, 0, -hd, -hw, rh, 0, hw, rh, 0,
   ];
   const g = new THREE.BufferGeometry();
@@ -95,176 +31,289 @@ function gable(w, d, rh) {
   g.computeVertexNormals();
   return g;
 }
-function box(w, h, d) { const g = new THREE.BoxGeometry(w, h, d).toNonIndexed(); return g; }
+function box(w, h, d) { return new THREE.BoxGeometry(w, h, d).toNonIndexed(); }
 function quad(w, h) { return new THREE.PlaneGeometry(w, h).toNonIndexed(); }
+
+// front direction -> rotation (front = (sin rot, cos rot))
+const ROT = { n: 0, s: Math.PI, e: Math.PI / 2, w: -Math.PI / 2 };
+
+function makeBuilding(rng, x, z, face, w, d, h, kind, extra = {}) {
+  const rot = ROT[face];
+  const b = { x, z, rot, face, w, d, h, kind, roof: rng() < 0.75 ? 'gable' : 'flat', overhang: rng() < 0.45, chimneys: rng.int(0, 2), ...extra };
+  const fx = Math.round(Math.sin(rot)), fz = Math.round(Math.cos(rot));
+  b.fx = fx; b.fz = fz;
+  // axis-aligned half extents
+  b.hx = fx !== 0 ? d / 2 : w / 2; b.hz = fx !== 0 ? w / 2 : d / 2;
+  b.doorX = x + fx * (d / 2); b.doorZ = z + fz * (d / 2);
+  b.useX = x + fx * (d / 2 + 1.0); b.useZ = z + fz * (d / 2 + 1.0);
+  return b;
+}
+
+// tile the span [a0, a1] with widths in [lo, hi]
+function tileSpan(rng, a0, a1, lo = 5.5, hi = 9.5) {
+  const L = a1 - a0, out = [];
+  let s = 0;
+  while (L - s > hi) { const w = rng.range(lo, hi); if (L - s - w < lo) break; out.push(w); s += w; }
+  out.push(L - s);
+  // if the last piece is too wide, split it
+  const last = out[out.length - 1];
+  if (last > hi) { out[out.length - 1] = last / 2; out.push(last / 2); }
+  const res = []; let p = a0;
+  for (const w of out) { res.push([p, p + w]); p += w; }
+  return res;
+}
 
 // ---------------------------------------------------------------- generation
 export function generateNight(seed, nightIndex, nightData) {
-  const rng = makeRng(hashSeed(seed, 'night', nightIndex));
-  const L = nightData.routeLength;
-  const route = buildRoute(rng, L);
-  const isHarbour = !!nightData.boss;
+  const rng = makeRng(hashSeed(seed, 'district', nightIndex));
+  const D = DATA.district, N = D.blocks, B = D.blockSize, S = D.streetWidth, pitch = B + S;
+  const E = N * pitch + S;
+  const isHarbour = !!nightData.harbour;
+  const world = { seed, nightIndex, isHarbour, N, B, S, pitch, E, buildings: [], houses: [], streetLamps: [], obstacles: [], water: [],
+    blocks: [], alleys: [], bridges: [], plazaBlock: null };
+  const lineLo = (i) => i * pitch, lineHi = (i) => i * pitch + S, lineMid = (i) => i * pitch + S / 2;
+  const blk0 = (j) => j * pitch + S, blk1 = (j) => (j + 1) * pitch;
+  world.lineMid = lineMid; world.blk0 = blk0; world.blk1 = blk1;
 
-  // alleys
-  const alleys = [];
-  for (let tries = 0; alleys.length < nightData.alleys && tries < 200; tries++) {
-    const s = rng.range(35, L - 40);
-    if (alleys.some((a) => Math.abs(a.s - s) < 45)) continue;
-    const side = rng.sign();
-    const p = route.sample(s);
-    alleys.push({ s, side, ox: p.x, oz: p.z, ux: p.nx * side, uz: p.nz * side, tx: p.tx, tz: p.tz, len: ALLEY_LEN, hw: ALLEY_HW });
-  }
-  alleys.sort((a, b) => a.s - b.s);
-
-  // beacon plaza
-  const end = route.sample(L);
-  const plaza = { x: end.x + end.tx * 9, z: end.z + end.tz * 9, r: 12.5, tx: end.tx, tz: end.tz };
-
-  const world = { seed, nightIndex, route, alleys, plaza, isHarbour, buildings: [], houses: [], streetLamps: [], obstacles: [] };
-
-  // ---- buildings along the main street
-  const inAlleyMouth = (s0, s1, side) => alleys.some((a) => a.side === side && s1 > a.s - a.hw - 0.6 && s0 < a.s + a.hw + 0.6);
-  for (const side of [-1, 1]) {
-    let s = -9;
-    while (s < L - 1) {
-      const w = rng.range(5.5, 9.5);
-      const s0 = s, s1 = s + w;
-      s = s1 + (rng() < 0.15 ? rng.range(0.5, 1.5) : 0);
-      if (inAlleyMouth(s0, s1, side)) continue;
-      const d = rng.range(6.5, 8.5);
-      addStreetBuilding(world, rng, (s0 + s1) / 2, side, w, d, HALF_W + SETBACK, 'main');
-    }
-    // second row for the skyline
-    s = -12;
-    while (s < L + 6) {
-      const w = rng.range(7, 12);
-      const sc = s + w / 2; s += w + rng.range(0, 2);
-      if (alleys.some((a) => a.side === side && Math.abs(a.s - sc) < 10)) continue;
-      addStreetBuilding(world, rng, sc, side, w, rng.range(6, 9), HALF_W + 11 + rng.range(0, 3), 'back');
+  // ---- special blocks
+  const hearthCol = Math.floor(N / 2) - (rng() < 0.5 ? 1 : 0);
+  const beaconCol = rng.int(0, N - 1);
+  const special = new Map();
+  special.set(`${hearthCol},0`, 'hearth');
+  special.set(`${beaconCol},${N - 1}`, 'beacon');
+  if (nightData.plaza) {
+    for (let t = 0; t < 20; t++) {
+      const c = rng.int(1, N - 2), r = rng.int(2, N - 3);
+      if (!special.has(`${c},${r}`)) { special.set(`${c},${r}`, 'plaza'); world.plazaBlock = { c, r }; break; }
     }
   }
-  // back wall behind the start
-  world.buildings.push(makeBuilding(rng, 0, -6.5, Math.PI * 0, 16, 5, rng.range(8, 10), 'back'));
-
-  // ---- alleys: houses deep inside, worth the detour
-  alleys.forEach((a, ai) => {
-    const atx = a.tx, atz = a.tz; // across direction inside the alley
-    const spots = [];
-    for (const along of [15.5, 22]) for (const sgn of [-1, 1]) spots.push({ along, sgn });
-    for (const sp of spots) {
-      const w = 6, d = 6.5;
-      const off = a.hw + SETBACK + d / 2;
-      const cx = a.ox + a.ux * sp.along + atx * off * sp.sgn, cz = a.oz + a.uz * sp.along + atz * off * sp.sgn;
-      const fx = -atx * sp.sgn, fz = -atz * sp.sgn;
-      world.buildings.push(makeBuilding(rng, cx, cz, Math.atan2(fx, fz), w, d, rng.range(6, 9), 'alley', { alley: ai, s: a.s }));
+  // canal: replaces one horizontal street (between rows), crossed by 2-3 bridges
+  let canalLine = -1;
+  if (nightData.canal) {
+    canalLine = rng.int(2, N - 2);
+    const cols = []; for (let i = 0; i <= N; i++) cols.push(i);
+    for (let i = cols.length - 1; i > 0; i--) { const k = Math.floor(rng() * (i + 1)); [cols[i], cols[k]] = [cols[k], cols[i]]; }
+    const nb = rng() < 0.5 ? 2 : 3;
+    world.bridges = cols.slice(0, nb).sort((a, b) => a - b);
+    // water rects between bridges
+    let x = 0;
+    for (const bi of [...world.bridges, N + 1]) {
+      const x1 = bi <= N ? lineLo(bi) : E;
+      if (x1 - x > 0.1) world.water.push({ x0: x, x1, z0: lineLo(canalLine), z1: lineHi(canalLine) });
+      x = bi <= N ? lineHi(bi) : E;
     }
-    // end house, facing back down the alley
-    const d = 7;
-    const ex = a.ox + a.ux * (a.len + d / 2 + SETBACK), ez = a.oz + a.uz * (a.len + d / 2 + SETBACK);
-    world.buildings.push(makeBuilding(rng, ex, ez, Math.atan2(-a.ux, -a.uz), a.hw * 2 + 4, d, rng.range(7, 10), 'alley', { alley: ai, s: a.s, end: true }));
-  });
+  }
+  world.canalLine = canalLine;
 
-  // ---- plaza ring
-  const ringN = 9;
-  for (let i = 0; i < ringN; i++) {
-    const ang = Math.atan2(-plaza.tx, -plaza.tz) + (i + 0.5) * (Math.PI * 2 / ringN);
-    const dx = Math.sin(ang), dz = Math.cos(ang);
-    // leave the entrance (pointing back along the route) open
-    if (dx * -plaza.tx + dz * -plaza.tz > 0.82) continue;
-    if (isHarbour && dx * plaza.tx + dz * plaza.tz > 0.3) continue; // open to the sea
-    const d = 8, r = plaza.r + 1.2 + d / 2;
-    world.buildings.push(makeBuilding(rng, plaza.x + dx * r, plaza.z + dz * r, Math.atan2(-dx, -dz), 9.5, d, rng.range(7, 12), 'back'));
+  // ---- blocks: fill with buildings
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+    const x0 = blk0(c), x1 = blk1(c), z0 = blk0(r), z1 = blk1(r);
+    const kind = special.get(`${c},${r}`) || 'block';
+    const blk = { c, r, x0, x1, z0, z1, kind, id: world.blocks.length };
+    world.blocks.push(blk);
+    if (kind !== 'block') continue;
+    const alley = rng() < D.alleyChance ? (rng() < 0.5 ? 'x' : 'z') : null;
+    const A = D.alleyWidth;
+    if (alley === 'x') {
+      const m = (z0 + z1) / 2;
+      world.alleys.push({ x0, x1, z0: m - A / 2, z1: m + A / 2, axis: 'x', block: blk.id });
+      fillRow(world, rng, x0, x1, z0, m - A / 2, 'n', blk);
+      fillRow(world, rng, x0, x1, m + A / 2, z1, 's', blk);
+    } else if (alley === 'z') {
+      const m = (x0 + x1) / 2;
+      world.alleys.push({ x0: m - A / 2, x1: m + A / 2, z0, z1, axis: 'z', block: blk.id });
+      fillCol(world, rng, x0, m - A / 2, z0, z1, 'e', blk);
+      fillCol(world, rng, m + A / 2, x1, z0, z1, 'w', blk);
+    } else {
+      const m = (z0 + z1) / 2;
+      fillRow(world, rng, x0, x1, z0, m, 's', blk);
+      fillRow(world, rng, x0, x1, m, z1, 'n', blk);
+    }
   }
 
-  // ---- choose savable houses
-  const mains = world.buildings.filter((b) => b.kind === 'main' && b.s > 12 && b.s < L - 8).sort((a, b) => a.s - b.s);
-  const wantMain = nightData.mainHouses;
+  // ---- outer ring: tall back buildings closing the district (the harbour night leaves the north side to the sea)
+  const ring = (side) => {
+    const spans = tileSpan(rng, -10, E + 10, 7, 12);
+    for (const [a0, a1] of spans) {
+      const w = a1 - a0, d = rng.range(7, 10), h = rng.range(9, 15), m = (a0 + a1) / 2;
+      if (side === 's') world.buildings.push(makeBuilding(rng, m, -d / 2, 'n', w, d, h, 'back'));
+      if (side === 'n') world.buildings.push(makeBuilding(rng, m, E + d / 2, 's', w, d, h, 'back'));
+      if (side === 'w') world.buildings.push(makeBuilding(rng, -d / 2, m, 'e', w, d, h, 'back'));
+      if (side === 'e') world.buildings.push(makeBuilding(rng, E + d / 2, m, 'w', w, d, h, 'back'));
+    }
+  };
+  ring('s'); ring('w'); ring('e'); if (!isHarbour) ring('n');
+
+  // ---- Hearth, beacon, plaza
+  const hb = world.blocks.find((b) => b.kind === 'hearth');
+  world.hearth = { x: (hb.x0 + hb.x1) / 2, z: (hb.z0 + hb.z1) / 2, r: 1.6, block: hb };
+  world.obstacles.push({ x: world.hearth.x, z: world.hearth.z, r: 1.7, tall: false });
+  const bb = world.blocks.find((b) => b.kind === 'beacon');
+  const bx = (bb.x0 + bb.x1) / 2, bz = (bb.z0 + bb.z1) / 2;
+  world.plaza = { x: bx, z: bz, r: B / 2, tx: 0, tz: 1, block: bb };
+  world.beacon = { x: bx, z: bz, r: isHarbour ? 2.4 : 1.3, progress: 0, lit: false };
+  world.beacon.useX = bx; world.beacon.useZ = bz - (world.beacon.r + 1.2);
+  world.obstacles.push({ x: bx, z: bz, r: world.beacon.r + 0.3, tall: isHarbour });
+  if (world.plazaBlock) {
+    const pb = world.blocks.find((b) => b.kind === 'plaza');
+    world.fountain = { x: (pb.x0 + pb.x1) / 2, z: (pb.z0 + pb.z1) / 2 };
+    world.obstacles.push({ x: world.fountain.x, z: world.fountain.z, r: 2.2, tall: false });
+  }
+
+  // ---- street lamps: crossings (near the centre) + halfway along every street, on one side
+  const isWaterLine = (i) => i === canalLine;
+  const posts = [];
+  for (let i = 0; i <= N; i++) for (let j = 0; j <= N; j++) {
+    // crossing of vertical street i (x) and horizontal street j (z)
+    if (isWaterLine(j) && !world.bridges.includes(i)) continue;
+    const ox = rng.sign() * 1.2, oz = rng.sign() * 1.2;
+    posts.push({ x: lineMid(i) + ox, z: lineMid(j) + oz, kind: 'cross' });
+  }
+  const side = (S / 2 - 0.7);
+  for (let j = 0; j <= N; j++) for (let c = 0; c < N; c++) {   // horizontal streets (along x)
+    if (isWaterLine(j)) continue;
+    posts.push({ x: (blk0(c) + blk1(c)) / 2 + rng.range(-1, 1), z: lineMid(j) + rng.sign() * side, kind: 'mid', blocks: [[c, j - 1], [c, j]] });
+  }
+  for (let i = 0; i <= N; i++) for (let r = 0; r < N; r++) {   // vertical streets (along z)
+    posts.push({ x: lineMid(i) + rng.sign() * side, z: (blk0(r) + blk1(r)) / 2 + rng.range(-1, 1), kind: 'mid', blocks: [[i - 1, r], [i, r]] });
+  }
+  // the streets beside the Hearth and the beacon squares are never broken and stand on the square's side
+  const besides = (p, blk) => p.kind === 'mid' && p.blocks.some(([c, r]) => c === blk.c && r === blk.r);
+  for (const p of posts) {
+    for (const blk of [hb, bb]) if (besides(p, blk)) {
+      p.keep = true;
+      const cx = (blk.x0 + blk.x1) / 2, cz = (blk.z0 + blk.z1) / 2;
+      if (Math.abs(p.z - cz) > Math.abs(p.x - cx)) p.z = lineMid(Math.round((p.z - S / 2) / pitch)) + Math.sign(cz - p.z) * side;
+      else p.x = lineMid(Math.round((p.x - S / 2) / pitch)) + Math.sign(cx - p.x) * side;
+    }
+  }
+  for (const p of posts) {
+    if (!p.keep && rng() < nightData.brokenLamps) continue;
+    world.streetLamps.push({ x: p.x, z: p.z, lit: false, kind: p.kind });
+  }
+  // plaza lamps
+  if (world.fountain) for (const [dx, dz] of [[-5.5, -5.5], [5.5, 5.5]]) world.streetLamps.push({ x: world.fountain.x + dx, z: world.fountain.z + dz, lit: false, kind: 'plaza' });
+  // alley lamps
+  for (const a of world.alleys) world.streetLamps.push({ x: (a.x0 + a.x1) / 2, z: (a.z0 + a.z1) / 2, lit: false, kind: 'alley' });
+  world.streetLamps.forEach((l, i) => { l.id = i; });
+
+  // ---- spatial hash of solid boxes (buildings + water) for walking
+  buildSolids(world);
+
+  // ---- saveable houses: front on walkable ground, spread out, not right by the Hearth
+  const cands = world.buildings.filter((b) => b.kind === 'main' && b.w >= 5.5 && walkableAt(world, b.useX, b.useZ, 0.5)
+    && Math.hypot(b.useX - world.hearth.x, b.useZ - world.hearth.z) > 20);
+  for (let i = cands.length - 1; i > 0; i--) { const k = Math.floor(rng() * (i + 1)); [cands[i], cands[k]] = [cands[k], cands[i]]; }
+  const want = (DATA.houses.count[nightIndex] ?? 12);
   const chosen = [];
-  for (let k = 0; k < wantMain; k++) {
-    const target = 14 + (k + rng.range(0.1, 0.9)) * ((L - 26) / wantMain);
-    let best = null, bd = Infinity;
-    for (const b of mains) {
-      if (chosen.includes(b) || chosen.some((c) => Math.abs(c.s - b.s) < 9)) continue;
-      const dd = Math.abs(b.s - target);
-      if (dd < bd) { bd = dd; best = b; }
+  for (const minD of [24, 18, 13, 9]) {
+    for (const b of cands) {
+      if (chosen.length >= want) break;
+      if (chosen.includes(b) || chosen.some((c) => Math.hypot(c.useX - b.useX, c.useZ - b.useZ) < minD)) continue;
+      chosen.push(b);
     }
-    if (best) chosen.push(best);
   }
-  alleys.forEach((a, ai) => {
-    const list = world.buildings.filter((b) => b.alley === ai);
-    const endB = list.find((b) => b.end);
-    const sides = list.filter((b) => !b.end);
-    const picks = [endB];
-    while (picks.length < nightData.alleyHouses && sides.length) picks.push(sides.splice(Math.floor(rng() * sides.length), 1)[0]);
-    chosen.push(...picks);
-  });
   const fam = FAMILIES.slice();
   for (const b of chosen) {
     b.savable = true;
     const name = fam.splice(Math.floor(rng() * fam.length), 1)[0] || 'Smith';
-    const house = { id: world.houses.length, b, name, state: 'dark', alley: b.alley !== undefined ? b.alley : -1, s: b.lossS };
+    const house = { id: world.houses.length, b, name, state: 'dark', alley: b.alley ? 1 : -1 };
     world.houses.push(house);
     b.house = house;
   }
-
-  // ---- street lamps
-  let side = rng.sign();
-  for (let s = 9; s < L - 4; s += nightData.streetLampSpacing) {
-    const ss = s + rng.range(-1.5, 1.5);
-    let sd = side; side = -side;
-    if (inAlleyMouth(ss - 1, ss + 1, sd)) sd = -sd;
-    const p = route.sample(ss);
-    world.streetLamps.push({ x: p.x + p.nx * sd * (HALF_W - 0.6), z: p.z + p.nz * sd * (HALF_W - 0.6), s: ss, lit: false, alley: -1 });
-  }
-  alleys.forEach((a, ai) => {
-    const along = 12;
-    world.streetLamps.push({ x: a.ox + a.ux * along + a.tx * (a.hw - 0.45), z: a.oz + a.uz * along + a.tz * (a.hw - 0.45), s: a.s, lit: false, alley: ai });
-  });
-  world.streetLamps.forEach((l, i) => { l.id = i; });
-
-  // ---- beacon
-  world.beacon = { x: plaza.x, z: plaza.z, r: isHarbour ? 2.4 : 1.3, progress: 0, lit: false };
-  world.beacon.useX = plaza.x - plaza.tx * (world.beacon.r + 1.2);
-  world.beacon.useZ = plaza.z - plaza.tz * (world.beacon.r + 1.2);
-  world.obstacles.push({ x: plaza.x, z: plaza.z, r: world.beacon.r + 0.3, tall: isHarbour });
 
   buildMeshes(world, rng);
   return world;
 }
 
-function addStreetBuilding(world, rng, sc, side, w, d, offset, kind) {
-  const p = world.route.sample(sc);
-  let cx = p.x + p.nx * side * (offset + d / 2), cz = p.z + p.nz * side * (offset + d / 2);
-  const fx = -p.nx * side, fz = -p.nz * side;
-  const rot = Math.atan2(fx, fz);
-  // push out until no footprint corner intrudes on the street
-  const cos = Math.cos(rot), sin = Math.sin(rot);
-  for (let it = 0; it < 6; it++) {
-    let worst = 0;
-    for (const [lx, lz] of [[-w / 2, d / 2], [w / 2, d / 2], [0, d / 2]]) {
-      const wx = cx + lx * cos + lz * sin, wz = cz - lx * sin + lz * cos;
-      const pr = world.route.project(wx, wz);
-      if (pr.s > -2 && pr.s < world.route.L + 2) worst = Math.max(worst, HALF_W + 0.15 - Math.abs(pr.lat));
-    }
-    if (worst <= 0) break;
-    cx -= fx * (worst + 0.05); cz -= fz * (worst + 0.05);
+// a row of buildings along x in [x0,x1] x [z0,z1], all facing `face` ('n' or 's')
+function fillRow(world, rng, x0, x1, z0, z1, face, blk) {
+  const d = z1 - z0, cz = (z0 + z1) / 2;
+  for (const [a, b] of tileSpan(rng, x0, x1)) {
+    const bl = makeBuilding(rng, (a + b) / 2, cz, face, b - a, d, rng.range(6, 10.5), 'main', { block: blk.id, alley: d < 9 && world.alleys.some((al) => al.block === blk.id) });
+    world.buildings.push(bl);
   }
-  // keep out of the plaza
-  if (Math.hypot(cx - world.plaza.x, cz - world.plaza.z) < world.plaza.r + d / 2 + 1) return;
-  const h = kind === 'back' ? rng.range(9, 15) : rng.range(6, 10.5);
-  const b = makeBuilding(rng, cx, cz, rot, w, d, h, kind);
-  b.s = sc; b.lossS = sc;
-  world.buildings.push(b);
+}
+function fillCol(world, rng, x0, x1, z0, z1, face, blk) {
+  const d = x1 - x0, cx = (x0 + x1) / 2;
+  for (const [a, b] of tileSpan(rng, z0, z1)) {
+    const bl = makeBuilding(rng, cx, (a + b) / 2, face, b - a, d, rng.range(6, 10.5), 'main', { block: blk.id, alley: true });
+    world.buildings.push(bl);
+  }
 }
 
-function makeBuilding(rng, x, z, rot, w, d, h, kind, extra = {}) {
-  const b = { x, z, rot, w, d, h, kind, roof: rng() < 0.75 ? 'gable' : 'flat', overhang: rng() < 0.45, chimneys: rng.int(0, 2), ...extra };
-  if (extra.s !== undefined) { b.s = extra.s; b.lossS = extra.s; }
-  const fx = Math.sin(rot), fz = Math.cos(rot);
-  b.fx = fx; b.fz = fz;
-  b.doorX = x + fx * (d / 2); b.doorZ = z + fz * (d / 2);
-  b.useX = x + fx * (d / 2 + 1.0); b.useZ = z + fz * (d / 2 + 1.0);
-  return b;
+// ---------------------------------------------------------------- solids + walking
+const HC = 10;
+function buildSolids(world) {
+  const solids = [];
+  for (const b of world.buildings) solids.push({ x0: b.x - b.hx, x1: b.x + b.hx, z0: b.z - b.hz, z1: b.z + b.hz });
+  for (const w of world.water) solids.push({ ...w, water: true });
+  const hash = new Map();
+  for (const s of solids) {
+    for (let cx = Math.floor(s.x0 / HC); cx <= Math.floor(s.x1 / HC); cx++)
+      for (let cz = Math.floor(s.z0 / HC); cz <= Math.floor(s.z1 / HC); cz++) {
+        const k = cx * 4096 + cz; if (!hash.has(k)) hash.set(k, []); hash.get(k).push(s);
+      }
+  }
+  world.solids = solids; world.solidHash = hash;
+}
+function nearSolids(world, x, z) { return world.solidHash.get(Math.floor(x / HC) * 4096 + Math.floor(z / HC)) || EMPTY; }
+const EMPTY = [];
+// the hash cells a circle at (x, z) of radius r can touch (1, 2 or 4 lists; duplicates only cost a re-check)
+function solidsAround(world, x, z, r) {
+  const out = [], seen = new Set();
+  for (const ox of [-r, r]) for (const oz of [-r, r]) {
+    const k = Math.floor((x + ox) / HC) * 4096 + Math.floor((z + oz) / HC);
+    if (seen.has(k)) continue; seen.add(k);
+    const l = world.solidHash.get(k); if (l) out.push(l);
+  }
+  return out;
+}
+
+// Is (x, z) free for a circle of radius r (inside the district, not in a building, the water or an obstacle)?
+export function walkableAt(world, x, z, r = 0.4) {
+  if (x < r || z < r || x > world.E - r || z > world.E - r) return false;
+  for (const arr of solidsAround(world, x, z, r)) {
+    for (const s of arr) {
+      if (x > s.x0 - r && x < s.x1 + r && z > s.z0 - r && z < s.z1 + r) {
+        // rounded corners
+        const cx = Math.max(s.x0, Math.min(s.x1, x)), cz = Math.max(s.z0, Math.min(s.z1, z));
+        if ((x - cx) ** 2 + (z - cz) ** 2 < r * r) return false;
+      }
+    }
+  }
+  for (const o of world.obstacles) if ((x - o.x) ** 2 + (z - o.z) ** 2 < (o.r + r) ** 2) return false;
+  return true;
+}
+
+// Returns a position pushed out of buildings / water / obstacles and kept inside the district.
+export function clampWalkable(world, x, z, r = 0.4) {
+  for (let it = 0; it < 3; it++) {
+    let moved = false;
+    for (const arr of solidsAround(world, x, z, r)) {
+      for (const s of arr) {
+        if (x <= s.x0 - r || x >= s.x1 + r || z <= s.z0 - r || z >= s.z1 + r) continue;
+        const cx = Math.max(s.x0, Math.min(s.x1, x)), cz = Math.max(s.z0, Math.min(s.z1, z));
+        const dx = x - cx, dz = z - cz, d2 = dx * dx + dz * dz;
+        if (d2 > 1e-8) {
+          if (d2 >= r * r) continue;
+          const d = Math.sqrt(d2); x = cx + dx / d * r; z = cz + dz / d * r; moved = true;
+        } else {
+          // centre inside the box: out along the shallowest side
+          const pl = x - s.x0, pr = s.x1 - x, pd = z - s.z0, pu = s.z1 - z, m = Math.min(pl, pr, pd, pu);
+          if (m === pl) x = s.x0 - r; else if (m === pr) x = s.x1 + r; else if (m === pd) z = s.z0 - r; else z = s.z1 + r;
+          moved = true;
+        }
+      }
+    }
+    for (const o of world.obstacles) {
+      const dx = x - o.x, dz = z - o.z, d = Math.hypot(dx, dz), m = o.r + r;
+      if (d < m && d > 1e-4) { x = o.x + dx / d * m; z = o.z + dz / d * m; moved = true; }
+    }
+    x = Math.max(r, Math.min(world.E - r, x)); z = Math.max(r, Math.min(world.E - r, z));
+    if (!moved) break;
+  }
+  return [x, z];
 }
 
 // ---------------------------------------------------------------- meshes
@@ -273,7 +322,6 @@ function buildMeshes(world, rng) {
   const walls = [];
   const glass = new PartList();
   const boarded = [];
-
   const glassPart = (g, state, seed) => { g = paint(g, 'aState', [state]); g = paint(g, 'aSeed', [seed]); return g; };
 
   for (const b of world.buildings) {
@@ -294,8 +342,6 @@ function buildMeshes(world, rng) {
       const cs = Math.cos(rot), sn = Math.sin(rot);
       place(ch, x + lx * cs + lz * sn, h + 2.2, z - lx * sn + lz * cs, rot); walls.push(ch);
     }
-
-    // windows on the street-facing facade
     if (b.kind === 'back' && rng() < 0.5) continue;
     const cs = Math.cos(rot), sn = Math.sin(rot);
     const front = d / 2 + (b.overhang ? 0.33 : 0) + 0.03;
@@ -316,29 +362,26 @@ function buildMeshes(world, rng) {
       }
     }
     if (b.savable) {
-      // door + door lantern
       const door = quad(1.25, 2.25); place(door, x + frontGround * sn, 1.12, z + frontGround * cs, rot);
       const dl = box(0.32, 0.45, 0.32); const lx = 1.0, lz = frontGround + 0.25;
       place(dl, x + lx * cs + lz * sn, 2.45, z - lx * sn + lz * cs, rot);
       const arm = box(0.06, 0.06, 0.4); place(arm, x + lx * cs + (frontGround + 0.1) * sn, 2.75, z - lx * sn + (frontGround + 0.1) * cs, rot); walls.push(arm);
       const doorG = glassPart(door, 6, 0);
-      const winG = parts.length ? merge(parts.map((g) => g)).geometry : null;
+      const winG = parts.length ? merge(parts).geometry : null;
       const all = [glassPart(dl, 0, rng())];
       if (winG) all.push(glassPart(winG, 0, rng()));
       b.house.part = glass.add(merge(all).geometry);
       glass.add(doorG);
       b.house.lanternX = x + lx * cs + lz * sn; b.house.lanternZ = z - lx * sn + lz * cs;
       b.house.x = b.useX; b.house.z = b.useZ;
-      // a window that glints now and then (a candle moving inside): readable from down the street
+      // the house's light sits a little out in the street, in front of the door
+      b.house.lightX = x + (d / 2 + 1.6) * sn; b.house.lightZ = z + (d / 2 + 1.6) * cs;
       const up = h > 5.6, gl = -w / 2 + (up ? 0.5 : cols - 0.5) * (w / cols), gz = (up ? front : frontGround) + 0.12;
       b.house.glintX = x + gl * cs + gz * sn; b.house.glintZ = z - gl * sn + gz * cs; b.house.glintY = up ? 4.45 : 1.55;
-    } else if (parts.length) {
-      boarded.push(...parts);
-    }
-    // props by the door
+    } else if (parts.length) boarded.push(...parts);
     if (b.kind === 'main' && rng() < 0.3) {
       const pr = rng() < 0.5 ? new THREE.CylinderGeometry(0.35, 0.35, 0.9, 8).toNonIndexed() : box(0.8, 0.8, 0.8);
-      const lx = rng.range(-w / 2 + 0.6, w / 2 - 0.6), lz = d / 2 + 0.5;
+      const lx = rng.range(-w / 2 + 0.6, w / 2 - 0.6), lz = d / 2 + 0.45;
       place(pr, x + lx * cs + lz * sn, 0.45, z - lx * sn + lz * cs, rot + rng.range(-0.4, 0.4));
       walls.push(pr);
     }
@@ -355,6 +398,41 @@ function buildMeshes(world, rng) {
     l.part = glass.add(glassPart(head, 5, rng()));
   }
 
+  // the Hearth: a great iron brazier on a stepped plinth
+  {
+    const H = world.hearth;
+    const st1 = new THREE.CylinderGeometry(2.4, 2.6, 0.35, 10).toNonIndexed(); place(st1, H.x, 0.17, H.z); walls.push(st1);
+    const st2 = new THREE.CylinderGeometry(1.7, 1.9, 0.6, 10).toNonIndexed(); place(st2, H.x, 0.65, H.z); walls.push(st2);
+    for (let i = 0; i < 3; i++) {
+      const a = i * Math.PI * 2 / 3;
+      const leg = box(0.16, 1.6, 0.16); place(leg, H.x + Math.sin(a) * 0.9, 1.7, H.z + Math.cos(a) * 0.9, a, 1, 1, 1, 0.15); walls.push(leg);
+    }
+    const bowl = new THREE.CylinderGeometry(1.5, 0.8, 0.7, 10).toNonIndexed(); place(bowl, H.x, 2.6, H.z); walls.push(bowl);
+    const flame = new THREE.ConeGeometry(0.85, 1.5, 7).toNonIndexed(); place(flame, H.x, 3.65, H.z);
+    H.part = glass.add(glassPart(flame, 4, 0.2));
+  }
+  // plaza fountain
+  if (world.fountain) {
+    const F = world.fountain;
+    const basin = new THREE.CylinderGeometry(2.1, 2.2, 0.6, 12).toNonIndexed(); place(basin, F.x, 0.3, F.z); walls.push(basin);
+    const col = new THREE.CylinderGeometry(0.3, 0.45, 2.2, 8).toNonIndexed(); place(col, F.x, 1.4, F.z); walls.push(col);
+    const top = new THREE.CylinderGeometry(0.9, 0.4, 0.3, 8).toNonIndexed(); place(top, F.x, 2.5, F.z); walls.push(top);
+  }
+  // canal: kerbs along the water, rails on the bridges
+  for (const w of world.water) {
+    for (const zz of [w.z0 + 0.15, w.z1 - 0.15]) { const k = box(w.x1 - w.x0, 0.45, 0.3); place(k, (w.x0 + w.x1) / 2, 0.22, zz); walls.push(k); }
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(w.x1 - w.x0, w.z1 - w.z0 - 0.6), new THREE.MeshBasicMaterial({ color: 0x050f12 }));
+    water.rotation.x = -Math.PI / 2; water.position.set((w.x0 + w.x1) / 2, 0.03, (w.z0 + w.z1) / 2);
+    group.add(water);
+  }
+  for (const bi of world.bridges) {
+    const z0 = world.canalLine * world.pitch, z1 = z0 + world.S;
+    for (const xx of [bi * world.pitch + 0.15, bi * world.pitch + world.S - 0.15]) {
+      if (xx < 0.5 || xx > world.E - 0.5) continue;
+      const rail = box(0.15, 0.9, z1 - z0); place(rail, xx, 0.45, (z0 + z1) / 2); walls.push(rail);
+    }
+  }
+
   // beacon / lighthouse
   const B = world.beacon;
   if (world.isHarbour) {
@@ -364,21 +442,15 @@ function buildMeshes(world, rng) {
     const roof = new THREE.ConeGeometry(1.8, 1.8, 12).toNonIndexed(); place(roof, B.x, 18.4, B.z); walls.push(roof);
     const lampRoom = new THREE.CylinderGeometry(1.4, 1.4, 2.2, 12).toNonIndexed(); place(lampRoom, B.x, 16.4, B.z);
     B.part = glass.add(glassPart(lampRoom, 5, 0.3));
-    const door = quad(1.3, 2.3); place(door, B.x - world.plaza.tx * 2.25, 1.15, B.z - world.plaza.tz * 2.25, Math.atan2(-world.plaza.tx, -world.plaza.tz));
+    const door = quad(1.3, 2.3); place(door, B.x, 1.15, B.z - 2.25, Math.PI);
     glass.add(glassPart(door, 6, 0));
-    // sea
-    const sea = new THREE.Mesh(new THREE.PlaneGeometry(200, 120), new THREE.MeshBasicMaterial({ color: 0x050d10 }));
+    const sea = new THREE.Mesh(new THREE.PlaneGeometry(world.E + 260, 140), new THREE.MeshBasicMaterial({ color: 0x050d10 }));
     sea.rotation.x = -Math.PI / 2;
-    sea.position.set(world.plaza.x + world.plaza.tx * 70, -0.4, world.plaza.z + world.plaza.tz * 70);
-    sea.rotation.z = Math.atan2(world.plaza.tx, world.plaza.tz);
+    sea.position.set(world.E / 2, 0.02, world.E + 70.5);
     group.add(sea);
     world.sea = sea;
-    // sea wall
-    for (let i = -4; i <= 4; i++) {
-      const ang = Math.atan2(world.plaza.tx, world.plaza.tz) + i * 0.2;
-      const sx = world.plaza.x + Math.sin(ang) * (world.plaza.r + 0.6), sz = world.plaza.z + Math.cos(ang) * (world.plaza.r + 0.6);
-      const bl = box(2.6, 0.9, 0.6); place(bl, sx, 0.45, sz, ang); walls.push(bl);
-    }
+    // sea wall along the north edge
+    for (let x = 1.3; x < world.E; x += 2.8) { const bl = box(2.6, 0.9, 0.6); place(bl, x, 0.45, world.E + 0.3); walls.push(bl); }
   } else {
     const plinth = new THREE.CylinderGeometry(1.25, 1.45, 1.1, 8).toNonIndexed(); place(plinth, B.x, 0.55, B.z); walls.push(plinth);
     for (let i = 0; i < 4; i++) {
@@ -390,80 +462,24 @@ function buildMeshes(world, rng) {
     B.part = glass.add(glassPart(flame, 5, 0.6));
   }
 
-  const wallGeo = merge(walls).geometry;
-  const wallMesh = new THREE.Mesh(wallGeo, wallMaterial());
+  const wallMesh = new THREE.Mesh(merge(walls).geometry, wallMaterial());
   group.add(wallMesh);
   const glassMesh = new THREE.Mesh(glass.build(), glassMaterial());
   group.add(glassMesh);
   world.glass = glass;
 
-  // ground
-  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-  for (const p of world.route.pts) { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z); }
-  const pad = 45;
-  const gw = maxX - minX + pad * 2, gd = maxZ - minZ + pad * 2;
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(gw, gd), groundMaterial());
+  const pad = 60;
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(world.E + pad * 2, world.E + pad * 2), groundMaterial());
   ground.rotation.x = -Math.PI / 2;
-  ground.position.set((minX + maxX) / 2, 0, (minZ + maxZ) / 2 - 10);
+  ground.position.set(world.E / 2, 0, world.E / 2);
   group.add(ground);
-
   world.group = group;
 }
 
-// ---------------------------------------------------------------- walkable space
-// Returns a position pushed back inside the street / alleys / plaza (minus radius r).
-export function clampWalkable(world, x, z, r = 0.4) {
-  const { route, alleys, plaza } = world;
-  // plaza
-  const pdx = x - plaza.x, pdz = z - plaza.z, pd = Math.hypot(pdx, pdz);
-  let ox = x, oz = z, inside = false;
-  let bestX = x, bestZ = z, bestD = Infinity;
-  if (pd <= plaza.r - r) inside = true;
-  else { const k = (plaza.r - r) / pd; const cx = plaza.x + pdx * k, cz = plaza.z + pdz * k; const dd = (cx - x) ** 2 + (cz - z) ** 2; if (dd < bestD) { bestD = dd; bestX = cx; bestZ = cz; } }
-  // main street
-  if (!inside) {
-    const pr = route.project(x, z);
-    const maxLat = HALF_W - r;
-    const sMin = -3.5 + r, sMax = route.L + 4;
-    if (pr.s >= sMin && pr.s <= sMax && Math.abs(pr.lat) <= maxLat) inside = true;
-    else {
-      const s = clamp(pr.s, sMin, sMax);
-      const p = route.sample(s);
-      const lat = clamp(pr.lat, -maxLat, maxLat);
-      const cx = p.x + p.nx * lat, cz = p.z + p.nz * lat;
-      const dd = (cx - x) ** 2 + (cz - z) ** 2;
-      if (dd < bestD) { bestD = dd; bestX = cx; bestZ = cz; }
-    }
-  }
-  // alleys
-  if (!inside) {
-    for (const a of alleys) {
-      const rx = x - a.ox, rz = z - a.oz;
-      const al = rx * a.ux + rz * a.uz, ac = rx * a.tx + rz * a.tz;
-      if (al >= 0 && al <= a.len - r && Math.abs(ac) <= a.hw - r) { inside = true; break; }
-      const cal = clamp(al, 0, a.len - r), cac = clamp(ac, -(a.hw - r), a.hw - r);
-      const cx = a.ox + a.ux * cal + a.tx * cac, cz = a.oz + a.uz * cal + a.tz * cac;
-      const dd = (cx - x) ** 2 + (cz - z) ** 2;
-      if (dd < bestD) { bestD = dd; bestX = cx; bestZ = cz; }
-    }
-  }
-  if (!inside) { ox = bestX; oz = bestZ; }
-  // round obstacles
-  for (const o of world.obstacles) {
-    const dx = ox - o.x, dz = oz - o.z, d = Math.hypot(dx, dz), m = o.r + r;
-    if (d < m && d > 1e-4) { ox = o.x + dx / d * m; oz = o.z + dz / d * m; }
-  }
-  return [ox, oz];
-}
-
-// Distance along the route that counts for the Tide (alley points use their branch point).
-export function routeS(world, x, z) {
-  for (const a of world.alleys) {
-    const rx = x - a.ox, rz = z - a.oz;
-    const al = rx * a.ux + rz * a.uz, ac = rx * a.tx + rz * a.tz;
-    if (al > HALF_W * 0.8 && al <= a.len + 1 && Math.abs(ac) <= a.hw + 0.5) return a.s;
-  }
-  const pd = Math.hypot(x - world.plaza.x, z - world.plaza.z);
-  if (pd < world.plaza.r + 0.5) return world.route.L + 4;
-  return world.route.project(x, z).s;
+// which block (index) a point belongs to for the map: the block whose rectangle (grown by half a street) contains it
+export function blockAt(world, x, z) {
+  const p = world.pitch, S = world.S;
+  const c = Math.max(0, Math.min(world.N - 1, Math.floor((x - S / 2) / p)));
+  const r = Math.max(0, Math.min(world.N - 1, Math.floor((z - S / 2) / p)));
+  return r * world.N + c;
 }

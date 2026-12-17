@@ -11,7 +11,7 @@ export const U = {
   uLN: { value: 0 },
   uBeamA: { value: new THREE.Vector4() },       // ox, oz, dx, dz
   uBeamB: { value: new THREE.Vector4(15, 0.96, 0, 0) }, // range, cosHalf, on, -
-  uTide: { value: new THREE.Vector4(0, -100, 0, 1) },   // front x, z, dir x, z (dir points ahead, into safety)
+  uLC: { value: new Float32Array(MAXL) },      // per light: > 0 connected (value = reclaimed halo radius), -1 cut off, 0 player
   uFlash: { value: new Float32Array(16) },      // 4 x (x, z, radius, alpha)
   uStand: { value: new THREE.Vector4(0, 0, 0, 0) }, // beacon stand ring: x, z, radius, strength (0 = hidden)
   uTime: { value: 0 },
@@ -25,6 +25,7 @@ export const U = {
   cWall: { value: hexVec3(P.wall) }, cRoof: { value: hexVec3(P.roof) },
   cWallDim: { value: hexVec3(P.wallDim) }, cWallLit: { value: hexVec3(P.wallLit) }, cWallBlaze: { value: hexVec3(P.wallBlazing) },
   cWin: { value: hexVec3(P.windowLit) },
+  cRecl: { value: hexVec3(P.reclaimed) }, cCut: { value: hexVec3(P.cutRing) },
 };
 
 const COMMON = /* glsl */`
@@ -33,7 +34,7 @@ uniform vec4 uL[MAXL];
 uniform int uLN;
 uniform vec4 uBeamA;
 uniform vec4 uBeamB;
-uniform vec4 uTide;
+uniform float uLC[MAXL];
 uniform vec4 uFlash[4];
 uniform vec4 uStand;
 uniform float uTime;
@@ -42,7 +43,7 @@ uniform vec3 uFogCol;
 uniform float uFogDen;
 uniform float uOilLow;
 uniform vec3 cDark0, cDark1, cDeep, cDim, cLit, cBlaze, cRing, cRingB;
-uniform vec3 cWall, cRoof, cWallDim, cWallLit, cWallBlaze, cWin;
+uniform vec3 cWall, cRoof, cWallDim, cWallLit, cWallBlaze, cWin, cRecl, cCut;
 
 float hash12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
@@ -59,9 +60,10 @@ bool inBeamG(vec2 p){
 
 // THE light rule (mirror of light.js / BlazingRule.cs). h = height above ground for walls.
 // ring = dashed ring mask at band edges (ground only).
-float lightField(vec2 p, float h, bool rings, float aa, out float ring, out float ringPlayer){
+// recl = 1 inside a connected source's reclaimed halo (the chain's ground); ringCut = the ring belongs to a cut-off light
+float lightField(vec2 p, float h, bool rings, float aa, out float ring, out float ringPlayer, out float recl, out float ringCut){
   int worldLit = 0; bool playerLit = false; float highest = 0.0;
-  ring = 0.0; ringPlayer = 0.0;
+  ring = 0.0; ringPlayer = 0.0; recl = 0.0; ringCut = 0.0;
   for (int i = 0; i < MAXL; i++){
     if (i >= uLN) break;
     vec4 L = uL[i];
@@ -70,6 +72,8 @@ float lightField(vec2 p, float h, bool rings, float aa, out float ring, out floa
     if (h > 0.0) d = sqrt(d*d + h*h);
     if (d <= L.z){ highest = 2.0; if (i == 0) playerLit = true; else worldLit++; }
     else if (d <= L.w){ highest = max(highest, 1.0); }
+    float lc = uLC[i];
+    if (lc > 0.0 && d <= lc) recl = 1.0;
     if (rings){
       float e1 = abs(d - L.z), e2 = abs(d - L.w);
       float w = (i == 0 ? 0.075 : 0.055) + aa * 0.6;
@@ -82,6 +86,7 @@ float lightField(vec2 p, float h, bool rings, float aa, out float ring, out floa
         float r2 = (1.0 - smoothstep(w, w + aa, e2)) * step(0.5, fract(a * n2 - spin)) * 0.8;
         float r = max(r1, r2);
         if (i == 0) ringPlayer = max(ringPlayer, r);
+        if (lc < 0.0 && r > ring) ringCut = 1.0; else if (r > ring) ringCut = 0.0;
         ring = max(ring, r);
       }
     }
@@ -91,7 +96,6 @@ float lightField(vec2 p, float h, bool rings, float aa, out float ring, out floa
   return (highest >= 2.0 && owners >= 2.0) ? 3.0 : highest;
 }
 
-float tideBehind(vec2 p){ return dot(p - uTide.xy, uTide.zw) - (fbm(p * 0.35 + vec2(uTime * 0.2, 0.0)) - 0.35) * 3.5; } // < 0 = inside the Tide (ragged tendrils)
 
 vec3 applyFog(vec3 col, vec3 wp, float lvl){
   float d = length(wp - uCam);
@@ -123,15 +127,17 @@ float cobble(vec2 p, float aa, out float tone){
 void main(){
   vec2 p = vW.xz;
   float aa = length(fwidth(p));
-  float ring, ringP;
-  float lvl = lightField(p, 0.0, true, aa, ring, ringP);
-  float tin = tideBehind(p) < 0.0 ? 1.0 : 0.0;
+  float ring, ringP, recl, ringCut;
+  float lvl = lightField(p, 0.0, true, aa, ring, ringP, recl, ringCut);
 
-  // smog in the dark: posterised, slowly crawling
+  // the Murk's ground: teal smog, posterised, crawling, with darker tendrils.
+  // Reclaimed ground (inside the chain's light halo): warm, still dark, no smog.
   float n = fbm(p * 0.11 + vec2(uTime * 0.035, -uTime * 0.025));
   float n2 = fbm(p * 0.3 - vec2(uTime * 0.06, uTime * 0.02));
   vec3 dark = mix(cDark0, cDark1, step(0.53, n + n2 * 0.15));
-  dark = mix(dark, cDeep, tin * (0.75 + 0.25 * step(0.5, n2)));
+  float tendril = step(0.62, fbm(p * 0.18 + vec2(-uTime * 0.05, uTime * 0.04) + n2));
+  dark = mix(dark, cDeep, tendril * 0.6 * (1.0 - recl));
+  dark = mix(dark, cRecl * (0.92 + 0.16 * step(0.5, n)) + vec3(0.03, 0.018, 0.0) * step(0.6, vnoise(p * 0.07)), recl);
 
   vec3 col = lvl < 0.5 ? dark : (lvl < 1.5 ? cDim : (lvl < 2.5 ? cLit : cBlaze));
   // slight painterly variation inside bands
@@ -139,12 +145,12 @@ void main(){
 
   float tone;
   float c = cobble(p, aa, tone);
-  float cobAmt = (lvl < 0.5 ? 0.25 : (lvl < 1.5 ? 0.35 : 0.4)) * (1.0 - smoothstep(0.08, 0.3, aa));
+  float cobAmt = (lvl < 0.5 ? mix(0.25, 0.55, recl) : (lvl < 1.5 ? 0.35 : 0.4)) * (1.0 - smoothstep(0.08, 0.3, aa));
   if (lvl > 2.5) col = mix(col, vec3(1.0, 0.97, 0.88), (1.0 - c) * 0.8 * (1.0 - smoothstep(0.08, 0.3, aa)));
   else col *= mix(1.0, mix(0.55, 1.0, c) * (0.92 + 0.12 * tone), cobAmt);
 
   // dashed rings at band edges (the player's own ring reads as health)
-  vec3 rc = lvl >= 2.5 ? cRingB : cRing;
+  vec3 rc = ringCut > 0.5 ? cCut * (0.7 + 0.3 * sin(uTime * 12.0)) : (lvl >= 2.5 ? cRingB : cRing);
   float rp = ringP * (1.0 - uOilLow * 0.6 * step(0.5, fract(uTime * 4.0)));
   col = mix(col, rc * (lvl < 0.5 ? 0.8 : 1.15), max(ring * 0.85, rp));
 
@@ -176,16 +182,16 @@ const WALL_FRAG = COMMON + /* glsl */`
 varying vec3 vW; varying vec3 vN; varying vec2 vUv;
 void main(){
   float h = max(0.0, vW.y - 0.4) * 1.6;
-  float ring, ringP;
-  float lvl = lightField(vW.xz, h, false, 0.0, ring, ringP);
+  float ring, ringP, recl, ringCut;
+  float lvl = lightField(vW.xz, h, false, 0.0, ring, ringP, recl, ringCut);
   vec3 base = vN.y > 0.5 ? cRoof : cWall * (0.82 + 0.25 * abs(vN.x));
   // painted plank / timber hint
   base *= 0.92 + 0.08 * step(0.5, fract(vW.y * 0.37 + floor(vW.x * 0.25 + vW.z * 0.25) * 0.5));
   float shade = (0.82 + 0.25 * abs(vN.x)) * (0.92 + 0.08 * step(0.5, fract(vW.y * 0.37 + floor(vW.x * 0.25 + vW.z * 0.25) * 0.5)));
   vec3 col = lvl < 0.5 ? base : (lvl < 1.5 ? cWallDim : (lvl < 2.5 ? cWallLit : cWallBlaze)) * (lvl < 0.5 ? 1.0 : shade);
   if (lvl > 0.5 && vN.y > 0.5) col = mix(col, base, 0.5);
-  float tin = tideBehind(vW.xz) < 0.0 ? 1.0 : 0.0;
-  col = mix(col, cDeep, tin * 0.7 * (lvl < 1.5 ? 1.0 : 0.3));
+  // walls on the Murk's ground sink into the smog; reclaimed walls warm a touch
+  if (lvl < 0.5) col = mix(col, recl > 0.5 ? cRecl * 1.3 : cDeep, recl > 0.5 ? 0.25 : 0.35);
   col = applyFog(col, vW, lvl);
   gl_FragColor = vec4(col, 1.0);
 }`;
@@ -209,7 +215,6 @@ void main(){
   float bars = clamp(frame + mull, 0.0, 1.0);
   vec3 col;
   float glow = 0.0;
-  float tin = tideBehind(vW.xz) < 0.0 ? 1.0 : 0.0;
   if (s < 0.5){ // dark window, a cold glint so it reads as "dark, waiting"
     col = mix(vec3(0.03, 0.07, 0.08), vec3(0.09, 0.19, 0.2), smoothstep(0.2, 1.0, u.y + u.x * 0.3));
     col = mix(col, vec3(0.02, 0.03, 0.035), bars);
@@ -233,11 +238,10 @@ void main(){
     col = mix(col, vec3(0.02), frame);
   } else {
     col = vec3(0.07, 0.045, 0.03) * (0.8 + 0.3 * step(0.5, fract(u.x * 3.0)));
-    float ring, ringP;
-    float lvl = lightField(vW.xz, max(0.0, vW.y - 0.4), false, 0.0, ring, ringP);
+    float ring, ringP, recl, ringCut;
+    float lvl = lightField(vW.xz, max(0.0, vW.y - 0.4), false, 0.0, ring, ringP, recl, ringCut);
     if (lvl > 0.5) col *= 1.0 + lvl * 0.9;
   }
-  if (glow < 0.5) col = mix(col, cDeep, tin * 0.6);
   float lvlFog = glow > 0.5 ? 2.5 : 0.0;
   col = applyFog(col, vW, lvlFog);
   gl_FragColor = vec4(col, 1.0);
