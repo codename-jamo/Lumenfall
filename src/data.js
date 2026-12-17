@@ -301,7 +301,7 @@ export const DATA = {
       ['The Hearth', 'Safe, but it burns lower every minute. Only the beacon brings dawn. Out of lamps? Wait in its light and it spares you one.'],
     ],
     blazingRule: 'Your ring and your beam count as ONE light, so they never make Blazing alone. Add a lamp, a street lamp, a saved house or the beacon.',
-    goal: 'Goal: push your chain of light from the Hearth to the beacon (\u2737 on the map, top right). Hold E/USE to light it: it fills only while connected, and you hold its ring ~30 s. Three nights, then the harbour.',
+    goal: 'Goal: push your chain of light from the Hearth to the beacon (\u2737 at the top of the map). Hold E/USE to light it: it fills only while connected, and you hold its ring ~30 s. Three nights, then the harbour.',
     houses: 'Houses (\u25C7 on the map): hold E/USE at the door lantern to save one: full oil, +1 lamp, and the house becomes a strong light in your chain. More saved = more cards at dawn. Snuffers can put out a dark house (\u2715): each one comes back as an extra Murk at the beacon.',
     oil: 'Oil is your health and the size of your ring.',
     enemies: {

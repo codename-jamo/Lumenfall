@@ -372,14 +372,15 @@ const mapCache = new WeakMap();
 function drawMap(G, cv, big) {
   const W = G.world; if (!W || !cv || !W.nav) return;
   const c = cv.getContext('2d'), S = cv.width, E = W.E, k = S / E;
-  const X = (x) => x * k, Y = (z) => S - z * k;
+  // Map is north-up (beacon side = +z at the top). Facing +z your right hand is -x, so x runs right-to-left.
+  const X = (x) => S - x * k, Y = (z) => S - z * k;
   const nav = W.nav, n = nav.n;
   // ground cells (offscreen n x n image)
   let m = mapCache.get(W);
   if (!m) { const off = document.createElement('canvas'); off.width = off.height = n; m = { off, img: off.getContext('2d').createImageData(n, n) }; mapCache.set(W, m); }
   const d = m.img.data, R = G.chain.reclaimedCells;
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    const cell = j * n + i, o = ((n - 1 - j) * n + i) * 4;
+    const cell = j * n + i, o = ((n - 1 - j) * n + (n - 1 - i)) * 4;
     if (nav.walk[cell]) {
       if (R && R[cell]) { d[o] = 150; d[o + 1] = 98; d[o + 2] = 38; } else { d[o] = 22; d[o + 1] = 52; d[o + 2] = 52; }
       d[o + 3] = 255;
@@ -388,7 +389,7 @@ function drawMap(G, cv, big) {
   m.off.getContext('2d').putImageData(m.img, 0, 0);
   c.clearRect(0, 0, S, S);
   c.fillStyle = 'rgba(4,12,14,0.86)'; c.fillRect(0, 0, S, S);
-  for (const w of W.water) { c.fillStyle = '#071a22'; c.fillRect(X(w.x0), Y(w.z1), (w.x1 - w.x0) * k, (w.z1 - w.z0) * k); }
+  for (const w of W.water) { c.fillStyle = '#071a22'; c.fillRect(X(w.x1), Y(w.z1), (w.x1 - w.x0) * k, (w.z1 - w.z0) * k); }
   c.imageSmoothingEnabled = false;
   c.drawImage(m.off, 0, 0, S, S);
   // blocks: teal -> amber by how much of the ground around them is reclaimed
@@ -398,7 +399,7 @@ function drawMap(G, cv, big) {
     const r = Math.round(30 + (192 - 30) * f), g = Math.round(64 + (127 - 64) * f), bl = Math.round(62 + (44 - 62) * f);
     c.fillStyle = b.kind === 'hearth' ? '#c07f2c' : `rgb(${r},${g},${bl})`;
     if (b.kind === 'plaza' || b.kind === 'beacon') c.globalAlpha = 0.45;
-    c.fillRect(X(b.x0) + pad, Y(b.z1) + pad, (b.x1 - b.x0) * k - 2 * pad, (b.z1 - b.z0) * k - 2 * pad);
+    c.fillRect(X(b.x1) + pad, Y(b.z1) + pad, (b.x1 - b.x0) * k - 2 * pad, (b.z1 - b.z0) * k - 2 * pad);
     c.globalAlpha = 1;
   }
   // links
@@ -440,7 +441,7 @@ function drawMap(G, cv, big) {
   }
   // you
   const P = G.player, fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), sz = big ? 9 : 7;
-  const px = X(P.x), py = Y(P.z), ax = fx, ay = -fz;
+  const px = X(P.x), py = Y(P.z), ax = -fx, ay = -fz;
   c.fillStyle = '#fff6dc'; c.strokeStyle = '#2a1a08'; c.lineWidth = 2;
   c.beginPath(); c.moveTo(px + ax * sz, py + ay * sz); c.lineTo(px - ax * sz * 0.6 - ay * sz * 0.55, py - ay * sz * 0.6 + ax * sz * 0.55);
   c.lineTo(px - ax * sz * 0.6 + ay * sz * 0.55, py - ay * sz * 0.6 - ax * sz * 0.55); c.closePath(); c.stroke(); c.fill();
