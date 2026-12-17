@@ -1,0 +1,383 @@
+import * as THREE from 'three';
+import { DATA } from './data.js';
+import { hexVec3 } from './util.js';
+
+export const MAXL = DATA.light.maxShaderLights;
+const P = DATA.palette;
+
+// Shared uniforms: one object, referenced by every world material, updated once per frame.
+export const U = {
+  uL: { value: new Float32Array(MAXL * 4) },   // x, z, litRadius, dimRadius. [0] = player glow
+  uLN: { value: 0 },
+  uBeamA: { value: new THREE.Vector4() },       // ox, oz, dx, dz
+  uBeamB: { value: new THREE.Vector4(15, 0.96, 0, 0) }, // range, cosHalf, on, -
+  uTide: { value: new THREE.Vector4(0, -100, 0, 1) },   // front x, z, dir x, z (dir points ahead, into safety)
+  uFlash: { value: new Float32Array(16) },      // 4 x (x, z, radius, alpha)
+  uStand: { value: new THREE.Vector4(0, 0, 0, 0) }, // beacon stand ring: x, z, radius, strength (0 = hidden)
+  uTime: { value: 0 },
+  uCam: { value: new THREE.Vector3() },
+  uFogCol: { value: hexVec3(P.fog) },
+  uFogDen: { value: DATA.fog.density },
+  uOilLow: { value: 0 },
+  cDark0: { value: hexVec3(P.dark0) }, cDark1: { value: hexVec3(P.dark1) }, cDeep: { value: hexVec3(P.deep) },
+  cDim: { value: hexVec3(P.dim) }, cLit: { value: hexVec3(P.lit) }, cBlaze: { value: hexVec3(P.blazing) },
+  cRing: { value: hexVec3(P.ring) }, cRingB: { value: hexVec3(P.ringBlaze) },
+  cWall: { value: hexVec3(P.wall) }, cRoof: { value: hexVec3(P.roof) },
+  cWallDim: { value: hexVec3(P.wallDim) }, cWallLit: { value: hexVec3(P.wallLit) }, cWallBlaze: { value: hexVec3(P.wallBlazing) },
+  cWin: { value: hexVec3(P.windowLit) },
+};
+
+const COMMON = /* glsl */`
+#define MAXL ${MAXL}
+uniform vec4 uL[MAXL];
+uniform int uLN;
+uniform vec4 uBeamA;
+uniform vec4 uBeamB;
+uniform vec4 uTide;
+uniform vec4 uFlash[4];
+uniform vec4 uStand;
+uniform float uTime;
+uniform vec3 uCam;
+uniform vec3 uFogCol;
+uniform float uFogDen;
+uniform float uOilLow;
+uniform vec3 cDark0, cDark1, cDeep, cDim, cLit, cBlaze, cRing, cRingB;
+uniform vec3 cWall, cRoof, cWallDim, cWallLit, cWallBlaze, cWin;
+
+float hash12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+  return mix(mix(hash12(i), hash12(i+vec2(1,0)), f.x), mix(hash12(i+vec2(0,1)), hash12(i+vec2(1,1)), f.x), f.y); }
+float fbm(vec2 p){ float s = 0.0, a = 0.5; for(int i=0;i<4;i++){ s += a*vnoise(p); p = p*2.03 + 17.1; a *= 0.5; } return s; }
+
+bool inBeamG(vec2 p){
+  if (uBeamB.z < 0.5) return false;
+  vec2 d = p - uBeamA.xy; float l = length(d);
+  if (l > uBeamB.x) return false;
+  if (l < 0.3) return true;
+  return dot(d / l, uBeamA.zw) >= uBeamB.y;
+}
+
+// THE light rule (mirror of light.js / BlazingRule.cs). h = height above ground for walls.
+// ring = dashed ring mask at band edges (ground only).
+float lightField(vec2 p, float h, bool rings, float aa, out float ring, out float ringPlayer){
+  int worldLit = 0; bool playerLit = false; float highest = 0.0;
+  ring = 0.0; ringPlayer = 0.0;
+  for (int i = 0; i < MAXL; i++){
+    if (i >= uLN) break;
+    vec4 L = uL[i];
+    vec2 dp = p - L.xy;
+    float d = length(dp);
+    if (h > 0.0) d = sqrt(d*d + h*h);
+    if (d <= L.z){ highest = 2.0; if (i == 0) playerLit = true; else worldLit++; }
+    else if (d <= L.w){ highest = max(highest, 1.0); }
+    if (rings){
+      float e1 = abs(d - L.z), e2 = abs(d - L.w);
+      float w = (i == 0 ? 0.075 : 0.055) + aa * 0.6;
+      if (min(e1, e2) < w + aa){
+        float a = atan(dp.y, dp.x) * 0.15915494 + 0.5;
+        float spin = (i == 0) ? uTime * 0.015 : 0.0;
+        float n1 = max(6.0, floor(6.2831853 * L.z / 0.95 + 0.5));
+        float n2 = max(6.0, floor(6.2831853 * L.w / 0.95 + 0.5));
+        float r1 = (1.0 - smoothstep(w, w + aa, e1)) * step(0.42, fract(a * n1 + spin));
+        float r2 = (1.0 - smoothstep(w, w + aa, e2)) * step(0.5, fract(a * n2 - spin)) * 0.8;
+        float r = max(r1, r2);
+        if (i == 0) ringPlayer = max(ringPlayer, r);
+        ring = max(ring, r);
+      }
+    }
+  }
+  if (inBeamG(p)) { highest = max(highest, 2.0); playerLit = true; }
+  float owners = float(worldLit) + (playerLit ? 1.0 : 0.0);
+  return (highest >= 2.0 && owners >= 2.0) ? 3.0 : highest;
+}
+
+float tideBehind(vec2 p){ return dot(p - uTide.xy, uTide.zw) - (fbm(p * 0.35 + vec2(uTime * 0.2, 0.0)) - 0.35) * 3.5; } // < 0 = inside the Tide (ragged tendrils)
+
+vec3 applyFog(vec3 col, vec3 wp, float lvl){
+  float d = length(wp - uCam);
+  float den = uFogDen * (lvl >= 2.0 ? 0.55 : 1.0);
+  float f = 1.0 - exp(-d * d * den * den);
+  return mix(col, uFogCol, clamp(f, 0.0, 1.0));
+}
+`;
+
+const WORLD_VERT = /* glsl */`
+varying vec3 vW; varying vec3 vN; varying vec2 vUv;
+void main(){
+  vec4 w = modelMatrix * vec4(position, 1.0);
+  vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal); vUv = uv;
+  gl_Position = projectionMatrix * viewMatrix * w;
+}`;
+
+const GROUND_FRAG = COMMON + /* glsl */`
+varying vec3 vW; varying vec3 vN; varying vec2 vUv;
+float cobble(vec2 p, float aa, out float tone){
+  vec2 q = p * vec2(1.45, 2.1);
+  float row = floor(q.y);
+  q.x += row * 0.5 + hash12(vec2(row, 3.0)) * 0.35;
+  vec2 id = floor(q); vec2 f = fract(q);
+  tone = hash12(id);
+  float e = min(min(f.x, 1.0 - f.x) / 1.45, min(f.y, 1.0 - f.y) / 2.1);
+  return smoothstep(0.015, 0.045 + aa, e);
+}
+void main(){
+  vec2 p = vW.xz;
+  float aa = length(fwidth(p));
+  float ring, ringP;
+  float lvl = lightField(p, 0.0, true, aa, ring, ringP);
+  float tin = tideBehind(p) < 0.0 ? 1.0 : 0.0;
+
+  // smog in the dark: posterised, slowly crawling
+  float n = fbm(p * 0.11 + vec2(uTime * 0.035, -uTime * 0.025));
+  float n2 = fbm(p * 0.3 - vec2(uTime * 0.06, uTime * 0.02));
+  vec3 dark = mix(cDark0, cDark1, step(0.53, n + n2 * 0.15));
+  dark = mix(dark, cDeep, tin * (0.75 + 0.25 * step(0.5, n2)));
+
+  vec3 col = lvl < 0.5 ? dark : (lvl < 1.5 ? cDim : (lvl < 2.5 ? cLit : cBlaze));
+  // slight painterly variation inside bands
+  col *= 0.95 + 0.1 * vnoise(p * 0.5);
+
+  float tone;
+  float c = cobble(p, aa, tone);
+  float cobAmt = (lvl < 0.5 ? 0.25 : (lvl < 1.5 ? 0.35 : 0.4)) * (1.0 - smoothstep(0.08, 0.3, aa));
+  if (lvl > 2.5) col = mix(col, vec3(1.0, 0.97, 0.88), (1.0 - c) * 0.8 * (1.0 - smoothstep(0.08, 0.3, aa)));
+  else col *= mix(1.0, mix(0.55, 1.0, c) * (0.92 + 0.12 * tone), cobAmt);
+
+  // dashed rings at band edges (the player's own ring reads as health)
+  vec3 rc = lvl >= 2.5 ? cRingB : cRing;
+  float rp = ringP * (1.0 - uOilLow * 0.6 * step(0.5, fract(uTime * 4.0)));
+  col = mix(col, rc * (lvl < 0.5 ? 0.8 : 1.15), max(ring * 0.85, rp));
+
+  // the beacon stand ring: a wide double dashed line, marching, so you know where to stand
+  if (uStand.w > 0.0) {
+    vec2 sd = p - uStand.xy; float d = length(sd);
+    float ang = atan(sd.y, sd.x);
+    float dash = step(0.45, fract(ang * uStand.z * 0.5 / 3.14159 - uTime * 0.25));
+    float l1 = 1.0 - smoothstep(0.08, 0.16 + aa, abs(d - uStand.z));
+    float l2 = 1.0 - smoothstep(0.04, 0.08 + aa, abs(d - uStand.z + 0.45));
+    col = mix(col, vec3(1.0, 0.86, 0.55), uStand.w * max(l1 * dash, l2 * 0.7));
+  }
+
+  // Blazing burst flashes
+  for (int i = 0; i < 4; i++){
+    vec4 F = uFlash[i];
+    if (F.w <= 0.0) continue;
+    float d = length(p - F.xy);
+    float disc = 1.0 - smoothstep(F.z * 0.85, F.z, d);
+    float edge = 1.0 - smoothstep(0.0, 0.25 + aa, abs(d - F.z));
+    col = mix(col, vec3(1.0, 0.97, 0.85), F.w * max(disc * 0.7, edge));
+  }
+
+  col = applyFog(col, vW, lvl);
+  gl_FragColor = vec4(col, 1.0);
+}`;
+
+const WALL_FRAG = COMMON + /* glsl */`
+varying vec3 vW; varying vec3 vN; varying vec2 vUv;
+void main(){
+  float h = max(0.0, vW.y - 0.4) * 1.6;
+  float ring, ringP;
+  float lvl = lightField(vW.xz, h, false, 0.0, ring, ringP);
+  vec3 base = vN.y > 0.5 ? cRoof : cWall * (0.82 + 0.25 * abs(vN.x));
+  // painted plank / timber hint
+  base *= 0.92 + 0.08 * step(0.5, fract(vW.y * 0.37 + floor(vW.x * 0.25 + vW.z * 0.25) * 0.5));
+  float shade = (0.82 + 0.25 * abs(vN.x)) * (0.92 + 0.08 * step(0.5, fract(vW.y * 0.37 + floor(vW.x * 0.25 + vW.z * 0.25) * 0.5)));
+  vec3 col = lvl < 0.5 ? base : (lvl < 1.5 ? cWallDim : (lvl < 2.5 ? cWallLit : cWallBlaze)) * (lvl < 0.5 ? 1.0 : shade);
+  if (lvl > 0.5 && vN.y > 0.5) col = mix(col, base, 0.5);
+  float tin = tideBehind(vW.xz) < 0.0 ? 1.0 : 0.0;
+  col = mix(col, cDeep, tin * 0.7 * (lvl < 1.5 ? 1.0 : 0.3));
+  col = applyFog(col, vW, lvl);
+  gl_FragColor = vec4(col, 1.0);
+}`;
+
+const GLASS_VERT = /* glsl */`
+attribute float aState; attribute float aSeed;
+varying vec3 vW; varying vec2 vUv; varying float vState; varying float vSeed;
+void main(){
+  vec4 w = modelMatrix * vec4(position, 1.0);
+  vW = w.xyz; vUv = uv; vState = aState; vSeed = aSeed;
+  gl_Position = projectionMatrix * viewMatrix * w;
+}`;
+// states: 0 dark (savable), 1 lit (saved), 2 lost, 3 boarded/background, 4 lamp lit, 5 lamp dead, 6 door
+const GLASS_FRAG = COMMON + /* glsl */`
+varying vec3 vW; varying vec2 vUv; varying float vState; varying float vSeed;
+void main(){
+  float s = floor(vState + 0.5);
+  vec2 u = vUv;
+  float frame = step(u.x, 0.08) + step(0.92, u.x) + step(u.y, 0.07) + step(0.93, u.y);
+  float mull = step(abs(u.x - 0.5), 0.035) + step(abs(u.y - 0.55), 0.03);
+  float bars = clamp(frame + mull, 0.0, 1.0);
+  vec3 col;
+  float glow = 0.0;
+  float tin = tideBehind(vW.xz) < 0.0 ? 1.0 : 0.0;
+  if (s < 0.5){ // dark window, a cold glint so it reads as "dark, waiting"
+    col = mix(vec3(0.03, 0.07, 0.08), vec3(0.09, 0.19, 0.2), smoothstep(0.2, 1.0, u.y + u.x * 0.3));
+    col = mix(col, vec3(0.02, 0.03, 0.035), bars);
+  } else if (s < 1.5){
+    float fl = 0.9 + 0.1 * sin(uTime * (3.0 + vSeed * 4.0) + vSeed * 40.0);
+    col = mix(cWin * fl, vec3(1.0, 0.93, 0.7), smoothstep(0.6, 0.0, length(u - vec2(0.5, 0.35))) * 0.6);
+    col = mix(col, vec3(0.16, 0.08, 0.03), bars);
+    glow = 1.0;
+  } else if (s < 2.5){ // lost: murk-filled
+    col = mix(vec3(0.0, 0.02, 0.025), vec3(0.03, 0.12, 0.11), fbm(u * 3.0 + uTime * 0.3));
+    col = mix(col, vec3(0.0), bars);
+  } else if (s < 3.5){
+    col = mix(vec3(0.035, 0.06, 0.065), vec3(0.02, 0.035, 0.04), bars);
+    col *= 0.8 + 0.4 * step(0.5, fract(u.y * 4.0));
+  } else if (s < 4.5){
+    col = mix(vec3(1.0, 0.85, 0.5), vec3(1.0, 0.98, 0.9), smoothstep(0.7, 0.0, abs(u.y - 0.5) * 2.0));
+    col = mix(col, vec3(0.2, 0.12, 0.05), frame * 0.8);
+    glow = 1.0;
+  } else if (s < 5.5){
+    col = mix(vec3(0.05, 0.09, 0.1), vec3(0.1, 0.17, 0.18), u.y);
+    col = mix(col, vec3(0.02), frame);
+  } else {
+    col = vec3(0.07, 0.045, 0.03) * (0.8 + 0.3 * step(0.5, fract(u.x * 3.0)));
+    float ring, ringP;
+    float lvl = lightField(vW.xz, max(0.0, vW.y - 0.4), false, 0.0, ring, ringP);
+    if (lvl > 0.5) col *= 1.0 + lvl * 0.9;
+  }
+  if (glow < 0.5) col = mix(col, cDeep, tin * 0.6);
+  float lvlFog = glow > 0.5 ? 2.5 : 0.0;
+  col = applyFog(col, vW, lvlFog);
+  gl_FragColor = vec4(col, 1.0);
+}`;
+
+const ENEMY_VERT = /* glsl */`
+attribute float aGlow;
+varying vec3 vW; varying vec3 vC; varying float vG; varying vec3 vN;
+void main(){
+  vec4 w = modelMatrix * vec4(position, 1.0);
+  vW = w.xyz; vC = color; vG = aGlow; vN = normalize(mat3(modelMatrix) * normal);
+  gl_Position = projectionMatrix * viewMatrix * w;
+}`;
+const ENEMY_FRAG = COMMON + /* glsl */`
+uniform vec3 uGlowCol; uniform float uFlashE; uniform float uLvl; uniform float uAlpha; uniform float uHot;
+varying vec3 vW; varying vec3 vC; varying float vG; varying vec3 vN;
+void main(){
+  vec3 body = vC * (0.6 + 0.3 * uLvl);
+  // amber rim when standing in light: flat cut-out look
+  float rim = 1.0 - abs(dot(vN, normalize(uCam - vW)));
+  if (uLvl > 1.5) body = mix(body, cLit * 0.7, step(0.62, rim) * 0.8);
+  if (uLvl > 2.5) body = mix(body, cBlaze, step(0.55, rim));
+  // cold teal rim in Dark/Dim so silhouettes read against the smog
+  if (uLvl < 1.5) body = mix(body, vec3(0.184, 0.431, 0.4), step(0.7, rim) * 0.6);
+  vec3 col = mix(body, uGlowCol * (1.0 + uHot), vG);
+  // hit flash only on the rim and glow parts: the body stays a dark cut-out
+  col = mix(col, vec3(1.0, 0.95, 0.8), uFlashE * max(step(0.55, rim), vG));
+  col = mix(col, applyFog(col, vW, uLvl), vG > 0.5 ? 0.15 : 0.45);
+  if (uAlpha < 1.0 && hash12(gl_FragCoord.xy) > uAlpha) discard;
+  gl_FragColor = vec4(col, 1.0);
+}`;
+
+const TIDE_VERT = /* glsl */`
+varying vec2 vUv; varying vec3 vW;
+void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
+const TIDE_FRAG = COMMON + /* glsl */`
+uniform float uLayer; uniform float uOpacity;
+varying vec2 vUv; varying vec3 vW;
+void main(){
+  vec2 u = vUv;
+  float t = uTime * (0.9 + uLayer * 0.25);
+  vec2 q = vec2(u.x * 5.0 + uLayer * 3.1, u.y * 2.2 - t * 0.22);
+  float w = fbm(q + vec2(t * 0.05, 0.0));
+  float n = fbm(q * 1.3 + w * 2.2 + vec2(-t * 0.08, t * 0.1));
+  float top = 0.55 + 0.4 * n - uLayer * 0.04;
+  float a = smoothstep(top + 0.02, top - 0.12, u.y);
+  a *= smoothstep(0.0, 0.08, u.x) * smoothstep(1.0, 0.92, u.x);
+  float n2 = fbm(q * 2.7 - w * 1.4 + vec2(t * 0.12, -t * 0.05));
+  float tone = floor((n * 0.75 + n2 * 0.5 + (1.0 - u.y) * 0.15) * 4.0) / 4.0;
+  vec3 col = mix(vec3(0.006, 0.02, 0.024), vec3(0.05, 0.15, 0.15), clamp(tone - 0.25, 0.0, 1.0));
+  // billow edges catch a sickly teal: flat graphic lobes
+  float lobe = smoothstep(0.05, 0.0, abs(fract((n * 0.75 + n2 * 0.5) * 4.0) - 0.02));
+  col = mix(col, vec3(0.12, 0.32, 0.3), lobe * 0.6 * (1.0 - u.y * 0.5));
+  col = mix(col, vec3(0.22, 0.52, 0.47), smoothstep(0.06, 0.0, abs(u.y - top + 0.03)) * 0.75);
+  // eyes: rare pairs of cold points that blink, deep inside the wall (front layers only)
+  if (uLayer < 2.5 && a > 0.8) {
+    vec2 cell = vec2(u.x * 14.0, u.y * 6.0 + uLayer * 0.37);
+    vec2 id = floor(cell);
+    float h = hash12(id + uLayer * 17.0);
+    if (h > 0.93) {
+      vec2 p = (fract(cell) - 0.5) * vec2(4.0, 3.0) - vec2((h - 0.965) * 20.0, 0.0);
+      float d = min(length(p - vec2(-0.26, 0.0)), length(p - vec2(0.26, 0.0)));
+      float open = step(0.15, fract(uTime * 0.3 + h * 7.0));
+      col = mix(col, vec3(0.56, 0.97, 0.89), step(d, 0.13) * open);
+    }
+  }
+  float d = length(vW - uCam);
+  col = mix(col, uFogCol * 0.5, clamp(d * 0.006, 0.0, 0.4));
+  gl_FragColor = vec4(col, a * uOpacity);
+}`;
+
+const POINTS_VERT = /* glsl */`
+attribute float aSize; attribute vec4 aColor;
+varying vec4 vC;
+uniform float uScale;
+void main(){
+  vC = aColor;
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  gl_PointSize = aSize * uScale / max(0.2, -mv.z);
+  gl_Position = projectionMatrix * mv;
+}`;
+const POINTS_FRAG = /* glsl */`
+varying vec4 vC; uniform float uSoft;
+void main(){
+  vec2 d = gl_PointCoord - 0.5;
+  float r = length(d) * 2.0;
+  float a = uSoft > 0.5 ? pow(max(0.0, 1.0 - r), 1.6) : (1.0 - smoothstep(0.75, 1.0, r));
+  if (a <= 0.01) discard;
+  gl_FragColor = vec4(vC.rgb, vC.a * a);
+}`;
+
+const BEAM_VERT = /* glsl */`
+varying vec2 vUv; varying vec3 vNv; varying vec3 vPv;
+void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); vPv = mv.xyz; vNv = normalize(normalMatrix * normal); gl_Position = projectionMatrix * mv; }`;
+const BEAM_FRAG = /* glsl */`
+uniform float uOn; uniform float uTimeB; uniform float uHeat; uniform float uInner;
+varying vec2 vUv; varying vec3 vNv; varying vec3 vPv;
+void main(){
+  float along = 1.0 - vUv.y; // 1 at lantern, 0 at far end
+  float face = abs(dot(normalize(vNv), normalize(-vPv)));
+  // visible from the apex too (seen from inside the cone the faces are edge-on)
+  float a = pow(along, 1.5) * mix(0.25, 1.0, face) * smoothstep(1.0, 0.85, along);
+  float streak = 0.75 + 0.25 * sin(vUv.x * 60.0 + uTimeB * 9.0);
+  vec3 col = uInner > 0.5 ? vec3(1.0, 0.957, 0.839) : mix(vec3(1.0, 0.62, 0.22), vec3(1.0, 0.95, 0.78), along);
+  col = mix(col, vec3(1.0, 0.478, 0.227), uHeat * uHeat * 0.75);
+  gl_FragColor = vec4(col * streak, a * (uInner > 0.5 ? 0.6 : 0.4) * uOn);
+}`;
+
+export function groundMaterial() {
+  return new THREE.ShaderMaterial({ uniforms: U, vertexShader: WORLD_VERT, fragmentShader: GROUND_FRAG });
+}
+export function wallMaterial() {
+  return new THREE.ShaderMaterial({ uniforms: U, vertexShader: WORLD_VERT, fragmentShader: WALL_FRAG });
+}
+export function glassMaterial() {
+  return new THREE.ShaderMaterial({ uniforms: U, vertexShader: GLASS_VERT, fragmentShader: GLASS_FRAG });
+}
+export function enemyMaterial(glowHex) {
+  const own = {
+    uGlowCol: { value: new THREE.Color(glowHex) }, uFlashE: { value: 0 }, uLvl: { value: 0 }, uAlpha: { value: 1 }, uHot: { value: 0 },
+  };
+  return new THREE.ShaderMaterial({ uniforms: { ...U, ...own }, vertexShader: ENEMY_VERT, fragmentShader: ENEMY_FRAG, vertexColors: true });
+}
+export function tideMaterial(layer, opacity) {
+  return new THREE.ShaderMaterial({
+    uniforms: { ...U, uLayer: { value: layer }, uOpacity: { value: opacity } },
+    vertexShader: TIDE_VERT, fragmentShader: TIDE_FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  });
+}
+export function pointsMaterial(additive, soft = true) {
+  return new THREE.ShaderMaterial({
+    uniforms: { uScale: { value: 300 }, uSoft: { value: soft ? 1 : 0 } },
+    vertexShader: POINTS_VERT, fragmentShader: POINTS_FRAG, transparent: true, depthWrite: false,
+    blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+  });
+}
+export function beamMaterial() {
+  return new THREE.ShaderMaterial({
+    uniforms: { uOn: { value: 0 }, uTimeB: U.uTime, uHeat: { value: 0 }, uInner: { value: 0 } },
+    vertexShader: BEAM_VERT, fragmentShader: BEAM_FRAG, transparent: true, depthWrite: false,
+    blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+  });
+}

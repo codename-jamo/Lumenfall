@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>The Lamplighters (design probe)</title>
+<meta name="claude:search" content="A first-person gaslamp game prototype. You carry a lantern through a dark city street, relight street lamps, save houses and burn shadow creatures with your beam while a wall of dark smog chases you. Flat amber and teal art. A light-versus-dark action roguelite design probe.">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js" } }
+</script>
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="hud" class="hidden">
+  <div id="banner"><div class="t caps" id="night-title">Night 1</div><div class="s caps" id="night-sub">Wick Lane</div></div>
+  <canvas id="route" width="840" height="44"></canvas>
+  <div id="houses"></div>
+  <div id="standbar" class="hidden"><span id="standlbl" class="caps">Lighting the beacon</span><div class="bar"><div class="fill"></div></div></div>
+  <div id="bossbar" class="hidden"><span class="caps">The Lamp-Eater</span><div class="bar"><div class="fill"></div></div></div>
+  <svg id="crosshair" viewBox="0 0 46 46">
+    <circle id="heatarc" cx="23" cy="23" r="17" fill="none" stroke="#ffcf7a" stroke-width="2.5" stroke-dasharray="0 200" transform="rotate(-90 23 23)" opacity="0.85"/>
+    <path d="M23 13v6M23 27v6M13 23h6M27 23h6" stroke="#fff0c8" stroke-width="1.6" opacity="0.85"/>
+  </svg>
+  <div id="interact" class="hidden">
+    <svg viewBox="0 0 120 120" width="120" height="120">
+      <circle cx="60" cy="60" r="44" fill="none" stroke="rgba(255,240,200,0.25)" stroke-width="5"/>
+      <circle id="intring" cx="60" cy="60" r="44" fill="none" stroke="#ffcf7a" stroke-width="5" stroke-dasharray="0 300" transform="rotate(-90 60 60)" stroke-linecap="round"/>
+    </svg>
+    <div class="lbl"><span class="key" id="intkey">E</span><span id="intlbl">Relight</span></div>
+  </div>
+  <div id="hint"></div>
+  <div id="toasts"></div>
+  <div id="lamps"><div class="row" id="lamprow"></div><div class="lbl caps" id="lamplbl">Lamps</div></div>
+  <div id="chip" class="hidden"><i class="sw"></i><b id="chipword" class="caps">Lit</b><span id="chipline"></span></div>
+  <div id="ctlstrip" class="hidden"></div>
+  <div id="debug" class="hidden"></div>
+</div>
+<div id="lowoil"></div>
+<div id="tidewarn"></div>
+<div id="vignette"></div>
+<div id="flash"></div>
+<div id="fade"></div>
+
+<div id="touch">
+  <div id="look-zone"></div>
+  <div id="stick-zone"><div id="stick-base"><div id="stick-knob"></div></div></div>
+  <div class="tbtn caps" id="btn-beam">Beam</div>
+  <div class="tbtn caps" id="btn-use">Use</div>
+  <div class="tbtn caps" id="btn-lamp">Lamp</div>
+  <div class="tbtn caps" id="btn-cycle">Type</div>
+  <div class="tbtn" id="btn-pause">II</div>
+</div>
+
+<div id="title" class="screen hidden">
+  <h1>THE LAMPLIGHTERS</h1>
+  <div class="sub caps">Relight the street before the Tide takes it</div>
+  <p>Your lantern is your weapon, your health and your territory. Relight the dead lamps, save the households in the dark,
+     and light the beacon at the end of the street. Three nights. The Murk rolls in behind you.</p>
+  <div class="opts">
+    <span>Seed</span><span><input type="text" id="seed" maxlength="12"> <button class="btn ghost" id="reseed">New</button></span>
+    <span>Kill rule</span><span class="seg" id="killrule"><button data-v="beam" class="on">Beam sears</button><button data-v="overlap">Overlap only</button></span>
+  </div>
+  <button class="btn" id="start">Light the lantern</button>
+  <div class="meta-row">
+    <button class="btn ghost" id="daily">Today's street <small id="daily-seed"></small></button>
+    <button class="btn ghost" id="open-ledger">The Ledger <small id="ledger-count"></small></button>
+  </div>
+  <a class="btn ghost mini feedback" id="fb-title" href="https://github.com/codename-jamo/Lumenfall/issues/new?labels=feedback" target="_blank" rel="noopener">Send feedback</a>
+  <div id="pacts" class="hidden">
+    <div class="pact-head caps">Murk Pacts <span id="pact-level"></span></div>
+    <div id="pact-list"></div>
+  </div>
+  <p class="small" id="pacts-locked">Light the harbour once to unlock the Murk Pacts.</p>
+  <div class="controls" id="controls-desktop">
+    <b>WASD</b> walk &nbsp; <b>Mouse</b> look &nbsp; <b>Shift</b> sprint &nbsp; <b>LMB</b> beam &nbsp; <b>RMB / Q</b> plant lamp &nbsp;
+    <b>R / wheel</b> lamp type &nbsp; <b>E</b> hold to relight / save &nbsp; <b>&larr; &rarr;</b> turn &nbsp; <b>H</b> hide hints / test HUD &nbsp; <b>Esc</b> pause + field guide
+  </div>
+  <div class="controls" id="controls-touch">Left thumb: walk (push to the edge to sprint). Drag right side: look. BEAM burns, LAMP plants a lamp, USE (hold) relights and saves, TYPE switches lamp, II pauses with a field guide.</div>
+</div>
+
+<div id="pause" class="screen hidden">
+  <h2>PAUSED</h2>
+  <div class="sub caps">Field guide</div>
+  <div id="fieldguide"></div>
+  <div class="opts">
+    <span>Kill rule</span><span class="seg" id="killrule2"><button data-v="beam">Beam sears</button><button data-v="overlap">Overlap only</button></span>
+    <span>Look speed</span><span><input type="range" id="sens" min="0.3" max="2.5" step="0.1" value="1"></span>
+    <span>Volume</span><span><input type="range" id="vol" min="0" max="1" step="0.05" value="0.8"></span>
+  </div>
+  <button class="btn" id="resume">Resume</button>
+  <button class="btn ghost" id="restart">Restart run</button>
+  <a class="btn ghost feedback" id="fb-pause" href="https://github.com/codename-jamo/Lumenfall/issues/new?labels=feedback" target="_blank" rel="noopener">Send feedback</a>
+  <p id="pause-note" class="small"></p>
+</div>
+
+<div id="dawn" class="screen hidden">
+  <h2>DAWN</h2>
+  <div class="sub caps" id="dawn-sub"></div>
+  <p id="dawn-text"></p>
+  <p id="dawn-why"></p>
+  <div id="cards"></div>
+  <p class="small" id="dawn-foot">Pick one. Houses saved decide the offer.</p>
+</div>
+
+<div id="end" class="screen hidden">
+  <h1 id="end-title">DAWN OVER THE HARBOUR</h1>
+  <div class="sub caps" id="end-sub"></div>
+  <div id="end-families"></div>
+  <div id="end-news"></div>
+  <div class="stats" id="end-stats"></div>
+  <div class="seedline"><span id="end-seed"></span> <button class="btn ghost mini" id="copy-seed">Copy seed</button> <span id="copy-note" class="small"></span></div>
+  <div>
+    <button class="btn" id="again">Run again (new seed)</button>
+    <button class="btn ghost" id="same">Same seed</button>
+    <button class="btn ghost" id="to-title">Title</button>
+    <a class="btn ghost feedback" id="fb-end" href="https://github.com/codename-jamo/Lumenfall/issues/new?labels=feedback" target="_blank" rel="noopener">Send feedback</a>
+  </div>
+</div>
+
+<div id="ledger" class="screen hidden">
+  <h2>THE LEDGER</h2>
+  <div class="sub caps">Every household you have brought home</div>
+  <div id="ledger-street"></div>
+  <div id="ledger-summary"></div>
+  <div id="ledger-miles"></div>
+  <p class="small" id="ledger-note"></p>
+  <div>
+    <button class="btn" id="close-ledger">Back</button>
+    <button class="btn ghost mini" id="forget-ledger">Forget the ledger</button>
+  </div>
+</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
