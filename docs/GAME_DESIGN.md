@@ -1,5 +1,7 @@
 # Lumenfall — Game Design Document
 
+> **Direction change (2026-12-17):** the core is now **The Lamplighters** — see `docs/LAMPLIGHTERS.md` (rules), `probe/web/` (playable browser probe) and `docs/UNITY_PORT.md` (how it comes back into Unity). The guns, territory siege and Hearth cart below are parked, not deleted.
+
 *Last updated: 2026-12-08. This file is the up-to-date copy. The Claude doc was last updated on 2026-12-06.*
 
 ## Overview
