@@ -1,0 +1,115 @@
+# The Lamplighters: web design probe
+
+A playable first-person probe of `docs/LAMPLIGHTERS.md`, built to answer one question cheaply:
+**is the solo route + Tide + lantern loop fun?** Three.js r187 (vendored), plain ES modules, no build step,
+no network fetches, all sound synthesised. It is not the product; Unity stays the engine.
+
+## Run it locally
+
+```
+cd probe/web
+python3 -m http.server 8000
+# open http://localhost:8000/
+```
+
+A server is needed because browsers block ES modules from `file://`. Any static server works.
+
+URL hash options (only `#name` hashes pass through the claude.ai artifact host):
+
+| Hash | Does |
+| --- | --- |
+| `#seed-123` | Pre-fills the seed (or type it on the title screen) |
+| `#overlap` | Starts with the "Overlap only" kill rule selected |
+| `#test` | QA mode: skips the title, seed 1, deterministic, no saved hint state. `#test-seed-7` for another seed |
+
+## Controls
+
+| Desktop | Touch | Action |
+| --- | --- | --- |
+| WASD / arrows | Left thumb stick | Walk |
+| Mouse (click to capture) | Drag on the right half | Look |
+| Shift | Push the stick to its edge | Sprint |
+| Hold left mouse (or Space) | Hold BEAM | Lantern beam: sears, slows and shoves; builds heat |
+| Right mouse or Q | LAMP | Plant a lamp (limited charges) |
+| R or mouse wheel | TYPE | Switch lamp type (once you've drafted a second type) |
+| Hold E (or F) | Hold USE | Relight a street lamp, save a house, light the beacon |
+| H | | Test HUD: oil, heat, light level, Tide distance, fps |
+| Esc / P | II button | Pause (kill-rule toggle, look speed, volume) |
+
+If mouse capture is blocked by the host page, the probe falls back to plain mouse movement (and arrow keys).
+
+## The rules as built
+
+- **Light levels** Dark, Dim, Lit, Blazing. **Blazing = Lit light from two or more different owners overlapping.**
+  Your glow and your beam share one owner (you), so they never make Blazing together. Every planted lamp, street lamp,
+  saved house and the beacon is its own owner. Glow + lamp, lamp + lamp, lamp ring + your beam = Blazing.
+  This mirrors `Assets/_Lumenfall/Scripts/Lighting/BlazingRule.cs`.
+- **The ground and walls are drawn by the same rule** (GLSL in `src/shaders.js`, gameplay in `src/light.js`):
+  flat colour bands with dashed rings at band edges. What you see on the cobbles is what the game uses.
+- **Oil = health = your glow ring.** Hits shrink the ring and dim/flicker the lantern glass. No health bar (H shows numbers for testing).
+- **Beam** builds heat (4 s from cold to overheat, 1.5 s lock), never costs oil. In Blazing it crits (x3) and a beam kill
+  bursts in a white flash that damages and can chain to nearby enemies.
+- **Lamps**: start with 2 charges. Saving a house gives full oil and +1 charge.
+- **Street lamps**: relight for free; they heal you, hold back the Tide and stay lit inside it.
+- **Houses**: still dark when the Tide reaches them (or a Snuffer gets them, or dawn comes) = lost.
+- **The Tide** advances from the start, speeds up, catches up if you run far ahead, drains oil in its dark,
+  snuffs planted lamps that are not in Blazing light, and spawns Murk out of itself.
+- **Beacon stand**: hold E at the beacon, then stay inside its ring for ~30 s while waves come from every side.
+- **Dawn draft**: 1 of 3 cards (4 if you saved 60% of the night's houses; more houses also mean more rare cards).
+- **Night 3** ends at the harbour lighthouse with the **Lamp-Eater**: it drinks planted lamps to heal and grow, and only
+  takes damage while it stands in Blazing light (bait it into a lamp ring and beam it).
+
+## Design A/B: kill rule
+
+Title screen or pause menu: **Beam sears** (default: the beam can kill, Blazing crits and bursts) vs **Overlap only**
+(the beam still sears, slows and shoves, but cannot finish an enemy outside Blazing). Also `DATA.killRule` in `src/data.js`.
+
+## Tuning
+
+**Every number lives in `src/data.js`**: player, lantern, beam, heat, lamps and lamp types, street lamps, houses,
+beacon, enemies, Tide speed per night, spawn rates, the dawn draft, all 15 cards, hint text and the palette.
+You don't need to read the rest of the code to tune it.
+
+## What to look for in a playtest (the gates from the spec)
+
+1. **Solo, 10 minutes: are you grinning?** A full run is 3 nights of roughly 3–5 minutes each plus the boss.
+2. **Can you tell how hurt you are with no HUD?** Ask the tester "how much oil do you have?" three times during play;
+   check the answer with H. 3 of 3 right = pass. Cues: ring radius on the ground, lantern glass brightness/flicker, dark
+   vignette and a whining valve below ~30%.
+3. **Does the beam feel active?** Play one night on each kill rule and ask which felt better and why.
+4. **Did saving a house change what you did mid-run?** Watch for detours into alleys and planting lamps to protect a
+   route; ask afterwards.
+5. **Fun log:** write down every moment the tester laughed or yelled (and every moment they were confused).
+
+Useful things to watch: does the tester read the dashed rings? Do they discover Blazing (lamp next to lamp, or beaming
+into a lamp ring) without being told twice? Does the Tide feel scary or just annoying? Do they ever overheat?
+
+## Files
+
+| File | What |
+| --- | --- |
+| `index.html` | Title, HUD overlay, screens, touch controls, import map |
+| `style.css` | Overlay styles |
+| `src/data.js` | All tuning |
+| `src/main.js` | Boot, renderer, fixed 60 Hz simulation, QA hooks |
+| `src/light.js` | Gameplay light field (Dark/Dim/Lit/Blazing) |
+| `src/shaders.js` | Quantised light shader (ground, walls, glass), enemies, Tide, particles, beam |
+| `src/world.js` | Seeded street generation, merged meshes, walkable space |
+| `src/player.js` | Movement, oil, heat, beam, planting, interaction, the lantern viewmodel |
+| `src/enemies.js` | Wisp, Gloam, Snuffer, Lamp-Eater, damage, Blazing bursts |
+| `src/lamps.js` | Planted and street lamps, light-source list, halos |
+| `src/houses.js` | Saving and losing households |
+| `src/tide.js` | The Tide's movement and visuals |
+| `src/run.js` | Nights, spawning, beacon stand, boss, dawn draft, stats |
+| `src/ui.js` | HUD, hints, route strip, draft and end screens |
+| `src/audio.js` | WebAudio synthesis (lantern hiss, beam, bursts, bells, Tide choir) |
+| `src/input.js` | Keyboard/mouse with pointer lock, touch stick and buttons |
+| `src/fx.js` | Particles, halos, ground flashes, screen shake |
+
+## QA hooks
+
+`window.__game` exposes `state` (player position, oil, heat, lamps, houses saved/lost, night, phase, enemies, Tide,
+fps, draw calls) and helpers: `setPaused(bool)`, `step(seconds)` (deterministic fixed steps), `teleport(x, z)`,
+`look(yaw, pitch)`, `lookAt(x, z)`, `skipTo('walk'|'stand'|'dawn'|'night2'|'night3'|'boss'|'win'|'lose')`, `god(bool)`,
+`hold({moveX, moveY, beam, use, sprint, plantPressed})` for scripted input, `spawn(type, x, z)`, `plant(x, z, type)`,
+`setTide(s)`, `routePoint(s, lateral)`, `houseInfo()`, `streetLampInfo()`, `pickCard(i)`, `noRender(bool)`.

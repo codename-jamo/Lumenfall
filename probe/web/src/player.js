@@ -1,0 +1,285 @@
+// First-person lamplighter: movement, oil (= health = glow ring), beam heat, planting, interaction,
+// and the lantern held in the off hand (its glass brightness and flicker show oil).
+import * as THREE from 'three';
+import { DATA } from './data.js';
+import { beamMaterial } from './shaders.js';
+import { worldLevelAt, LIT, BLAZING } from './light.js';
+import { clampWalkable, routeS } from './world.js';
+import { clamp, radialTexture, lerp } from './util.js';
+import { plantLamp, relightStreetLamp } from './lamps.js';
+import { saveHouse } from './houses.js';
+
+export function makePlayer() {
+  return {
+    x: 0, z: 4, s: 4, yaw: Math.PI, pitch: -0.08, vx: 0, vz: 0, kx: 0, kz: 0,
+    oil: DATA.player.maxOil, glowR: 7, litR: 3.8, heat: 0, lock: 0, beamOn: false,
+    lamps: DATA.lamps.startCharges, lampType: 'lamp', plantCd: 0, invuln: 0, hurtT: 0,
+    interact: { target: null, progress: 0 }, bob: 0, moving: 0, radius: DATA.player.radius, alive: true, sprint: false,
+  };
+}
+
+export function glowRadii(P, st) {
+  const t = clamp(P.oil / DATA.player.maxOil, 0, 2);
+  const r = P.oil <= 0 ? 0 : st.glowMinRadius + (st.glowMaxRadius - st.glowMinRadius) * t;
+  return [r, r * DATA.player.litShare];
+}
+
+function interactCandidates(G) {
+  const P = G.player, W = G.world, out = [];
+  const R = DATA.player.interactRange;
+  for (const l of W.streetLamps) {
+    if (l.lit) continue;
+    const d = Math.hypot(l.x - P.x, l.z - P.z);
+    if (d < R) out.push({ kind: 'street', obj: l, d, hold: DATA.streetLamps.holdTime, label: 'Relight the street lamp' });
+  }
+  for (const h of W.houses) {
+    if (h.state !== 'dark') continue;
+    const d = Math.min(Math.hypot(h.x - P.x, h.z - P.z), Math.hypot(h.lanternX - P.x, h.lanternZ - P.z) + 0.6);
+    if (d < R + 0.4) out.push({ kind: 'house', obj: h, d: d - 0.3, hold: DATA.houses.holdTime, label: `Save the ${h.name} household` });
+  }
+  const b = W.beacon;
+  if (G.phase === 'walk') {
+    const d = Math.hypot(b.x - P.x, b.z - P.z) - b.r;
+    if (d < R + 0.6) out.push({ kind: 'beacon', obj: b, d, hold: DATA.beacon.startHold, label: W.isHarbour ? 'Light the harbour lighthouse' : 'Light the beacon' });
+  }
+  out.sort((a, b) => a.d - b.d);
+  return out[0] || null;
+}
+
+export function updatePlayer(G, dt, input) {
+  const P = G.player, st = G.stats0, D = DATA.player;
+  if (!P.alive) { G.beam.on = false; return; }
+
+  // ---- look
+  P.yaw -= input.lookX; P.pitch = clamp(P.pitch - input.lookY, -1.2, 1.2);
+
+  // ---- move
+  const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), rx = Math.cos(P.yaw), rz = -Math.sin(P.yaw);
+  let mx = input.moveX, my = input.moveY;
+  const ml = Math.hypot(mx, my); if (ml > 1) { mx /= ml; my /= ml; }
+  P.sprint = input.sprint && my > 0.2;
+  const speed = (P.sprint ? st.sprintSpeed : st.moveSpeed) * (P.beamOn ? 0.85 : 1);
+  const tvx = (fx * my + rx * mx) * speed, tvz = (fz * my + rz * mx) * speed;
+  const k = Math.min(1, dt * D.accel);
+  P.vx += (tvx - P.vx) * k; P.vz += (tvz - P.vz) * k;
+  P.kx *= Math.max(0, 1 - dt * 5); P.kz *= Math.max(0, 1 - dt * 5);
+  let nx = P.x + (P.vx + P.kx) * dt, nz = P.z + (P.vz + P.kz) * dt;
+  [nx, nz] = clampWalkable(G.world, nx, nz, P.radius);
+  P.x = nx; P.z = nz;
+  P.s = routeS(G.world, P.x, P.z);
+  const hs = Math.hypot(P.vx, P.vz);
+  P.moving = hs / st.moveSpeed;
+  P.bob += hs * dt * 1.9;
+
+  // ---- oil
+  const wl = worldLevelAt(G, P.x, P.z);
+  const inTide = G.tide.active && P.s < G.tide.s;
+  let doil = -st.oilDrain;
+  if (inTide && wl < LIT) doil -= D.oilDrainTide;
+  if (wl === LIT) doil += D.oilRegenLit;
+  else if (wl === BLAZING) doil += D.oilRegenBlazing;
+  if (G.god) doil = Math.max(doil, 0);
+  P.oil = clamp(P.oil + doil * dt, 0, st.maxOil);
+  P.inTide = inTide; P.worldLevel = wl;
+  [P.glowR, P.litR] = glowRadii(P, st);
+  if (P.oil <= 0 && !G.god) { G.onSnuffed(); return; }
+
+  // ---- beam + heat (LanternMath.StepHeat)
+  P.invuln -= dt; P.hurtT -= dt; P.plantCd -= dt;
+  const wantBeam = input.beam;
+  if (P.lock > 0) {
+    P.lock = Math.max(0, P.lock - dt);
+    P.heat = Math.max(0, P.heat - st.beamCool * dt);
+    P.beamOn = false;
+  } else if (wantBeam) {
+    P.beamOn = true;
+    P.heat += st.beamHeat * dt;
+    if (P.heat >= 1) { P.heat = 1; P.lock = DATA.beam.overheatLock; P.beamOn = false; G.audio.overheat(); G.ui.hint(DATA.hints.overheat, 'overheat'); G.fx.puff(P.x + fx * 0.6, 1.2, P.z + fz * 0.6, 6, 0.8, false, 1.5); G.stats.overheats++; }
+  } else {
+    P.beamOn = false;
+    P.heat = Math.max(0, P.heat - st.beamCool * dt);
+  }
+  const B = G.beam;
+  B.on = P.beamOn; B.ox = P.x; B.oz = P.z; B.dx = fx; B.dz = fz; B.range = st.beamRange; B.cos = Math.cos(st.beamHalfAngle);
+  if (P.beamOn && G.fx.rng() < dt * 40) {
+    const d = 1 + G.fx.rng() * st.beamRange * 0.8, sp = (G.fx.rng() - 0.5) * d * 0.4;
+    G.fx.ember(P.x + fx * d + rx * sp, 1.0 + G.fx.rng() * 0.8 + P.pitch * d * 0.6, P.z + fz * d + rz * sp, fx * 2, 0.5, fz * 2, 0.6, false);
+  }
+
+  // ---- plant a lamp
+  if (input.plantPressed) {
+    if (P.lamps > 0 && P.plantCd <= 0) {
+      let [lx, lz] = clampWalkable(G.world, P.x + fx * DATA.lamps.plantDistance, P.z + fz * DATA.lamps.plantDistance, 0.5);
+      plantLamp(G, lx, lz, P.lampType);
+      P.lamps--; P.plantCd = DATA.lamps.plantCooldown;
+      if (G.lamps.length === 1) G.ui.hint(DATA.hints.blazing, 'blazing');
+    } else if (P.lamps <= 0) { G.audio.denied(); G.ui.toast('No lamps left: save a house for more', 'bad'); }
+  }
+  if (input.cyclePressed && G.unlockedLamps.length > 1) {
+    const i = G.unlockedLamps.indexOf(P.lampType);
+    P.lampType = G.unlockedLamps[(i + 1) % G.unlockedLamps.length];
+    G.audio.click();
+  }
+
+  // ---- interact (hold)
+  const cand = interactCandidates(G);
+  const I = P.interact;
+  if (!cand || (I.target && cand.obj !== I.target.obj)) { I.progress = Math.max(0, I.progress - dt * 3); if (!cand) I.target = null; }
+  if (cand) {
+    if (!I.target || I.target.obj !== cand.obj) { I.target = cand; I.progress = 0; }
+    if (input.use) {
+      I.progress += dt * st.interactSpeed / cand.hold;
+      if (G.fx.rng() < dt * 20) {
+        const o = cand.obj; const ox = o.lanternX ?? o.x, oz = o.lanternZ ?? o.z;
+        G.fx.ember(ox, cand.kind === 'street' ? 3.4 : 2.4, oz, 0, 0.5, 0, 0.6, true);
+      }
+      if (I.progress >= 1) {
+        I.progress = 0;
+        if (cand.kind === 'street') relightStreetLamp(G, cand.obj);
+        else if (cand.kind === 'house') saveHouse(G, cand.obj);
+        else if (cand.kind === 'beacon') G.startStand();
+        I.target = null;
+      }
+    } else I.progress = Math.max(0, I.progress - dt * 2);
+  }
+}
+
+export function hurtPlayer(G, amount, fromX, fromZ, src) {
+  const P = G.player;
+  if (!P.alive || P.invuln > 0 || G.phase === 'dawn' || G.phase === 'win') return;
+  P.invuln = DATA.player.invulnAfterHit;
+  if (!G.god) P.oil = Math.max(0, P.oil - amount);
+  P.hurtT = 0.4;
+  const dx = P.x - fromX, dz = P.z - fromZ, d = Math.hypot(dx, dz) || 1;
+  P.kx += dx / d * 3; P.kz += dz / d * 3;
+  G.fx.addShake(DATA.player.hurtShake + amount * 0.02);
+  G.fx.sparks(P.x - P.vx * 0.05 - dx / d * 0.3, 1.2, P.z - dz / d * 0.3, 6, false, 2);
+  G.ui.hurt(Math.min(1, amount / 20));
+  G.audio.hurt(amount);
+  G.stats.damageTaken += amount;
+  G.ui.hint(DATA.hints.hurt, 'hurt');
+  [P.glowR, P.litR] = glowRadii(P, G.stats0);
+  if (P.oil <= 0 && !G.god) G.onSnuffed();
+}
+
+// ------------------------------------------------------------------ viewmodel lantern + beam cone
+export class Viewmodel {
+  constructor(camera) {
+    this.scene = new THREE.Scene();
+    this.cam = new THREE.PerspectiveCamera(55, 1, 0.01, 10);
+    const g = new THREE.Group();
+    const M = (c) => new THREE.MeshBasicMaterial({ color: c });
+    const brass = M(0x5a3c18), brassDark = M(0x2e1f0e), sleeve = M(0x120d0a), glove = M(0x241812);
+    // sleeve + glove (silhouette) coming up from the bottom right
+    const dir = new THREE.Vector3(0.62, -0.55, 0.38).normalize();
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.058, 0.5, 8), sleeve);
+    arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir);
+    arm.position.copy(dir.clone().multiplyScalar(0.28)); g.add(arm);
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.046, 0.04, 8), brassDark);
+    cuff.quaternion.copy(arm.quaternion); cuff.position.copy(dir.clone().multiplyScalar(0.06)); g.add(cuff);
+    const hand = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.045, 0.05), glove);
+    hand.position.set(0.0, 0.012, 0.0); hand.rotation.z = 0.3; g.add(hand);
+    // lantern hangs below the hand
+    const L = new THREE.Group(); L.position.set(0, -0.06, 0); g.add(L);
+    const handle = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.008, 6, 16, Math.PI), brassDark);
+    handle.position.y = -0.02; L.add(handle);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.06, 8), brass); cap.position.y = -0.075; L.add(cap);
+    const capRing = new THREE.Mesh(new THREE.CylinderGeometry(0.078, 0.078, 0.015, 8), brassDark); capRing.position.y = -0.11; L.add(capRing);
+    this.glassMat = new THREE.MeshBasicMaterial({ color: 0xffe0a0 });
+    const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.062, 0.13, 6), this.glassMat); glass.position.y = -0.18; L.add(glass);
+    this.flameMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const flame = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), this.flameMat); flame.scale.set(1, 1.7, 1); flame.position.y = -0.18; L.add(flame);
+    this.flame = flame;
+    for (let i = 0; i < 6; i++) {
+      const a = i / 6 * Math.PI * 2 + Math.PI / 6;
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.135, 0.008), brassDark);
+      bar.position.set(Math.cos(a) * 0.063, -0.18, Math.sin(a) * 0.063); L.add(bar);
+    }
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 0.04, 8), brass); base.position.y = -0.265; L.add(base);
+    const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.012, 8), brassDark); foot.position.y = -0.29; L.add(foot);
+    // heat gauge on the side
+    const gauge = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.01, 16), M(0xe8d6a8));
+    gauge.rotation.z = Math.PI / 2; gauge.position.set(-0.075, -0.255, 0.0); gauge.rotation.y = 0.0; L.add(gauge);
+    const gaugeRim = new THREE.Mesh(new THREE.TorusGeometry(0.031, 0.005, 6, 16), brassDark); gaugeRim.rotation.y = Math.PI / 2; gaugeRim.position.copy(gauge.position); L.add(gaugeRim);
+    this.needle = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.024, 0.003), M(0x200a04));
+    this.needle.geometry.translate(0, 0.011, 0);
+    const npivot = new THREE.Group(); npivot.position.set(-0.081, -0.255, 0); npivot.rotation.y = -Math.PI / 2; npivot.add(this.needle); L.add(npivot);
+    // halo
+    this.haloMat = new THREE.SpriteMaterial({ map: radialTexture('rgba(255,210,140,1)', 'rgba(255,150,50,0)'), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
+    this.halo = new THREE.Sprite(this.haloMat); this.halo.position.y = -0.18; this.halo.scale.setScalar(0.5); L.add(this.halo);
+    this.L = L;
+    this.root = g;
+    this.scene.add(g);
+    g.scale.setScalar(0.85);
+    this.base = new THREE.Vector3(0.27, -0.02, -0.62);
+    g.position.copy(this.base);
+    g.rotation.set(0.15, -0.35, 0.05);
+
+    // world-space beam cone, child of the main camera
+    const range = 1;
+    const geo = new THREE.CylinderGeometry(Math.tan(THREE.MathUtils.degToRad(DATA.beam.halfAngleDeg)), 0.003, range, 24, 1, true);
+    geo.translate(0, range / 2, 0);
+    geo.rotateX(-Math.PI / 2);
+    this.beamMat = beamMaterial();
+    this.beam = new THREE.Mesh(geo, this.beamMat);
+    this.beam.frustumCulled = false;
+    this.beam.renderOrder = 6;
+    this.beam.position.set(0.26, -0.3, -0.45);
+    camera.add(this.beam);
+    this.t = 0;
+    this.swayX = 0; this.swayY = 0; this.raise = 0;
+  }
+  resize(aspect) {
+    this.cam.aspect = aspect; this.cam.updateProjectionMatrix();
+    // keep the lantern in the bottom-right on tall phone screens
+    const portrait = aspect < 1;
+    this.base.set(portrait ? 0.1 : 0.27, portrait ? -0.12 : -0.02, portrait ? -0.7 : -0.62);
+    this.root.scale.setScalar(portrait ? 0.62 : 0.85);
+    this.portrait = portrait;
+  }
+  update(G, dt, input) {
+    const P = G.player, st = G.stats0;
+    this.t += dt;
+    const oilF = clamp(P.oil / DATA.player.maxOil, 0, 1.3);
+    // flicker grows as oil falls
+    const n = Math.sin(this.t * 23) * 0.5 + Math.sin(this.t * 37.7 + 1) * 0.3 + Math.sin(this.t * 7.3) * 0.2;
+    const fl = 1 - Math.max(0, n) * (1 - Math.min(1, oilF)) * 0.9 - (oilF < 0.25 && Math.sin(this.t * 3.1) > 0.85 ? 0.5 : 0);
+    const b = clamp((0.25 + 0.75 * Math.min(1, oilF)) * fl, 0.05, 1.2);
+    const hot = P.lock > 0 ? 1 : P.heat;
+    const c = this.glassMat.color;
+    c.setRGB(lerp(0.35, 1.0, b), lerp(0.13, 0.86, b * b), lerp(0.03, 0.55, b * b * b));
+    if (P.beamOn) c.setRGB(1, Math.min(1, c.g + 0.1), Math.min(1, c.b + 0.15));
+    if (hot > 0.7) c.lerp(new THREE.Color(1, 0.35, 0.15), (hot - 0.7) / 0.3 * 0.6);
+    if (!P.alive) c.setRGB(0.06, 0.05, 0.04);
+    this.flameMat.color.setRGB(1, lerp(0.6, 1, b), lerp(0.3, 0.9, b));
+    this.flame.scale.set(0.6 + 0.6 * b, (0.8 + 1.4 * b) * (0.9 + 0.1 * n), 0.6 + 0.6 * b);
+    this.flame.visible = P.alive;
+    this.halo.scale.setScalar((P.alive ? 0.12 + 0.55 * b : 0) * (P.beamOn ? 1.3 : 1));
+    this.haloMat.opacity = 0.5 + 0.4 * b;
+    this.needle.rotation.z = lerp(1.2, -1.2, hot) + (P.lock > 0 ? Math.sin(this.t * 50) * 0.08 : 0);
+
+    // sway + bob + raise when beaming
+    this.swayX += (input.lookX * 3 - this.swayX) * Math.min(1, dt * 10);
+    this.swayY += (input.lookY * 3 - this.swayY) * Math.min(1, dt * 10);
+    this.raise += ((P.beamOn ? 1 : 0) - this.raise) * Math.min(1, dt * 10);
+    const bob = Math.sin(P.bob * 2) * 0.012 * Math.min(1, P.moving), bob2 = Math.abs(Math.cos(P.bob)) * 0.01 * Math.min(1, P.moving);
+    const hurt = Math.max(0, P.hurtT) * 0.1;
+    const vib = P.beamOn ? Math.sin(this.t * 70) * 0.002 : 0;
+    this.root.position.set(this.base.x + this.swayX * 0.05 + bob - this.raise * 0.08 + vib, this.base.y + bob2 - this.swayY * 0.05 + this.raise * 0.06 - hurt, this.base.z + this.raise * 0.08);
+    this.root.rotation.set(0.15 + this.raise * 0.25, -0.35 + this.raise * 0.25, 0.05 + Math.sin(this.t * 1.3) * 0.02);
+    this.L.rotation.z = Math.sin(P.bob) * 0.08 * Math.min(1, P.moving) - this.swayX * 0.3;
+    this.L.rotation.x = -this.swayY * 0.2;
+    if (!P.alive) { this.root.position.y -= Math.min(0.4, (G.phaseT || 0) * 0.3); }
+
+    // beam cone
+    const range = st.beamRange;
+    const rr = Math.tan(st.beamHalfAngle) / Math.tan(THREE.MathUtils.degToRad(DATA.beam.halfAngleDeg));
+    this.beam.scale.set(range * rr, range * rr, range);
+    this.beam.position.set(this.portrait ? 0.12 : 0.26, -0.3 + this.raise * 0.05, -0.45);
+    this.beam.rotation.set(0.025, 0.02, 0);
+    const on = P.beamOn ? 1 : 0;
+    this.beamMat.uniforms.uOn.value += (on - this.beamMat.uniforms.uOn.value) * Math.min(1, dt * 20);
+    this.beamMat.uniforms.uHeat.value = P.heat;
+    this.beam.visible = this.beamMat.uniforms.uOn.value > 0.01;
+  }
+}
