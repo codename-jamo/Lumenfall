@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>The Lamplighters (design probe)</title>
-<meta name="claude:search" content="A first-person gaslamp game prototype. You carry a lantern through a dark city street, relight street lamps, save houses and burn shadow creatures with your beam while a wall of dark smog chases you. Flat amber and teal art. A light-versus-dark action roguelite design probe.">
+<meta name="claude:search" content="A first-person gaslamp game prototype. The dark has taken the city: you venture out from the last lit hearth with a lantern, relight street lamps into a chain of light, save houses and burn shadow creatures with your beam while waves of dark smog surge back. Flat amber and teal art. A light-versus-dark action roguelite design probe.">
 <script type="importmap">
 { "imports": { "three": "./vendor/three.module.js" } }
 </script>
@@ -16,7 +16,7 @@
 
 <div id="hud" class="hidden">
   <div id="banner"><div class="t caps" id="night-title">Night 1</div><div class="s caps" id="night-sub">Wick Lane</div></div>
-  <canvas id="route" width="840" height="44"></canvas>
+  <canvas id="minimap" width="340" height="340"></canvas>
   <div id="houses"></div>
   <div id="standbar" class="hidden"><span id="standlbl" class="caps">Lighting the beacon</span><div class="bar"><div class="fill"></div></div></div>
   <div id="bossbar" class="hidden"><span class="caps">The Lamp-Eater</span><div class="bar"><div class="fill"></div></div></div>
@@ -39,7 +39,8 @@
   <div id="debug" class="hidden"></div>
 </div>
 <div id="lowoil"></div>
-<div id="tidewarn"></div>
+<div id="surgewarn"></div>
+<div id="surgemark" class="hidden"><div class="arr">&#9650;</div><div class="lbl caps">SURGE</div></div>
 <div id="vignette"></div>
 <div id="flash"></div>
 <div id="fade"></div>
@@ -56,9 +57,9 @@
 
 <div id="title" class="screen hidden">
   <h1>THE LAMPLIGHTERS</h1>
-  <div class="sub caps">Relight the street before the Tide takes it</div>
-  <p>Your lantern is your weapon, your health and your territory. Relight the dead lamps, save the households in the dark,
-     and light the beacon at the end of the street. Three nights. The Murk rolls in behind you.</p>
+  <div class="sub caps">The Murk has taken the city. Take it back.</div>
+  <p>Your lantern is your weapon, your health and your leash. Walk out from the last lit Hearth, relight the dead lamps into a
+     chain of light, save the households in the dark, and carry the chain to the great beacon. Three nights. The Murk surges back.</p>
   <div class="opts">
     <span>Seed</span><span><input type="text" id="seed" maxlength="12"> <button class="btn ghost" id="reseed">New</button></span>
     <span>Kill rule</span><span class="seg" id="killrule"><button data-v="beam" class="on">Beam sears</button><button data-v="overlap">Overlap only</button></span>
@@ -77,7 +78,7 @@
   <p class="small" id="pacts-locked">Light the harbour once to unlock the Murk Pacts.</p>
   <div class="controls" id="controls-desktop">
     <b>WASD</b> walk &nbsp; <b>Mouse</b> look &nbsp; <b>Shift</b> sprint &nbsp; <b>LMB</b> beam &nbsp; <b>RMB / Q</b> plant lamp &nbsp;
-    <b>R / wheel</b> lamp type &nbsp; <b>E</b> hold to relight / save &nbsp; <b>&larr; &rarr;</b> turn &nbsp; <b>H</b> hide hints / test HUD &nbsp; <b>Esc</b> pause + field guide
+    <b>R / wheel</b> lamp type &nbsp; <b>E</b> hold to relight / save &nbsp; <b>&larr; &rarr;</b> turn &nbsp; <b>M</b> bigger map &nbsp; <b>H</b> hide hints / test HUD &nbsp; <b>Esc</b> pause + field guide + map
   </div>
   <div class="controls" id="controls-touch">Left thumb: walk (push to the edge to sprint). Drag right side: look. BEAM burns, LAMP plants a lamp, USE (hold) relights and saves, TYPE switches lamp, II pauses with a field guide.</div>
 </div>

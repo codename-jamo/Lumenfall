@@ -2,8 +2,7 @@
 import * as THREE from 'three';
 import { DATA } from './data.js';
 import { U, MAXL, wallMaterial } from './shaders.js';
-import { sample, BLAZING, beamReaches, segmentBlocked } from './light.js';
-import { routeS } from './world.js';
+import { BLAZING, beamReaches, segmentBlocked } from './light.js';
 import { paint, merge, place } from './util.js';
 
 const HEAD_COLORS = { lamp: 0xffe2a0, arc: 0xcfefff, bell: 0xffd27a, furnace: 0xff9a4a, mirror: 0xe8fbff };
@@ -62,57 +61,42 @@ export function removeLamp(G, lamp, why = 'snuffed') {
 }
 
 export function relightStreetLamp(G, l) {
-  if (l.swallowed) return;
-  l.lit = true; l.pocket = 1; l.swallowT = 0;
+  l.lit = true; l.gutterT = 0; l.joined = false; l.connected = undefined;
   G.world.glass.setAttr('aState', l.part, [4]);
   G.fx.sparks(l.x, 3.4, l.z, 18, true, 3);
   G.audio.relight();
   G.stats.lampsRelit++;
 }
 export function snuffStreetLamp(G, l) {
-  l.lit = false;
+  l.lit = false; l.gutterT = 0; l.joined = false; l.connected = undefined; l.cutValue = 0;
   G.world.glass.setAttr('aState', l.part, [5]);
   G.fx.puff(l.x, 3.5, l.z, 8, 1.2, true);
   G.audio.snuff();
 }
 
+// gutter 0..1 for a source (cut off from the chain): drives shrink + flicker
+export function gutterOf(o) { return Math.min(1, (o.gutterT || 0) / DATA.chain.gutterTime); }
+function gutterScale(G, o, seed) {
+  const g = gutterOf(o);
+  if (g <= 0) return 1;
+  const flick = 0.82 + 0.18 * Math.sin(G.time * (14 + 26 * g) + seed);
+  return (1 - 0.55 * g * g) * (g > 0.3 ? flick : 1);
+}
+
 export function updateLamps(G, dt) {
   const st = G.stats0; // derived stats
-  // A lit street lamp the Tide swallows keeps a pocket of light that shrinks over tidePocketTime, then dies
-  // for the rest of the night.
-  if (G.tide.active) {
-    const PT = DATA.streetLamps.tidePocketTime;
-    for (const l of G.world.streetLamps) {
-      if (l.swallowed || l.s === undefined || G.tide.s < l.s + 0.5) continue;
-      if (!l.lit) { l.swallowed = true; continue; }
-      l.swallowT = (l.swallowT || 0) + dt;
-      const g = l.swallowT / PT;
-      l.pocket = Math.max(0, 1 - g) * (g > 0.6 ? 0.88 + 0.12 * Math.sin(G.time * 22 + l.id) : 1);
-      if (g >= 1) { l.swallowed = true; l.pocket = 0; snuffStreetLamp(G, l); }
-    }
-  }
   for (const lamp of G.lamps.slice()) {
     lamp.t += dt;
     const s = Math.min(1, lamp.t * 4);
     lamp.mesh.scale.setScalar(s < 1 ? 0.2 + 0.8 * (1 - (1 - s) * (1 - s)) * (1 + 0.15 * Math.sin(s * 9)) : 1);
     const T = DATA.lamps.types[lamp.type];
-    lamp.litR = T.litRadius * st.lampRadius; lamp.dimR = T.dimRadius * st.lampRadius;
-    // The Tide snuffs planted lamps not in Blazing light at once; Blazing ones gutter and still burn out
-    // after DATA.lamps.tideBurnout seconds (no permanent bunkers).
-    lamp.gutter = 0;
-    if (G.tide.active && routeS(G.world, lamp.x, lamp.z) < G.tide.s) {
-      lamp.inTideT = (lamp.inTideT || 0) + dt;
-      const burn = DATA.lamps.tideBurnout;
-      if (sample(G, lamp.x, lamp.z).level < BLAZING) lamp.tideT = (lamp.tideT || 0) + dt; else lamp.tideT = 0;
-      if (lamp.tideT > 0.6 || lamp.inTideT > burn) {
-        removeLamp(G, lamp); G.ui.hint('Lamp swallowed by the Tide: Blazing lamps only hold out a few seconds longer.', 'tideLamp'); continue;
-      }
-      const g = lamp.inTideT / burn;
-      lamp.gutter = g;
-      const flick = g > 0.5 ? 0.85 + 0.15 * Math.sin(G.time * (18 + 30 * g) + lamp.x) : 1;
-      const k = (1 - 0.45 * g * g) * flick;
-      lamp.litR *= k; lamp.dimR *= k;
-      if (G.fx.rng() < dt * (2 + 10 * g)) G.fx.puff(lamp.x, 2.5, lamp.z, 1, 0.8, true, 0.5);
+    const k = gutterScale(G, lamp, lamp.x);
+    lamp.litR = T.litRadius * st.lampRadius * k; lamp.dimR = T.dimRadius * st.lampRadius * k;
+    lamp.gutter = gutterOf(lamp);
+    const head = lamp.mesh.userData.head;
+    if (lamp.type !== 'mirror') {
+      if (lamp.gutter > 0) head.material.color.setRGB(0.55 + 0.45 * (1 - lamp.gutter), 0.85, 0.8 - 0.2 * (1 - lamp.gutter));
+      else head.material.color.setHex(HEAD_COLORS[lamp.type]);
     }
     if (lamp.type === 'arc') {
       lamp.zapT -= dt;
@@ -186,36 +170,47 @@ function updateMirror(G, lamp, T, dt) {
 }
 
 // Builds G.lights (all sources, gameplay) and uploads the nearest MAXL to the shader.
+// Each world light carries `connected` (set by src/chain.js): the shader draws cut-off rings teal and tints reclaimed ground.
 export function buildLights(G) {
-  const P = G.player, st = G.stats0, H = DATA.houses, S = DATA.streetLamps, B = DATA.beacon;
+  const P = G.player, st = G.stats0, H = DATA.houses, S = DATA.streetLamps, B = DATA.beacon, Hd = DATA.hearth;
   const L = G.lights; L.length = 0;
-  L.push({ x: P.x, z: P.z, lit: P.litR, dim: P.glowR, player: true, ref: P });
+  L.push({ x: P.x, z: P.z, lit: P.litR, dim: P.glowR, player: true, ref: P, connected: false });
   const W = G.world;
   if (W) {
+    const hs = (G.chain && G.chain.hearthScale) || 1, hf = 1 + 0.025 * Math.sin(G.time * 5.3) + 0.015 * Math.sin(G.time * 11.1);
+    L.push({ x: W.hearth.x, z: W.hearth.z, lit: Hd.litRadius * hs * hf, dim: Hd.dimRadius * hs, ref: W.hearth, kind: 'hearth', connected: true });
     for (const l of W.streetLamps) {
       if (!l.lit) continue;
-      const k = st.lampRadius * (l.pocket === undefined ? 1 : Math.max(0.15, l.pocket));
-      L.push({ x: l.x, z: l.z, lit: S.litRadius * k, dim: S.dimRadius * k, ref: l, kind: 'street' });
+      const k = st.lampRadius * gutterScale(G, l, l.id);
+      L.push({ x: l.x, z: l.z, lit: S.litRadius * k, dim: S.dimRadius * k, ref: l, kind: 'street', connected: !!l.connected });
     }
-    for (const h of W.houses) if (h.state === 'saved') L.push({ x: h.lanternX, z: h.lanternZ, lit: H.windowLitRadius * st.houseRadius, dim: H.windowDimRadius * st.houseRadius, ref: h, kind: 'house' });
+    for (const h of W.houses) if (h.state === 'saved') {
+      const k = st.houseRadius * (h.connected === false ? DATA.chain.houseCutOffScale : 1);
+      L.push({ x: h.lightX, z: h.lightZ, lit: H.lightLitRadius * k, dim: H.lightDimRadius * k, ref: h, kind: 'house', connected: !!h.connected });
+    }
     const b = W.beacon;
     if (b.progress > 0 || b.lit) {
       let r = b.lit ? B.litRadiusEnd : B.litRadiusStart + (B.litRadiusEnd - B.litRadiusStart) * b.progress;
       if (b.lighthouse) r = B.lighthouseLitRadius;
-      L.push({ x: b.x, z: b.z, lit: r, dim: r * 1.3, ref: b, kind: 'beacon' });
+      L.push({ x: b.x, z: b.z, lit: r, dim: r * 1.3, ref: b, kind: 'beacon', connected: !!b.connected });
     }
   }
-  for (const l of G.lamps) if (l.lit) L.push({ x: l.x, z: l.z, lit: l.litR, dim: l.dimR, ref: l, kind: 'lamp' });
+  for (const l of G.lamps) if (l.lit) L.push({ x: l.x, z: l.z, lit: l.litR, dim: l.dimR, ref: l, kind: 'lamp', connected: !!l.connected });
 
   // shader upload: player first, then nearest world lights
-  const arr = U.uL.value;
+  const arr = U.uL.value, con = U.uLC.value;
   const others = [];
   for (let i = 1; i < L.length; i++) { const s = L[i]; s._d = (s.x - P.x) ** 2 + (s.z - P.z) ** 2; others.push(s); }
   if (others.length > MAXL - 1) others.sort((a, b) => a._d - b._d);
   const n = Math.min(MAXL, others.length + 1);
   const jitter = P.oil < 30 ? (Math.sin(G.time * 31) * 0.5 + Math.sin(G.time * 13.7) * 0.5) * 0.06 * (1 - P.oil / 30) : 0;
-  arr[0] = P.x; arr[1] = P.z; arr[2] = Math.max(0, P.litR + jitter); arr[3] = Math.max(0, P.glowR + jitter);
-  for (let i = 1; i < n; i++) { const s = others[i - 1]; arr[i * 4] = s.x; arr[i * 4 + 1] = s.z; arr[i * 4 + 2] = s.lit; arr[i * 4 + 3] = s.dim; }
+  arr[0] = P.x; arr[1] = P.z; arr[2] = Math.max(0, P.litR + jitter); arr[3] = Math.max(0, P.glowR + jitter); con[0] = 0;
+  const halo = DATA.chain.reclaimHalo;
+  for (let i = 1; i < n; i++) {
+    const s = others[i - 1]; arr[i * 4] = s.x; arr[i * 4 + 1] = s.z; arr[i * 4 + 2] = s.lit; arr[i * 4 + 3] = s.dim;
+    // connected: the reclaimed halo radius (> 0); cut off: -1
+    con[i] = s.connected ? s.dim * halo : -1;
+  }
   U.uLN.value = n;
 }
 
@@ -225,13 +220,15 @@ export function collectHalos(G) {
   const W = G.world;
   if (!W) return out;
   const t = G.time;
+  const H = W.hearth, hs = (G.chain && G.chain.hearthScale) || 1;
+  out.push({ x: H.x, y: 3.9, z: H.z, size: (6.5 + 0.4 * Math.sin(t * 5.3)) * (0.6 + 0.4 * hs), r: 1, g: 0.7, b: 0.32, a: 0.7 });
   for (const l of W.streetLamps) {
     if (!l.lit) continue;
-    const k = l.pocket === undefined ? 1 : 0.35 + 0.65 * l.pocket;
-    out.push({ x: l.x, y: 3.45, z: l.z, size: (2.2 + 0.08 * Math.sin(t * 7 + l.id)) * k, r: 1, g: 0.72, b: 0.35, a: 0.55 * k });
+    const g = gutterOf(l), k = g > 0 ? gutterScale(G, l, l.id) : 1;
+    out.push({ x: l.x, y: 3.45, z: l.z, size: (2.2 + 0.08 * Math.sin(t * 7 + l.id)) * k, r: 1 - 0.55 * g, g: 0.72 + 0.15 * g, b: 0.35 + 0.45 * g, a: 0.55 * k });
   }
   for (const h of W.houses) {
-    if (h.state === 'saved') out.push({ x: h.lanternX, y: 2.45, z: h.lanternZ, size: 1.5, r: 1, g: 0.7, b: 0.3, a: 0.6 });
+    if (h.state === 'saved') out.push({ x: h.lanternX, y: 2.45, z: h.lanternZ, size: h.connected === false ? 1.0 : 1.8, r: 1, g: 0.7, b: 0.3, a: h.connected === false ? 0.35 : 0.65 });
     else if (h.state === 'dark') {
       // inviting ember in the door lantern, readable from ~25 m, plus a slow glint behind one window
       const p = 0.5 + 0.5 * Math.sin(t * 2.2 + h.id);
@@ -247,7 +244,7 @@ export function collectHalos(G) {
     const c = l.type === 'arc' ? [0.6, 0.85, 1] : l.type === 'furnace' ? [1, 0.5, 0.2] : l.type === 'mirror' ? [0.85, 0.95, 1] : [1, 0.75, 0.4];
     const g = l.gutter || 0;
     const fl = g > 0 ? (1 - 0.5 * g) * (0.7 + 0.3 * Math.sin(t * (14 + 26 * g) + l.x)) : 1;
-    out.push({ x: l.x, y: 2.42, z: l.z, size: (1.8 + 0.1 * Math.sin(t * 9 + l.x)) * fl, r: c[0], g: c[1] * (1 - 0.3 * g), b: c[2] * (1 - 0.5 * g), a: 0.6 * fl });
+    out.push({ x: l.x, y: 2.42, z: l.z, size: (1.8 + 0.1 * Math.sin(t * 9 + l.x)) * fl, r: c[0] * (1 - 0.55 * g), g: c[1], b: c[2] + (1 - c[2]) * 0.6 * g, a: 0.6 * fl });
   }
   const b = W.beacon;
   if (b.progress > 0 || b.lit) {

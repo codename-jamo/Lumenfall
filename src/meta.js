@@ -24,7 +24,7 @@ export const ledger = () => L;
 // ------------------------------------------------------------------ data overrides
 // Snapshot every path any milestone or pact touches, so applyMeta can restore before applying.
 function paths(path) {
-  // expand 'nights.*.tide.speed' into concrete [parentObj, key] pairs
+  // expand 'nights.*.surges.size' into concrete [parentObj, key] pairs
   let cur = [[DATA, null, null]]; // [value, key, parent]
   for (const p of path.split('.')) {
     const next = [];

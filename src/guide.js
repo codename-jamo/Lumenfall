@@ -1,6 +1,6 @@
 // Onboarding and explanations (v4 "clarity" pass, from playtest feedback: "I had no idea what was going on").
-//  - Night 1 taught street: one step at a time, each step's hint stays up until it is done (G.tut)
-//  - Light-tier captions the first time you stand in each band / enter the Tide, plus the live light chip
+//  - Night 1 taught district: one step at a time, each step's hint stays up until it is done (G.tut)
+//  - Captions the first time you stand in each band, step onto the Murk's ground, see a link cut, a surge, reclaimed ground; the live light chip
 //  - One-off oil and overheat explanations
 //  - Card "now -> after" lines from the real stats, the dawn "why this many cards" line
 //  - Pause-screen field guide, and the "Send feedback" GitHub issue link
@@ -16,52 +16,58 @@ const key = (G, desk, tch) => (touch(G) ? tch : desk);
 
 // ------------------------------------------------------------------ night 1 tutorial
 // Steps run in order; each has a hint (repeats until done) and a done() check. Done steps are skipped instantly.
+// Reclaim order: leave the Hearth -> oil drains in the dark -> relight a lamp that touches your light (the chain) ->
+// burn the first Murk -> plant a lamp to bridge a gap -> save a house -> the first surge -> the beacon.
+const off = (G) => G.phase !== 'walk';
 const STEPS = [
-  { id: 'walk', text: (G) => key(G, 'WASD to walk, mouse to look. Follow the street toward the lighthouse.', 'Left thumb to walk, drag the right side to look. Follow the street.'),
-    done: (G, T) => G.player.s > T.s0 + 6 },
-  { id: 'relight', text: (G) => key(G, 'Hold E at the dead street lamp ahead to relight it. Street lamps slow the Tide and light your way.', 'Hold USE at the dead street lamp ahead to relight it. Street lamps slow the Tide and light your way.'),
-    done: (G) => G.stats.lampsRelit > 0 || !G.world.streetLamps.some((l) => !l.lit && !l.swallowed && l.alley < 0) },
+  { id: 'leave', text: (G) => key(G, 'This is the HEARTH, the last light in the city. WASD to walk, mouse to look: walk out into the dark.', 'This is the HEARTH, the last light. Left thumb to walk, drag right to look: walk out into the dark.'),
+    done: (G) => G.player.inMurk || off(G) },
+  { id: 'oil', text: () => 'Out here your oil DRAINS: watch the ring round your feet shrink. Your ring is your oil and your health. Connected light refills it.',
+    done: (G, T) => T.stepT > 6 || G.player.oil < G.stats0.maxOil * 0.85 || off(G) },
+  { id: 'relight', text: (G) => key(G, 'Hold E at a dead street lamp near the light. If its ring touches the Hearth\u2019s ring it joins the CHAIN: it burns steady and refills your oil.', 'Hold USE at a dead street lamp near the light. If its ring touches the Hearth\u2019s ring it joins the CHAIN: it burns steady and refills your oil.'),
+    done: (G) => G.world.streetLamps.some((l) => l.lit && l.connected) || off(G) },
   { id: 'beam', text: (G) => key(G, 'Murk! Hold LEFT MOUSE (or Space) to burn it with your lantern beam.', 'Murk! Hold BEAM to burn it with your lantern beam.'),
-    done: (G) => G.stats.kills > 0 },
-  { id: 'plant', text: (G) => key(G, `RIGHT CLICK or Q plants a lamp (you carry ${G.player.lamps}). Lamps are your towers: Murk in their light take more damage.`, `LAMP plants a lamp (you carry ${G.player.lamps}). Lamps are your towers: Murk in their light take more damage.`),
-    done: (G) => G.stats.lampsPlanted > 0 || G.player.lamps <= 0 },
-  { id: 'blazing', text: () => 'Step into your lamp\u2019s light. Where two different lights overlap is BLAZING.',
-    done: (G) => G.tutBlazed },
-  { id: 'house', text: (G) => key(G, 'Dark windows (\u25C7 on the strip above): hold E at the door lantern. Saving a house = full oil, +1 lamp, more cards at dawn.', 'Dark windows (\u25C7 on the strip above): hold USE at the door lantern. Saving a house = full oil, +1 lamp, more cards at dawn.'),
-    done: (G) => G.stats.saved > 0 || !G.world.houses.some((h) => h.state === 'dark' && h.s > G.tide.s + 6) },
-  { id: 'tide', text: () => 'Behind you: THE TIDE. It eats every house you have not saved and drains your oil. Stay ahead of it.',
-    done: (G, T) => T.stepT > 7 },
-  { id: 'beacon', text: (G) => key(G, 'Follow the street to the beacon (\u2737 at the end of the strip). Hold E to light it, then stay in its ring ~30 s. That ends the night.', 'Follow the street to the beacon (\u2737 at the end of the strip). Hold USE to light it, then stay in its ring ~30 s. That ends the night.'),
-    done: (G) => G.phase !== 'walk' },
+    done: (G) => G.stats.kills > 0 || off(G) },
+  { id: 'plant', text: (G) => key(G, `Some lamp posts are broken: gaps in the chain. RIGHT CLICK or Q plants a lamp (you carry ${G.player.lamps}). Plant where the ring at your feet turns AMBER: it links to the chain.`, `Some lamp posts are broken: gaps in the chain. LAMP plants a lamp (you carry ${G.player.lamps}). Plant where the ring turns AMBER: it links to the chain.`),
+    done: (G) => G.lamps.some((l) => l.connected) || G.player.lamps <= 0 || off(G) },
+  { id: 'house', text: (G) => key(G, 'Dark windows (\u25C7 on the map): hold E at the door lantern. A saved house = full oil, +1 lamp, and a strong light in your chain.', 'Dark windows (\u25C7 on the map): hold USE at the door lantern. A saved house = full oil, +1 lamp, and a strong light in your chain.'),
+    done: (G) => G.stats.saved > 0 || off(G) },
+  { id: 'surge', text: () => 'A SURGE is coming (teal marker at the screen edge). The Murk rolls out of the dark at your furthest lamps. Burn them, or relight what they snuff.',
+    done: (G, T) => T.surgeDone || off(G) },
+  { id: 'beacon', text: (G) => key(G, 'Push your chain to the beacon (\u2737 on the map). It only fills while connected: hold E to light it, then hold its ring ~30 s. That ends the night.', 'Push your chain to the beacon (\u2737 on the map). It only fills while connected: hold USE, then hold its ring ~30 s.'),
+    done: (G) => off(G) },
 ];
 // generic first-run hints the tutorial replaces (marked shown when it finishes, so they never double up)
-const TUT_COVERS = ['move', 'relight', 'beam', 'plant', 'blazing', 'house', 'tide', 'beaconNear'];
+const TUT_COVERS = ['move', 'relight', 'beam', 'plant', 'blazing', 'house', 'beaconNear'];
 
 export function startTutorial(G) {
-  G.tut = null; G.tutBlazed = false;
+  G.tut = null;
   if (G.night !== 0) return;
   const want = G.testMode ? G.tutorialInTest : !G.ui.hintShown.has('tutorialDone');
   if (!want) return;
-  G.tut = { i: 0, stepT: 0, t: 0, s0: G.player.s, pressure: false, foeT: 0 };
+  G.tut = { i: 0, stepT: 0, t: 0, pressure: false, foeT: 0, surgeOk: false, surgeDone: false, cur: 'leave' };
 }
 
-// true while night 1's normal spawning and Tide speed are held back
+// true while night 1's normal spawning is held back
 export const tutorialHolds = (G) => !!(G.tut && !G.tut.pressure);
 
 export function updateTutorial(G, dt, spawnFirst) {
   const T = G.tut;
   if (!T || G.night !== 0) return;
   T.t += dt; T.stepT += dt;
-  // pressure starts once the player has relit, beamed and planted (or after 90 s, whatever happened)
-  if (!T.pressure && ((G.stats.lampsRelit > 0 && G.stats.kills > 0 && G.stats.lampsPlanted > 0) || T.t > DATA.guide.tutorialMaxHold)) {
-    T.pressure = true; G.rampT0 = G.nightStats.time;
-  }
+  const H = DATA.guide.tutorialMaxHold;
+  // roaming Murk wait until the player has relit, burned and planted (or tutorialMaxHold s pass)
+  if (!T.pressure && ((G.stats.lampsRelit > 0 && G.stats.kills > 0 && G.stats.lampsPlanted > 0) || T.t > H)) T.pressure = true;
   let s = STEPS[T.i];
   while (s && s.done(G, T)) {
     G.ui.hintShown.add('tut:' + s.id);
     T.i++; T.stepT = 0; s = STEPS[T.i];
+    // the first surge comes when it is taught
+    if (s && s.id === 'surge') { T.surgeOk = true; G.surge.force(G); }
   }
   if (!s) { endTutorial(G); return; }
+  if (!T.surgeOk && T.t > H + 90) T.surgeOk = true;
+  T.cur = s.id;
   // the first enemy only appears after the first relight; keep one around until the player has burned one
   if (s.id === 'beam' && !T.pressure) {
     const alive = G.enemies.some((e) => !e.dead);
@@ -79,20 +85,18 @@ export function endTutorial(G) {
 }
 
 // ------------------------------------------------------------------ captions + chip
-// state under your feet: 'tide' | 0..3. Your own glow + beam are one owner, so alone they are only Lit.
-export function feetState(G) {
-  const P = G.player;
-  if (P.inTide) return 'tide';
-  return levelAt(G, P.x, P.z);
-}
+// the band under your feet (own glow + beam included; alone they are only Lit)
+export function feetState(G) { const P = G.player; return levelAt(G, P.x, P.z); }
 
 export function chipInfo(G, st) {
-  const C = DATA.guide.chip, P = G.player, regen = DATA.player.oilRegenLit > 0;
-  if (st === 'tide') return { cls: 'tide', word: 'The Tide', line: C.tide };
-  if (st === BLAZING) return { cls: 'blazing', word: 'Blazing', line: regen ? C.blazing : C.blazingNoRegen };
-  if (st === LIT) return { cls: 'lit', word: 'Lit', line: (P.worldLevel || 0) >= LIT ? (regen ? C.litWorld : C.litWorldNoRegen) : C.litOwn };
-  if (st === DIM) return { cls: 'dim', word: 'Dim', line: C.dim };
-  return { cls: 'dark', word: 'Dark', line: C.dark };
+  const C = DATA.guide.chip, P = G.player, cl = P.connLevel || 0;
+  if (cl === BLAZING) return { cls: 'blazing', word: 'Blazing', line: C.blazing };
+  if (st === BLAZING) return { cls: 'blazing', word: 'Blazing', line: 'Two lights overlap: beam x3, kills burst.' };
+  if (cl === LIT) return { cls: 'lit', word: 'Lit', line: C.litWorld };
+  if (cl === DIM) return { cls: 'dim', word: 'Dim', line: C.dimWorld };
+  if (P.inCut) return { cls: 'cut', word: 'Cut off', line: C.litCut };
+  if (st === LIT || st === DIM) return { cls: 'murk', word: 'Murk', line: C.litOwn };
+  return { cls: 'murk', word: 'Dark', line: C.murk };
 }
 
 export function updateGuide(G, dt) {
@@ -100,22 +104,18 @@ export function updateGuide(G, dt) {
   if (!G.world || !P.alive) return;
   const st = feetState(G);
   G.feet = st;
-  // first time in each band: one caption, shown for a moment while you stand in it
-  const capKey = st === 'tide' ? 'tide' : st === BLAZING ? 'blazing' : st === LIT ? 'lit' : null;
+  const cl = P.connLevel || 0;
+  // first time in each state: one caption, shown for a moment while you stand in it
+  const capKey = cl === BLAZING || st === BLAZING ? 'blazing' : cl === LIT ? 'lit' : P.inMurk && !P.inCut ? 'murk' : null;
   G.capT = G.capKey === capKey ? (G.capT || 0) + dt : 0; G.capKey = capKey;
-  // in the taught street, Lit waits until the player has walked and relit (the first lessons come first)
-  const litWait = capKey === 'lit' && G.tut && G.tut.i < 2;
-  if (capKey && G.capT > (capKey === 'lit' ? 1.2 : 0.25) && !litWait) {
+  // in the taught night the first lessons come first
+  const wait = G.tut && ((capKey === 'lit' && G.tut.i < 3) || (capKey === 'murk' && G.tut.i < 2));
+  if (capKey && G.capT > (capKey === 'lit' ? 1.2 : 0.5) && !wait) {
     ui.caption(Gd.captions[capKey], 'cap:' + capKey);
-    if (capKey === 'blazing' && G.tut && G.tut.i >= 4) G.tutBlazed = true;
   }
-  // Dim: the soft outer band of a light. Taught when you stand in one, or the first Murk you can see is in yours.
-  const dimHere = (P.worldLevel || 0) === DIM;
   const dimFoe = G.enemies.some((e) => !e.dead && e.lvl === DIM && e.rise > 0.5 && Math.hypot(e.x - P.x, e.z - P.z) < P.glowR + 0.2);
-  if ((dimFoe || (dimHere && !G.tut)) && !ui.hintShown.has('cap:dim')) ui.caption(Gd.captions.dim, 'cap:dim');
-  // oil and heat, explained once
-  if (P.oil < G.stats0.maxOil * 0.6) ui.caption(DATA.hints.hurt, 'hurt');
-  // enemies met (for the field guide)
+  if ((dimFoe || (cl === DIM && !G.tut)) && !ui.hintShown.has('cap:dim')) ui.caption(Gd.captions.dim, 'cap:dim');
+  if (P.oil < G.stats0.maxOil * 0.6 && !(G.tut && G.tut.i < 3)) ui.caption(DATA.hints.hurt, 'hurt');
   for (const e of G.enemies) {
     if (e.dead || e.rise < 0.5) continue;
     const k = 'met:' + e.type;
@@ -142,8 +142,9 @@ const STAT_LINES = {
   maxOil: ['Max oil', (s) => s.maxOil, fmt.n],
   maxLamps: ['Lamp charges', (s) => s.maxLamps, fmt.n],
   lampRadius: ['Lamp light radius', (s) => LT.lamp.litRadius * s.lampRadius, fmt.m],
+  oilDrainDark: ['Oil drain in the dark', (s) => s.oilDrainDark, fmt.ps],
   houseLamps: ['Lamps per saved house', (s) => DATA.houses.lampCharges + s.houseLamps, fmt.n],
-  houseRadius: ['Saved-house light', (s) => DATA.houses.windowLitRadius * s.houseRadius, fmt.m],
+  houseRadius: ['Saved-house light', (s) => DATA.houses.lightLitRadius * s.houseRadius, fmt.m],
   interactSpeed: ['Saving a house takes', (s) => DATA.houses.holdTime / s.interactSpeed, fmt.s],
   sprintSpeed: ['Sprint speed', (s) => s.sprintSpeed, fmt.ms],
 };
@@ -182,11 +183,12 @@ export function draftWhy(G, n) {
 }
 
 // ------------------------------------------------------------------ pause field guide
-const SW = { dark: DATA.palette.dark1, dim: DATA.palette.dim, lit: DATA.palette.lit, blazing: DATA.palette.blazing, tide: '#2f6e66' };
+const SW = { dark: DATA.palette.dark1, dim: DATA.palette.dim, lit: DATA.palette.lit, blazing: DATA.palette.blazing };
 export function renderFieldGuide(G) {
   const Gd = DATA.guide, shown = G.ui.hintShown;
-  const tiers = [['dark', 'Dark'], ['dim', 'Dim'], ['lit', 'Lit'], ['blazing', 'Blazing'], ['tide', 'The Tide']]
+  const tiers = [['dark', 'Dark'], ['dim', 'Dim'], ['lit', 'Lit'], ['blazing', 'Blazing']]
     .map(([k, n]) => `<div class="fg-row"><i class="sw" style="background:${SW[k]}"></i><b>${n}</b><span>${esc(Gd.tiers[k])}</span></div>`).join('');
+  const chain = Gd.chainRules.map(([n, t]) => `<div class="fg-row"><b>${esc(n)}</b><span>${esc(t)}</span></div>`).join('');
   const foes = Object.entries(Gd.enemies).map(([k, [n, t]]) => {
     const met = shown.has('met:' + k);
     return `<div class="fg-row${met ? '' : ' unk'}"><b>${met ? n : '???'}</b><span>${met ? esc(t) : 'Not met yet.'}</span></div>`;
@@ -194,22 +196,25 @@ export function renderFieldGuide(G) {
   const lamps = G.unlockedLamps.map((k) => `<div class="fg-row"><b>${esc(LT[k].name)}${G.player.lampType === k && G.unlockedLamps.length > 1 ? ' \u25C0' : ''}</b><span>${esc(LAMP_LINES[k])}</span></div>`).join('');
   const ctl = touch(G)
     ? 'Left thumb walk \u00B7 drag right side look \u00B7 BEAM burn \u00B7 LAMP plant \u00B7 USE relight / save \u00B7 TYPE switch lamp'
-    : 'WASD walk \u00B7 mouse look \u00B7 Shift sprint \u00B7 LMB/Space beam \u00B7 RMB/Q plant lamp \u00B7 hold E relight / save \u00B7 R/wheel switch lamp \u00B7 H hide hints';
+    : 'WASD walk \u00B7 mouse look \u00B7 Shift sprint \u00B7 LMB/Space beam \u00B7 RMB/Q plant lamp \u00B7 hold E relight / save \u00B7 R/wheel switch lamp \u00B7 M map \u00B7 H hide hints';
+  const pct = G.chain ? Math.round(G.chain.reclaimed * 100) : 0;
   $('fieldguide').innerHTML =
-    `<div class="fg-col"><div class="fg-h caps">Light</div>${tiers}<div class="fg-note">${esc(Gd.blazingRule)}</div></div>` +
-    `<div class="fg-col"><div class="fg-h caps">The night</div><div class="fg-note">${esc(Gd.goal)}</div><div class="fg-note">${esc(Gd.houses)}</div>` +
-    `<div class="fg-note">${esc(Gd.oil)}</div>` +
+    `<div class="fg-col fg-map"><div class="fg-h caps">The district \u00B7 ${pct}% reclaimed</div><canvas id="bigmap" width="360" height="360"></canvas>` +
+    `<div class="fg-note">${esc(Gd.goal)}</div></div>` +
+    `<div class="fg-col"><div class="fg-h caps">The chain of light</div>${chain}<div class="fg-h caps">Light</div>${tiers}<div class="fg-note">${esc(Gd.blazingRule)}</div></div>` +
+    `<div class="fg-col"><div class="fg-note">${esc(Gd.houses)}</div>` +
     `<div class="fg-h caps">Murk</div>${foes}<div class="fg-h caps">Your lamps (${G.player.lamps} left)</div>${lamps}</div>` +
     `<div class="fg-ctl">${esc(ctl)}</div>`;
+  if (G.ui.drawMap) G.ui.drawMap($('bigmap'), true);
 }
 
 // ------------------------------------------------------------------ feedback link (mirrors Unity FeedbackLink.cs)
 export const FEEDBACK_URL = 'https://github.com/codename-jamo/Lumenfall/issues/new';
 const GATES = [
   'Solo, 10 minutes: were you grinning? (what made you, or what stopped you)',
-  'Could you tell how hurt you were without a health bar (ring + lantern only)?',
-  'Did the beam feel active? Which kill rule felt better, and why?',
-  'Did saving a house change what you did mid-run?',
+  'Could you tell how hurt you were with no HUD (ring + lantern only)?',
+  'Did pushing into the dark feel tense, and did taking ground back feel good (the map turning amber)?',
+  'Did a surge or a cut chain make you change plans?',
   'Fun log: every moment you laughed, yelled, or were confused.',
 ];
 export function runStats(G) {
@@ -222,6 +227,7 @@ export function runStats(G) {
     `Kill rule: ${G.killRule === 'beam' ? 'Beam sears' : 'Overlap only'}`,
     `Screen: ${G.phase}, night ${G.night + 1} of 3${G.phase === 'win' ? ' (won)' : G.phase === 'lose' ? ' (snuffed)' : ''}`,
     `Houses: ${S.saved || 0} saved, ${S.lost || 0} lost`,
+    `Reclaimed (best this run): ${Math.round((S.reclaimedMax || 0) * 100)}%, surges ${S.surges || 0}, lamps snuffed by surges ${S.surgeSnuffed || 0}, cut-off lamps burned out ${S.guttered || 0}`,
     `Time: ${mm}:${ss}`,
     `Damage taken by source: ${dmg}`,
     `Cards: ${cards}`,

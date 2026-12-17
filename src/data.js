@@ -33,10 +33,13 @@ export const DATA = {
     glowMinRadius: 1.5,           // ring radius at a sliver of oil
     glowMaxRadius: 7.0,           // ring radius at full oil (outer, Dim edge)
     litShare: 0.55,               // inner share of the ring that is Lit
-    oilDrain: 0.3,                // oil/s always (the wick burns)
-    oilDrainTide: 9,              // oil/s while inside the Tide's dark (unless in a world light)
-    oilRegenLit: 1.2,             // oil/s while standing in a world light's Lit ring
-    oilRegenBlazing: 2.0,           // oil/s while standing in Blazing
+    // OIL IS YOUR LEASH (Reclaim): it drains while you stand outside CONNECTED light (the Murk's ground),
+    // and refills inside it. Your own glow never counts. 100 oil / 2.5 per s = 40 s in the dark with no fights.
+    oilDrainDark: 2.25,            // oil/s outside connected light
+    oilDrainCutOff: 1.2,          // oil/s inside the light of a cut-off (guttering) source: slower, but no refill
+    oilRegenLit: 7,               // oil/s inside the Lit band of connected light
+    oilRegenDim: 0,               // oil/s in the Dim band of connected light (0 = it just stops the drain)
+    oilRegenBlazing: 10,          // oil/s in Blazing (two connected lights overlapping)
     hurtShake: 0.35,
     invulnAfterHit: 0.6,
     interactRange: 2.6,
@@ -64,56 +67,98 @@ export const DATA = {
     killKnock: 7,                 // m/s fling on a beam kill (divided by mass)
   },
 
+  // The district (src/world.js) ------------------------------------------------------------
+  // A seeded grid of blocks and streets. Every number in metres.
+  district: {
+    blocks: 6,                    // blocks per side (6 x 6)
+    blockSize: 19,                // block side
+    streetWidth: 7,               // streets between blocks
+    alleyWidth: 3.2,              // an alley splitting a block
+    alleyChance: 0.22,            // share of blocks split by an alley
+    lampSpacing: 12.6,            // dead street lamps: at every crossing and halfway along every street (~12.6 m apart)
+  },
+
+  // The chain of light (src/chain.js) -----------------------------------------------------------
+  // A light source is CONNECTED when its ring touches the Hearth's ring or another connected source's ring
+  // (distance <= ringA + ringB + touchSlack, using each source's Dim radius). Rebuilt from the Hearth every change.
+  chain: {
+    touchSlack: 0.4,
+    gutterTime: 10,               // a cut-off lamp shrinks, flickers teal and dies after this many seconds
+    houseCutOffScale: 0.55,       // a saved house never dies, but while cut off its light shrinks to this share
+    reclaimHalo: 1.35,            // ground within this x a connected source's Dim radius counts as reclaimed (map + warm ground)
+    beaconLinkRadius: 4.5,        // the beacon counts as a source of at least this radius for linking
+  },
+
+  // The Hearth: the root of your light, at the near edge of the district. It burns lower each minute (so you can't
+  // just wait there: dawn only comes from the beacon), but never below minScale.
+  hearth: { litRadius: 9, dimRadius: 13, lowStart: 150, shrinkPerMin: 0.1, minScale: 0.55,
+    spareLampAfter: 15 },          // out of lamps? stand in the Hearth's light this long and it spares you one (no soft-lock)
+
   // Lamps (your towers) ---------------------------------------------------------------
   lamps: {
-    startCharges: 2,
-    maxCharges: 2,
+    startCharges: 3,
+    maxCharges: 3,
     plantDistance: 1.8,
     plantCooldown: 0.4,
     types: {
       // litRadius/dimRadius: the lamp's rings. Everything is a Lit source for the Blazing rule.
-      lamp:    { name: 'Lamp',         litRadius: 4.2, dimRadius: 5.8 },
-      arc:     { name: 'Arc lamp',     litRadius: 3.8, dimRadius: 5.2, zapRange: 8, zapDamage: 20, zapEvery: 1.1 },
-      bell:    { name: 'Bell lamp',    litRadius: 3.8, dimRadius: 5.2, lureRange: 16, ringEvery: 2.5 },
-      furnace: { name: 'Furnace lamp', litRadius: 4.0, dimRadius: 5.4, burnDps: 9 },
+      lamp:    { name: 'Lamp',         litRadius: 4.4, dimRadius: 6.2 },
+      arc:     { name: 'Arc lamp',     litRadius: 3.8, dimRadius: 5.6, zapRange: 8, zapDamage: 20, zapEvery: 1.1 },
+      bell:    { name: 'Bell lamp',    litRadius: 3.8, dimRadius: 5.6, lureRange: 16, ringEvery: 2.5 },
+      furnace: { name: 'Furnace lamp', litRadius: 4.0, dimRadius: 5.8, burnDps: 9 },
       // beam the mirror: it splits your beam onto the nearest enemies (clear line of sight only)
-      mirror:  { name: 'Mirror post',  litRadius: 2.8, dimRadius: 4.0, reflectRange: 10, reflectTargets: 2, reflectShare: 0.8 },
+      mirror:  { name: 'Mirror post',  litRadius: 2.8, dimRadius: 4.6, reflectRange: 10, reflectTargets: 2, reflectShare: 0.8 },
     },
-    tideBurnout: 12,              // a planted lamp inside the Tide gutters and dies after this long (Blazing or not)
   },
 
-  streetLamps: { litRadius: 4.6, dimRadius: 6.6, holdTime: 1.0, tideSlow: 0.55, tideSlowRange: 7,
-    tidePocketTime: 20 },         // a lit street lamp swallowed by the Tide keeps a shrinking pocket this long, then dies
+  streetLamps: { litRadius: 4.8, dimRadius: 7.0, holdTime: 1.0 },
 
   houses: {
+    count: [11, 12, 13],          // saveable houses per night (nights 1-3)
     holdTime: 1.8,
     oilRefill: 100,               // instant oil on save (100 = full)
     lampCharges: 1,               // +lamp charges on save
-    windowLitRadius: 3.0,         // saved houses keep a small Lit ring at the door for the rest of the night
-    windowDimRadius: 4.4,
-    lostMargin: 1.5,              // Tide must pass the house by this many metres to swallow it
-    lostExtraEnemies: 1,          // each house lost this night adds this many Murk to the beacon stand
+    lightLitRadius: 5.0,          // a saved house is a strong light source in your chain
+    lightDimRadius: 7.0,
+    lostExtraEnemies: 1,          // each house a Snuffer took this night adds this many Murk to the beacon stand
   },
 
   beacon: {
     startHold: 1.0,
-    standRadius: 11,              // stand progress only advances while you are inside this ring
-    litRadiusStart: 1.6,
+    standRadius: 11,              // stand progress only advances while you are inside this ring AND the beacon is connected
+    litRadiusStart: 3,
     litRadiusEnd: 9,
-    lighthouseLitRadius: 3.2,     // night 3, after the stand
+    lighthouseLitRadius: 4,       // night 3, after the stand
+    lighthouseLampEvery: 20,      // boss fight: the lighthouse refills your lamps at the start, then hands you one every this many s
   },
 
-  // Enemies ------------------------------------------------------------------------------
+  // Murk ----------------------------------------------------------------------------------
+  // Roaming Murk spawn in the dark around you. depth = your distance from the Hearth / the district's size (0..1):
+  // deeper = more often, more at once, tougher mix. Inside connected light they spawn slower (darkMult only applies outside).
+  murk: {
+    spawnMin: 12, spawnMax: 26,   // path distance from you
+    connectedSlow: 1.8,           // spawn interval x this while you stand in connected light
+  },
+
+  // Surges (src/surge.js): a wave of Murk rolls out of the dark toward your frontier (connected lamps furthest from
+  // the Hearth), announced warn s early. Surge Murk that reach a lamp snuff it (snuffTime Murk-seconds, beamed ones don't count). Each surge goes for one lamp; once it is out they hunt you.
+  surge: {
+    warn: 5,
+    speed: 3.2,                   // m/s the smog wall rolls
+    snuffTime: 5.0,
+    originMin: 34, originMax: 48, // path distance from the target lamp
+  },
+
   enemies: {
     wisp:    { hp: 20, speed: 5.4, radius: 0.35, touchDamage: 8, pack: [1, 3], touchCooldown: 1.1, retreatTime: 1.0,
-               regenDark: 2, mass: 0.6, beamShy: 1.0,
+               regenDark: 2, mass: 0.6, beamShy: 1.0, aggro: 22,
                // lunge: within lungeRange it freezes and brightens for tellTime, then darts at where you were
                lungeRange: 2.8, tellTime: 0.35, lungeSpeed: 11, lungeTime: 0.3 },
     gloam:   { hp: 100, speed: 2.2, radius: 0.7, attackDamage: 15, attackRange: 1.9, windup: 0.6,
-               attackCooldown: 1.6, regenDark: 4, mass: 2.5,
+               attackCooldown: 1.6, regenDark: 4, mass: 2.5, aggro: 18,
                // the swipe hits a wedge in front of it (shown as a dashed arc during the wind-up); step out to dodge
                attackReach: 2.6, attackArcDeg: 110 },
-    snuffer: { hp: 34, speed: 2.8, radius: 0.45, snuffTimeLamp: 2.4, snuffTimeHouse: 4.0, seekRange: 40,
+    snuffer: { hp: 34, speed: 2.8, radius: 0.45, snuffTimeLamp: 2.4, snuffTimeHouse: 4.0, seekRange: 60,
                regenDark: 2, mass: 1.0 },
     lampEater: { hp: 2000, speed: 2.0, radius: 1.5, slamDamage: 22, slamRange: 4.0, windup: 1.0, cooldown: 2.4,
                drinkRange: 16, drinkTime: 2.0, drinkHeal: 120, drinkGrow: 0.1, spawnWispEvery: 5, mass: 14,
@@ -129,37 +174,35 @@ export const DATA = {
     gutterSlow: 0.5,
   },
 
-  // The Tide ----------------------------------------------------------------------------
-  // position is metres along the route; you start at ~4 m. speed in m/s.
-  // catchUp: if you get more than catchUpGap metres ahead, it moves catchUpMult times faster.
-
   // Nights ------------------------------------------------------------------------------
+  // brokenLamps: share of street-lamp posts that are missing (gaps you bridge with planted lamps).
+  // spawn: roaming Murk. interval/maxAlive go from [near the Hearth, deepest]; weights likewise.
+  // surges: first at `first` s, then every `every` [min,max] s; size = Murk per surge (+grow per surge).
   nights: [
     {
-      name: 'Night 1', title: 'Wick Lane', routeLength: 220, alleys: 2,
-      mainHouses: 6, alleyHouses: 2, streetLampSpacing: 15,
-      tide: { start: -24, speed: 0.55, accel: 0.005, max: 1.5, catchUpGap: 28, catchUpMult: 2.6 },
-      // first night onboarding: no Murk until you have walked 14 m (or 32 s pass), then a slow ramp
-      spawn: { interval: 3.0, maxAlive: 9, firstDelay: 18, waitForMove: { s: 14, time: 32 }, ramp: { time: 60, mult: 2.2 }, weights: { wisp: 0.6, gloam: 0.3, snuffer: 0.1 } },
-      stand: { duration: 30, interval: 1.6, maxAlive: 12, weights: { wisp: 0.55, gloam: 0.35, snuffer: 0.1 } },
+      name: 'Night 1', title: 'Wick Lane', brokenLamps: 0.14, plaza: true, canal: false,
+      spawn: { interval: [5.5, 2.8], maxAlive: [3, 8], firstDelay: 14,
+        weights: [{ wisp: 0.75, gloam: 0.2, snuffer: 0.05 }, { wisp: 0.5, gloam: 0.35, snuffer: 0.15 }] },
+      surges: { first: 150, every: [100, 120], size: 4, grow: 2, weights: { wisp: 0.6, gloam: 0.3, snuffer: 0.1 } },
+      stand: { duration: 30, interval: 1.7, maxAlive: 11, weights: { wisp: 0.55, gloam: 0.35, snuffer: 0.1 } },
       boss: false,
     },
     {
-      name: 'Night 2', title: 'Cinder Row', routeLength: 250, alleys: 3,
-      mainHouses: 7, alleyHouses: 2, streetLampSpacing: 15,
-      tide: { start: -20, speed: 0.95, accel: 0.006, max: 1.65, catchUpGap: 28, catchUpMult: 2.6 },
-      spawn: { interval: 2.4, maxAlive: 11, firstDelay: 5, weights: { wisp: 0.45, gloam: 0.35, snuffer: 0.2 } },
-      stand: { duration: 34, interval: 1.25, maxAlive: 15, weights: { wisp: 0.45, gloam: 0.4, snuffer: 0.15 } },
+      name: 'Night 2', title: 'Cinder Row', brokenLamps: 0.2, plaza: true, canal: true,
+      spawn: { interval: [4.5, 2.2], maxAlive: [5, 11], firstDelay: 8,
+        weights: [{ wisp: 0.6, gloam: 0.3, snuffer: 0.1 }, { wisp: 0.42, gloam: 0.38, snuffer: 0.2 }] },
+      surges: { first: 100, every: [95, 115], size: 7, grow: 2, weights: { wisp: 0.5, gloam: 0.35, snuffer: 0.15 } },
+      stand: { duration: 32, interval: 1.35, maxAlive: 14, weights: { wisp: 0.45, gloam: 0.4, snuffer: 0.15 } },
       boss: false,
     },
     {
-      name: 'Night 3', title: 'The Harbour Light', routeLength: 260, alleys: 3,
-      mainHouses: 7, alleyHouses: 2, streetLampSpacing: 15,
-      tide: { start: -20, speed: 1.05, accel: 0.006, max: 1.75, catchUpGap: 28, catchUpMult: 2.6 },
-      spawn: { interval: 2.0, maxAlive: 13, firstDelay: 4, weights: { wisp: 0.4, gloam: 0.35, snuffer: 0.25 } },
-      stand: { duration: 30, interval: 1.1, maxAlive: 16, weights: { wisp: 0.45, gloam: 0.4, snuffer: 0.15 } },
+      name: 'Night 3', title: 'The Harbour Light', brokenLamps: 0.2, plaza: false, canal: true, harbour: true,
+      spawn: { interval: [4.0, 2.0], maxAlive: [6, 12], firstDelay: 6,
+        weights: [{ wisp: 0.55, gloam: 0.3, snuffer: 0.15 }, { wisp: 0.4, gloam: 0.38, snuffer: 0.22 }] },
+      surges: { first: 90, every: [90, 110], size: 8, grow: 3, weights: { wisp: 0.5, gloam: 0.35, snuffer: 0.15 } },
+      stand: { duration: 30, interval: 1.2, maxAlive: 15, weights: { wisp: 0.45, gloam: 0.4, snuffer: 0.15 } },
       boss: true,
-      bossAdds: { interval: 4.0, maxAlive: 6, weights: { wisp: 0.7, gloam: 0.3, snuffer: 0 } },
+      bossAdds: { interval: 5.5, maxAlive: 4, weights: { wisp: 0.7, gloam: 0.3, snuffer: 0 } },
     },
   ],
 
@@ -196,67 +239,75 @@ export const DATA = {
 
   // First-run hints (one line at a time). Keys are referenced by code; edit the text freely.
   hints: {
-    move: 'WASD to walk, mouse to look. Follow the street.',
+    move: 'WASD to walk, mouse to look. Leave the Hearth and push the light out.',
     moveTouch: 'Left thumb to walk, drag right side to look.',
-    relight: 'Hold E at the dead street lamp to relight it.',
-    relightTouch: 'Hold USE at the dead street lamp to relight it.',
-    tide: 'Look behind you: the Tide is coming. Keep moving.',
-    tideBehind: 'The Tide is right behind you!',
-    tideClose: 'The Tide is on you: your oil drains in its dark!',
+    relight: 'Hold E at the dead street lamp to relight it. If its light touches the chain, it joins it.',
+    relightTouch: 'Hold USE at the dead street lamp to relight it. If its light touches the chain, it joins it.',
     beam: 'Hold left mouse to burn them with your beam.',
     beamTouch: 'Hold BEAM to burn them.',
-    hurt: 'Your ring is your oil. Getting hit shrinks it. Saved houses and lamplight refill it.',
+    hurt: 'Your ring is your oil. Hits shrink it; the dark drains it. Connected light refills it.',
     house: 'Dark windows: hold E at the door lantern to save the household.',
     houseTouch: 'Dark windows: hold USE at the door lantern to save them.',
-    houseSaved: 'Saved! Full oil and +1 lamp. Their windows will burn all run.',
-    plant: 'Right click or Q plants a lamp. Light overlapping light is BLAZING.',
-    plantTouch: 'LAMP plants a lamp. Light overlapping light is BLAZING.',
+    houseSaved: 'Saved! Full oil, +1 lamp, and the house is now a light in your chain.',
+    plant: 'Right click or Q plants a lamp. Plant where its ring touches the chain to bridge a gap.',
+    plantTouch: 'LAMP plants a lamp. Plant where its ring touches the chain to bridge a gap.',
     blazing: 'Beam an enemy standing in Blazing light: it bursts.',
     overheat: 'Overheated: let the beam cool for a moment (the ring round the crosshair is its heat).',
-    lost: 'A household was lost to the Tide.',
-    snuffer: 'A Snuffer is putting out a light! Burn it.',
-    beaconNear: 'The beacon. Hold E to light it, then hold the ring.',
-    beaconNearTouch: 'The beacon. Hold USE to light it, then hold the ring.',
-    stand: 'Stay inside the beacon ring until it is lit. They come from every side.',
-    alley: 'An alley with dark windows. Worth the detour?',
+    lost: 'A Snuffer put out a household.',
+    snuffer: 'A Snuffer is cutting your chain! Burn it.',
+    beaconNear: 'The beacon. It only lights while your chain reaches it. Hold E, then hold its ring.',
+    beaconNearTouch: 'The beacon. It only lights while your chain reaches it. Hold USE, then hold its ring.',
+    stand: 'Stay inside the beacon ring and keep it connected. They come from every side.',
     boss: 'The Lamp-Eater! Only BLAZING light hurts its core.',
+    noLamps: 'No lamps left: save a house, or wait by the Hearth for one',
   },
 
   // Onboarding words (src/guide.js). Plain language; numbers come from the stats above.
   guide: {
-    tutorialMaxHold: 90,           // night 1: normal spawns + Tide speed wait for relight+beam+plant, or this many s
-    tutorialTideMult: 0.35,        // Tide speed while night 1 is still being taught
+    tutorialMaxHold: 120,          // night 1: normal spawns wait for relight+beam+plant, or this many s
     captions: {
       lit: 'LIT \u2014 the bright inner part of a light. Murk here take +25% damage and stop healing.',
-      dim: 'DIM \u2014 the faint outer edge of a light (past the dashed ring). Murk barely heal here, but take no extra damage.',
+      dim: 'DIM \u2014 the faint outer edge of a light (past the dashed ring). Connected Dim holds your oil; Murk barely heal here.',
       blazing: 'BLAZING \u2014 two different lights overlap here. Your beam does triple damage and kills burst.',
-      tide: 'THE TIDE \u2014 you are inside the dark. It drains your oil fast and no light refills it. Get out ahead!',
+      murk: 'THE MURK\u2019S GROUND \u2014 outside your chain of light your oil drains (watch your ring shrink). Get back to connected light to refill.',
+      connected: 'CONNECTED \u2014 this light touches the chain back to the Hearth (amber dashes on the ground). It burns steady and refills your oil.',
+      cutoff: 'CUT OFF \u2014 a light that no longer touches the chain flickers teal and dies in 10 s. Relight the gap or plant a lamp to reconnect it.',
+      surge: 'SURGE \u2014 a wave of Murk rolls out of the dark at your furthest lamps (teal marker at the screen edge). Burn them before they snuff the light, or relight what they take.',
+      reclaimed: 'RECLAIMED \u2014 ground inside your chain\u2019s light is yours again. Watch the map turn from teal to amber.',
+      hearthLow: 'THE HEARTH BURNS LOW \u2014 it shrinks a little every minute. Waiting won\u2019t bring dawn: only the lit beacon does.',
     },
     chip: {
-      tide: 'Draining your oil. Get ahead of it.',
-      blazing: 'Two lights overlap: beam x3, kills burst, refills oil.',
-      blazingNoRegen: 'Two lights overlap: beam x3, kills burst.',
-      litWorld: 'Lamplight: refills your oil. Murk take +25%.',
-      litWorldNoRegen: 'Lamplight: Murk take +25%.',
-      litOwn: 'Your own ring. Stand in a lamp\u2019s light for Blazing.',
+      murk: 'The Murk\u2019s ground: your oil drains.',
+      blazing: 'Two lights overlap: beam x3, kills burst, refills oil fast.',
+      litWorld: 'Connected light: refills your oil. Murk take +25%.',
+      litCut: 'Cut-off light: no refill. Relink it to the chain.',
+      litOwn: 'Only your own ring. Out here your oil drains.',
+      dimWorld: 'Edge of connected light: your oil holds.',
       dim: 'Faint edge of a light. No bonus.',
       dark: 'No light. Murk heal here.',
     },
     tiers: {
-      dark: 'No light. Murk heal. Your ring is the only safe ground.',
-      dim: 'The faint outer edge of a light (past the dashed ring). Murk barely heal, no extra damage.',
-      lit: 'The bright inner part. Murk take +25% and stop healing. A lamp\u2019s Lit light refills your oil.',
+      dark: 'No light. Murk heal. Outside your chain your oil drains.',
+      dim: 'The faint outer edge of a light (past the dashed ring). Connected Dim holds your oil. Murk barely heal, no extra damage.',
+      lit: 'The bright inner part. Murk take +25% and stop healing. Connected Lit light refills your oil.',
       blazing: 'Two different lights overlapping. Beam x3, beam kills burst, Murk burn, oil refills faster.',
-      tide: 'The dark behind you. Drains oil; no light refills you inside it; eats unsaved houses and lamps.',
     },
+    chainRules: [
+      ['The chain', 'A light is CONNECTED when its ring touches the Hearth\u2019s ring or another connected light. Amber dashes on the ground show the links.'],
+      ['Cut off', 'A light that loses its link flickers teal and dies in 10 s. Relight the broken lamp or plant one to bridge the gap.'],
+      ['Oil', 'Your oil drains outside connected light and refills inside it. Your own glow never counts. Hits cost oil.'],
+      ['Surges', 'Every ~2 minutes a wave rolls out of the dark at one of your furthest lamps. Burn it before it snuffs the lamp, or relight it after.'],
+      ['Snuffers', 'They go for the link that would cut off the most lights (a teal tether shows which).'],
+      ['The Hearth', 'Safe, but it burns lower every minute. Only the beacon brings dawn. Out of lamps? Wait in its light and it spares you one.'],
+    ],
     blazingRule: 'Your ring and your beam count as ONE light, so they never make Blazing alone. Add a lamp, a street lamp, a saved house or the beacon.',
-    goal: 'Goal: walk to the beacon (\u2737 at the end of the top strip), hold E/USE to light it, then stay in its ring ~30 s. Three nights, then the harbour.',
-    houses: 'Houses (\u25C7 on the strip): hold E/USE at the door lantern to save one: full oil, +1 lamp, a lit window, and more cards at dawn. If the Tide reaches a dark house it is lost (\u2715) and comes back as an extra Murk at the beacon.',
-    oil: 'Oil is your health and the size of your ring. Hits shrink it; saved houses and lamplight refill it.',
+    goal: 'Goal: push your chain of light from the Hearth to the beacon (\u2737 on the map, top right). Hold E/USE to light it: it fills only while connected, and you hold its ring ~30 s. Three nights, then the harbour.',
+    houses: 'Houses (\u25C7 on the map): hold E/USE at the door lantern to save one: full oil, +1 lamp, and the house becomes a strong light in your chain. More saved = more cards at dawn. Snuffers can put out a dark house (\u2715): each one comes back as an extra Murk at the beacon.',
+    oil: 'Oil is your health and the size of your ring.',
     enemies: {
       wisp: ['Wisp', 'Fast, in packs. It freezes and glows, then darts at you: sidestep or beam it first.'],
       gloam: ['Gloam', 'Big and slow. Its swipe hits the dashed arc in front of it: step out, then burn it.'],
-      snuffer: ['Snuffer', 'Ignores you and puts out lamps and houses. Burn it first.'],
+      snuffer: ['Snuffer', 'Ignores you and puts out the lamp that would cut off the most of your chain. Burn it first.'],
       lampEater: ['Lamp-Eater', 'Night 3 boss. Drinks your lamps to heal. Only Blazing light hurts it.'],
     },
   },
@@ -267,8 +318,8 @@ export const DATA = {
   meta: {
     milestones: [
       { at: 10,  id: 'spare_lamp', name: 'A Spare Lamp',      text: 'Carry +1 lamp charge every night.', ops: { 'lamps.maxCharges': ['add', 1] } },
-      { at: 25,  id: 'first_lit',  name: 'The Corner Lamp',   text: 'The first street lamp of each night is already lit.', flag: 'prelitFirst' },
-      { at: 45,  id: 'slow_wick',  name: 'A Slow Wick',       text: 'Your lantern burns 20% slower.', ops: { 'player.oilDrain': ['mul', 0.8] } },
+      { at: 25,  id: 'first_lit',  name: 'The Corner Lamp',   text: 'The street lamps nearest the Hearth start each night lit.', flag: 'prelitFirst' },
+      { at: 45,  id: 'slow_wick',  name: 'A Slow Wick',       text: 'Your lantern drains 20% slower in the dark.', ops: { 'player.oilDrainDark': ['mul', 0.8] } },
       { at: 70,  id: 'generous',   name: 'Generous Mornings', text: 'Dawn offers its 3rd and 4th cards at 30% and 70% saved.', ops: { 'dawn.thirdChoiceAtSavedShare': ['set', 0.3], 'dawn.fourthChoiceAtSavedShare': ['set', 0.7] } },
       { at: 100, id: 'neighbours', name: 'Neighbours\u2019 Hands', text: 'Saving a household takes 20% less time.', ops: { 'houses.holdTime': ['mul', 0.8] } },
       { at: 150, id: 'remembered', name: 'The City Remembers', text: 'Rare cards turn up more often at dawn.', ops: { 'dawn.rareWeightBase': ['add', 0.3] } },
@@ -277,11 +328,11 @@ export const DATA = {
 
   // Murk Pacts (difficulty, unlocked after the first win). Each adds `level` to the run's Pact level. Same ops format.
   pacts: [
-    { id: 'tide_fast',   level: 2, name: 'The Tide runs faster',      text: 'The Tide starts 20% faster and tops out 15% faster.', ops: { 'nights.*.tide.speed': ['mul', 1.2], 'nights.*.tide.max': ['mul', 1.15] } },
+    { id: 'surge_fast',  level: 2, name: 'Surges come sooner',        text: 'Surges come 25% more often and bring 2 more Murk.', ops: { 'nights.*.surges.every.*': ['mul', 0.75], 'nights.*.surges.size': ['add', 2] } },
     { id: 'thin_lamps',  level: 2, name: 'Lamps hold 1 fewer charge', text: 'You carry one fewer lamp charge.', ops: { 'lamps.maxCharges': ['add', -1] } },
     { id: 'gloam_pairs', level: 1, name: 'Gloams come in pairs',      text: 'Every Gloam arrives with a twin.', ops: { 'enemies.gloam.pack': ['set', [2, 2]] } },
-    { id: 'no_heal',     level: 2, name: 'No light heals',            text: 'Lamps and Blazing no longer refill oil. Only saved households do.', ops: { 'player.oilRegenLit': ['set', 0], 'player.oilRegenBlazing': ['set', 0] } },
-    { id: 'lost_twice',  level: 1, name: 'The lost return twice',     text: 'Each household lost brings 2 Murk to the beacon, not 1.', ops: { 'houses.lostExtraEnemies': ['set', 2] } },
+    { id: 'no_heal',     level: 2, name: 'Thin oil',                  text: 'Connected light refills oil at half speed.', ops: { 'player.oilRegenLit': ['mul', 0.5], 'player.oilRegenBlazing': ['mul', 0.5] } },
+    { id: 'long_dark',   level: 1, name: 'The long dark',             text: 'Your oil drains 20% faster outside your chain.', ops: { 'player.oilDrainDark': ['mul', 1.2] } },
   ],
 
   // Palette (shared by ground, walls and UI). Hex colours.
@@ -290,8 +341,9 @@ export const DATA = {
     dim: '#5e4527', lit: '#c07f2c', blazing: '#ffe6a6',
     ring: '#ffbf5c', ringBlaze: '#7a3d0c',
     wall: '#0f1c20', roof: '#16282b', wallDim: '#2a2419', wallLit: '#6a4823', wallBlazing: '#9a7038',
-    fog: '#132b2d', fogTide: '#030809',
+    fog: '#132b2d', fogTide: '#030809', reclaimed: '#211a12', cutRing: '#5fd3c4',
     windowLit: '#ffc35a',
   },
-  fog: { density: 0.028, tideDensity: 0.08 },
+  // fog: thinner on reclaimed ground, thicker on the Murk's ground and inside a surge's smog
+  fog: { density: 0.026, murkDensity: 0.04, surgeDensity: 0.07 },
 };

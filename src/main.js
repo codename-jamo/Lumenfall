@@ -3,18 +3,19 @@ import * as THREE from 'three';
 import { DATA } from './data.js';
 import { U } from './shaders.js';
 import { FX } from './fx.js';
-import { Tide } from './tide.js';
+import { Surges } from './surge.js';
 import { Input } from './input.js';
 import { UI } from './ui.js';
 import { Audio } from './audio.js';
 import { levelAt } from './light.js';
 import { buildLights, updateLamps, collectHalos, plantLamp, relightStreetLamp } from './lamps.js';
-import { updateHouses, saveHouse } from './houses.js';
+import { saveHouse } from './houses.js';
 import { updateEnemies, damageEnemy, doBurst, spawnEnemy } from './enemies.js';
 import { updatePlayer, hurtPlayer, Viewmodel, makePlayer } from './player.js';
-import { routeS } from './world.js';
+import { updateChain, drawLinks, makeChain, poweredAt } from './chain.js';
+import { fieldTo, stepAlong, pathDist } from './nav.js';
 import { updateGuide, endTutorial, feedbackUrl, runStats } from './guide.js';
-import { newRun, startNight, startStand, updateRun, draftChoices, takeCard, computeStats } from './run.js';
+import { newRun, startNight, startStand, updateRun, draftChoices, takeCard, computeStats, depthOf } from './run.js';
 
 // ------------------------------------------------------------------ renderer / scene
 const canvas = document.getElementById('c');
@@ -32,7 +33,7 @@ camera.rotation.order = 'YXZ';
 scene.add(camera);
 
 // ------------------------------------------------------------------ sky: flat skyline silhouettes + lighthouse
-// The lighthouse is drawn once (repeat 1) and the sky is turned each night so it stands over the route's far end.
+// The lighthouse is drawn once (repeat 1) and the sky is turned each night so it stands over the beacon (seen from the Hearth).
 const SKY_LH_U = 1524 / 2048;
 function skyTexture() {
   const c = document.createElement('canvas'); c.width = 2048; c.height = 512;
@@ -97,12 +98,13 @@ const lhBeam = new THREE.Group();
 }
 function aimSky() {
   const W = G.world; if (!W) return;
-  const p0 = W.route.sample(0);
-  const dx = W.plaza.x - p0.x, dz = W.plaza.z - p0.z;
+  // the skyline lighthouse stands over the beacon, as seen from the Hearth
+  const dx = W.beacon.x - W.hearth.x, dz = W.beacon.z - W.hearth.z;
   sky.rotation.y = Math.atan2(dx, dz) - SKY_LH_U * Math.PI * 2;
   G.skyDir = [dx / Math.hypot(dx, dz), dz / Math.hypot(dx, dz)];
 }
 
+const FOG_A = new THREE.Color(DATA.palette.fog), FOG_B = new THREE.Color(DATA.palette.fogTide);
 // ------------------------------------------------------------------ game state
 const G = window.G = {
   scene, camera, renderer, data: DATA,
@@ -110,13 +112,13 @@ const G = window.G = {
   killRule: DATA.killRule, seed: 1, night: 0, testMode: false,
   lights: [], beam: { on: false, ox: 0, oz: 0, dx: 0, dz: 1, range: 15, cos: 0.96 },
   lamps: [], enemies: [], pendingBursts: [], cards: [], unlockedLamps: ['lamp'],
-  world: null, player: makePlayer(), stats0: computeStats([]),
+  world: null, player: makePlayer(), stats0: computeStats([]), chain: makeChain(),
   stats: { saved: 0, lost: 0, kills: 0, bursts: 0, crits: 0, overheats: 0, lampsRelit: 0, lampsPlanted: 0, damageTaken: 0, time: 0 },
   nightStats: { saved: 0, lost: 0, houses: 0, time: 0 },
   lightLevelAtPlayer: 0, forceInput: null,
 };
 G.fx = new FX(scene);
-G.tide = new Tide(scene);
+G.surge = new Surges(scene);
 G.input = new Input(canvas);
 G.ui = new UI(G);
 G.audio = new Audio();
@@ -165,14 +167,16 @@ function simStep(dt, first) {
   G.time += dt;
   U.uTime.value = G.time;
   if (!G.world) return;
+  if (PLAYING.includes(G.phase)) updateChain(G, dt);
   buildLights(G);
   if (PLAYING.includes(G.phase)) {
     if (['walk', 'stand', 'boss', 'bossIntro'].includes(G.phase)) updatePlayer(G, dt, inp);
     else { G.beam.on = false; G.player.beamOn = false; }
     updateEnemies(G, dt);
     updateLamps(G, dt);
-    if (G.phase === 'walk' || G.phase === 'stand') { updateHouses(G); G.tide.update(G, dt); }
+    if (G.phase === 'walk' || G.phase === 'stand') G.surge.update(G, dt);
     updateRun(G, dt);
+    drawLinks(G);
     if (['walk', 'stand', 'boss', 'bossIntro'].includes(G.phase)) updateGuide(G, dt);
     for (const b of G.pendingBursts) b.t -= dt;
     const ready = G.pendingBursts.filter((b) => b.t <= 0);
@@ -186,7 +190,16 @@ function syncVisuals(dt) {
   const P = G.player;
   if (!G.world) return;
   buildLights(G);
-  G.tide.sync(G);
+  G.surge.sync(G);
+  // fog: thin on reclaimed ground, thicker on the Murk's ground, thick inside a surge's smog
+  {
+    const F = DATA.fog, murk = P.inMurk && ['walk', 'stand'].includes(G.phase) ? 1 : 0;
+    G.fogMurk = (G.fogMurk || 0) + (murk - (G.fogMurk || 0)) * Math.min(1, dt * 1.5);
+    const k = G.surge.intensity || 0;
+    U.uFogDen.value = F.density + (F.murkDensity - F.density) * G.fogMurk + (F.surgeDensity - F.density) * k * 0.8;
+    const fc = U.uFogCol.value, a = FOG_A, b = FOG_B;
+    fc.set(a.r + (b.r - a.r) * k * 0.7, a.g + (b.g - a.g) * k * 0.7, a.b + (b.b - a.b) * k * 0.7);
+  }
   const [sx, sy, sz] = G.fx.shakeOffset();
   const bobY = Math.sin(P.bob * 2) * 0.035 * Math.min(1, P.moving);
   const deadDrop = P.alive ? 0 : Math.min(1.1, G.phaseT * 0.6);
@@ -194,7 +207,7 @@ function syncVisuals(dt) {
   camera.rotation.set(P.pitch + (P.hurtT > 0 ? P.hurtT * 0.08 : 0), P.yaw, P.alive ? 0 : Math.min(0.5, G.phaseT * 0.3));
   sky.position.set(P.x, 38, P.z);
   if (G.skyWorld !== G.world) { G.skyWorld = G.world; aimSky(); }
-  // landmark beam: at the far end on nights 1-2 (on the skyline), on the real lighthouse on night 3
+  // landmark beam: over the beacon on nights 1-2 (on the skyline), on the real lighthouse on night 3
   if (G.skyDir) {
     const W = G.world, real = W.isHarbour;
     if (real) lhBeam.position.set(W.beacon.x, 17, W.beacon.z);
@@ -330,6 +343,7 @@ G.input.onLockChange = (locked) => {
 };
 G.input.onKey = (code) => {
   if (code === 'KeyH') G.ui.cycleHud();
+  if (code === 'KeyM') G.ui.mapBig = !G.ui.mapBig;
   if ((code === 'Escape' || code === 'KeyP') && G.input.enabled && (G.input.noLock || !G.input.locked)) pause();
 };
 
@@ -341,26 +355,30 @@ if (isCoarse) G.input.setTouch(true);
 function renderNow(dt = 0.016) { if (G.qaNoRender) return; syncVisuals(dt); G.ui.update(dt); render(); }
 window.__game = {
   get state() {
-    const P = G.player;
+    const P = G.player, W = G.world, ch = G.chain;
     return {
       phase: G.phase, night: G.night + 1, seed: G.seed, paused: G.paused, killRule: G.killRule,
-      player: { x: P.x, z: P.z, s: P.s, yaw: P.yaw, pitch: P.pitch, alive: P.alive },
+      player: { x: P.x, z: P.z, yaw: P.yaw, pitch: P.pitch, alive: P.alive, inMurk: !!P.inMurk, connLevel: P.connLevel || 0, oilRate: P.oilRate || 0,
+        plantPreview: P.plantPreview ? { ...P.plantPreview } : null, interact: P.interact.target ? P.interact.target.kind : null },
       oil: P.oil, glowRadius: P.glowR, heat: P.heat, overheated: P.lock > 0, beamOn: P.beamOn, lampCharges: P.lamps, lampType: P.lampType,
-      lamps: G.lamps.map((l) => ({ type: l.type, x: l.x, z: l.z })),
-      streetLamps: G.world ? { lit: G.world.streetLamps.filter((l) => l.lit).length, total: G.world.streetLamps.length } : null,
-      houses: G.world ? { saved: G.world.houses.filter((h) => h.state === 'saved').length, lost: G.world.houses.filter((h) => h.state === 'lost').length, total: G.world.houses.length } : null,
+      lamps: G.lamps.map((l) => ({ type: l.type, x: l.x, z: l.z, connected: !!l.connected, gutter: l.gutterT || 0 })),
+      streetLamps: W ? { lit: W.streetLamps.filter((l) => l.lit).length, connected: W.streetLamps.filter((l) => l.lit && l.connected).length, total: W.streetLamps.length } : null,
+      houses: W ? { saved: W.houses.filter((h) => h.state === 'saved').length, lost: W.houses.filter((h) => h.state === 'lost').length, total: W.houses.length } : null,
       runHouses: { saved: G.stats.saved, lost: G.stats.lost },
       enemyCount: G.enemies.filter((e) => !e.dead).length,
-      enemies: G.enemies.filter((e) => !e.dead).map((e) => ({ type: e.type, x: +e.x.toFixed(2), z: +e.z.toFixed(2), hp: +e.hp.toFixed(1), level: e.lvl })),
-      tide: { s: G.tide.s, speed: G.tide.speed * G.tide.mult, gap: P.s - G.tide.s },
-      beacon: G.world ? { progress: G.world.beacon.progress, lit: G.world.beacon.lit, x: G.world.beacon.x, z: G.world.beacon.z } : null,
-      routeLength: G.world ? G.world.route.L : 0,
+      enemies: G.enemies.filter((e) => !e.dead).map((e) => ({ type: e.type, x: +e.x.toFixed(2), z: +e.z.toFixed(2), hp: +e.hp.toFixed(1), level: e.lvl, surge: !!e.surge })),
+      chain: { connected: ch.connectedCount, cut: ch.cutCount, reclaimed: ch.reclaimed, hearthScale: ch.hearthScale, frontier: ch.frontier.length },
+      reclaimed: ch.reclaimed,
+      surge: { nextIn: G.surge.cur ? 0 : G.surge.nextT, active: !!G.surge.cur, phase: G.surge.cur ? G.surge.cur.phase : null, count: G.surge.count, marker: G.surge.marker() },
+      depth: W ? depthOf(G) : 0,
+      beacon: W ? { progress: W.beacon.progress, lit: W.beacon.lit, x: W.beacon.x, z: W.beacon.z, useX: W.beacon.useX, useZ: W.beacon.useZ, connected: !!W.beacon.connected } : null,
+      hearth: W ? { x: W.hearth.x, z: W.hearth.z } : null, districtSize: W ? W.E : 0,
       lightAtPlayer: G.lightLevelAtPlayer, cards: G.cards.slice(), draft: (G.draft || []).map((c) => c.id),
-      stats: { ...G.stats }, fps: G.fps, time: G.time, drawCalls: renderer.info.render.calls, pixelRatio,
+      stats: { ...G.stats }, nightTime: G.nightStats.time, fps: G.fps, time: G.time, drawCalls: renderer.info.render.calls, pixelRatio,
     };
   },
   start(seed = 1, killRule) { if (killRule) setKillRule(killRule); startRun(seed); G.input.exitLock(); },
-  teleport(x, z) { G.player.x = x; G.player.z = z; G.player.s = routeS(G.world, x, z); renderNow(); },
+  teleport(x, z) { G.player.x = x; G.player.z = z; renderNow(); },
   look(yaw, pitch = G.player.pitch) { G.player.yaw = yaw; G.player.pitch = pitch; renderNow(); },
   lookAt(x, z, pitch = -0.1) { G.player.yaw = Math.atan2(-(x - G.player.x), -(z - G.player.z)); G.player.pitch = pitch; renderNow(); },
   setPaused(b) { G.paused = !!b; G.manualStep = !!b; },
@@ -370,12 +388,20 @@ window.__game = {
   spawn(type, x, z) { const e = spawnEnemy(G, type, x, z); e.rise = 1; return G.enemies.length; },
   plant(x, z, type = 'lamp') { plantLamp(G, x, z, type); },
   setOil(v) { G.player.oil = v; },
-  setTide(s) { G.tide.s = s; },
-  routePoint(s, lat = 0) { const p = G.world.route.sample(s); return { x: p.x + p.nx * lat, z: p.z + p.nz * lat, yaw: Math.atan2(-p.tx, -p.tz) }; },
   relight(i) { relightStreetLamp(G, G.world.streetLamps[i]); },
   saveHouse(i) { saveHouse(G, G.world.houses[i]); },
-  houseInfo() { return G.world.houses.map((h) => ({ name: h.name, x: h.x, z: h.z, lanternX: h.lanternX, lanternZ: h.lanternZ, s: h.s, state: h.state, alley: h.alley })); },
-  streetLampInfo() { return G.world.streetLamps.map((l) => ({ x: l.x, z: l.z, s: l.s, lit: l.lit })); },
+  houseInfo() { return G.world.houses.map((h) => ({ id: h.id, name: h.name, x: h.x, z: h.z, lanternX: h.lanternX, lanternZ: h.lanternZ, lightX: h.lightX, lightZ: h.lightZ, state: h.state, connected: !!h.connected })); },
+  streetLampInfo() { return G.world.streetLamps.map((l) => ({ id: l.id, x: l.x, z: l.z, lit: l.lit, connected: !!l.connected, gutter: l.gutterT || 0, cutValue: l.cutValue || 0, kind: l.kind })); },
+  // the chain of light: every source with its link radius and state; links drawn on the ground
+  chainInfo() { return { nodes: G.chain.nodes.map((n) => ({ kind: n.kind, x: n.x, z: n.z, r: n.r, connected: n.connected, cutValue: n.obj.cutValue || 0 })), links: G.chain.links.length, reclaimed: G.chain.reclaimed, hearthScale: G.chain.hearthScale, blocks: G.chain.blockFrac.slice() }; },
+  poweredAt(x, z) { return poweredAt(G, x, z); },
+  reclaimed() { return G.chain.reclaimed; },
+  surgeTimer() { return G.surge.cur ? { active: true, phase: G.surge.cur.phase, t: G.surge.cur.t } : { active: false, nextIn: G.surge.nextT }; },
+  forceSurge() { G.surge.force(G); return this.surgeTimer(); },
+  // nav: the next point to walk toward (tx, tz) from the player, around the blocks; path distance in metres
+  navNext(tx, tz, fx = G.player.x, fz = G.player.z) { const nav = G.world.nav, f = fieldTo(nav, tx, tz, G.time, 1.0); const [x, z] = stepAlong(nav, f, fx, fz); return { x, z, d: pathDist(nav, f, fx, fz) }; },
+  pathDist(ax, az, bx, bz) { const nav = G.world.nav, f = fieldTo(nav, bx, bz, G.time, 1.0); return pathDist(nav, f, ax, az); },
+  reach() { return G.world.reach; },
   pickCard(i = 0) { if (G.draft && G.draft[i]) pickCard(G.draft[i]); },
   skipTo(phase) {
     const W = () => G.world;
@@ -385,7 +411,6 @@ window.__game = {
       if (phase === 'boss' && G.night !== 2) { startNight(G, 2); enterPlay(false); }
       const b = W().beacon; G.player.x = b.useX; G.player.z = b.useZ;
       G.player.yaw = Math.atan2(-(b.x - b.useX), -(b.z - b.useZ));
-      G.tide.s = Math.min(G.tide.s, W().route.L - 40);
       startStand(G);
       if (phase !== 'stand') { W().beacon.progress = 1; updateRun(G, 0); }
       if (phase === 'boss') { G.phaseT = 10; updateRun(G, 0); }
@@ -395,10 +420,8 @@ window.__game = {
     renderNow();
     return G.phase;
   },
-  // onboarding: tutorial(true) restarts night 1's taught street in #test mode (it is off there by default, so bots
-  // and deterministic QA play the normal night); tutorialState() reports the current lesson
   tutorial(on = true) { G.tutorialInTest = !!on; G.ui.hintShown.delete('tutorialDone'); startNight(G, 0); enterPlay(false); renderNow(); return this.tutorialState(); },
-  tutorialState() { return G.tut ? { step: G.tut.i, pressure: G.tut.pressure, hint: G.ui.sticky, t: G.tut.t } : null; },
+  tutorialState() { return G.tut ? { step: G.tut.i, id: G.tut.cur, pressure: G.tut.pressure, hint: G.ui.sticky, t: G.tut.t } : null; },
   endTutorial() { endTutorial(G); },
   hintText() { return document.getElementById('hint').style.opacity > 0 ? document.getElementById('hint').textContent : ''; },
   feedbackUrl: () => feedbackUrl(G), runStats: () => runStats(G),
@@ -419,11 +442,11 @@ if (hashOpts.test) {
   // title backdrop: the first street of this seed, a few lights already burning
   newRun(G, Number(seedInput.value) || 1);
   G.phase = 'title';
-  const W = G.world;
-  W.streetLamps.slice(0, 4).forEach((l) => relightStreetLamp(G, l));
-  W.houses.filter((h) => h.alley < 0).slice(0, 2).forEach((h) => { h.state = 'saved'; W.glass.setAttr('aState', h.part, [1]); });
-  const p = W.route.sample(2);
-  G.player.x = p.x - 1; G.player.z = p.z; G.player.pitch = 0.08;
+  const W = G.world, H = W.hearth;
+  // title backdrop: a few lamps relit out from the Hearth, the rest of the district dark
+  W.streetLamps.filter((l) => Math.hypot(l.x - H.x, l.z - H.z) < 30).forEach((l) => relightStreetLamp(G, l));
+  updateChain(G, 0.016);
+  G.player.x = H.x - 3; G.player.z = H.z + 8; G.player.yaw = Math.PI; G.player.pitch = 0.08;
   G.fx.reset();
   G.ui.clearHints(); G.ui.hintShown.delete('move');
   G.ui.screen('title');

@@ -3,15 +3,15 @@
 import * as THREE from 'three';
 import { DATA } from './data.js';
 import { beamMaterial } from './shaders.js';
-import { worldLevelAt, LIT, BLAZING } from './light.js';
-import { clampWalkable, routeS } from './world.js';
+import { DARK, DIM, LIT, BLAZING } from './light.js';
+import { clampWalkable } from './world.js';
 import { clamp, radialTexture, lerp } from './util.js';
 import { plantLamp, relightStreetLamp } from './lamps.js';
 import { saveHouse } from './houses.js';
 
 export function makePlayer() {
   return {
-    x: 0, z: 4, s: 4, yaw: Math.PI, pitch: -0.08, vx: 0, vz: 0, kx: 0, kz: 0,
+    x: 0, z: 4, yaw: Math.PI, pitch: -0.08, vx: 0, vz: 0, kx: 0, kz: 0,
     oil: DATA.player.maxOil, glowR: 7, litR: 3.8, heat: 0, lock: 0, beamOn: false,
     lamps: DATA.lamps.startCharges, lampType: 'lamp', plantCd: 0, invuln: 0, hurtT: 0,
     interact: { target: null, progress: 0 }, bob: 0, moving: 0, radius: DATA.player.radius, alive: true, sprint: false,
@@ -28,7 +28,7 @@ function interactCandidates(G) {
   const P = G.player, W = G.world, out = [];
   const R = DATA.player.interactRange;
   for (const l of W.streetLamps) {
-    if (l.lit || l.swallowed) continue;
+    if (l.lit) continue;
     const d = Math.hypot(l.x - P.x, l.z - P.z);
     if (d < R) out.push({ kind: 'street', obj: l, d, hold: DATA.streetLamps.holdTime, label: 'Relight the street lamp' });
   }
@@ -73,22 +73,23 @@ export function updatePlayer(G, dt, input) {
   let nx = P.x + (P.vx + P.kx) * dt, nz = P.z + (P.vz + P.kz) * dt;
   [nx, nz] = clampWalkable(G.world, nx, nz, P.radius);
   P.x = nx; P.z = nz;
-  P.s = routeS(G.world, P.x, P.z);
   const hs = Math.hypot(P.vx, P.vz);
   P.moving = hs / st.moveSpeed;
   P.bob += hs * dt * 1.9;
 
-  // ---- oil
-  const wl = worldLevelAt(G, P.x, P.z);
-  const inTide = G.tide.active && P.s < G.tide.s;
-  let doil = -st.oilDrain;
-  if (inTide && wl < LIT) doil -= D.oilDrainTide;
-  // world light refills the lantern only outside the Tide; inside it, light just keeps the Murk off your oil
-  if (!inTide && wl === LIT) doil += D.oilRegenLit;
-  else if (!inTide && wl === BLAZING) doil += D.oilRegenBlazing;
+  // ---- oil: your leash. Drains outside CONNECTED light (your own glow never counts), refills inside it.
+  const cl = connectedLevel(G, P.x, P.z);
+  P.worldLevel = cl.any; P.connLevel = cl.level; P.inCut = cl.cut;
+  P.inMurk = cl.level === DARK;
+  let doil;
+  if (cl.level === BLAZING) doil = D.oilRegenBlazing;
+  else if (cl.level === LIT) doil = D.oilRegenLit;
+  else if (cl.level === DIM) doil = D.oilRegenDim;
+  else doil = cl.cut ? -st.oilDrainCutOff : -st.oilDrainDark;
+  if (G.phase === 'bossIntro' || G.phase === 'boss') doil = Math.max(doil, 0); // the lit lighthouse holds the harbour
   if (G.god) doil = Math.max(doil, 0);
   P.oil = clamp(P.oil + doil * dt, 0, st.maxOil);
-  P.inTide = inTide; P.worldLevel = wl;
+  P.oilRate = doil;
   [P.glowR, P.litR] = glowRadii(P, st);
   if (P.oil <= 0 && !G.god) { G.onSnuffed(); return; }
 
@@ -121,8 +122,18 @@ export function updatePlayer(G, dt, input) {
       plantLamp(G, lx, lz, P.lampType);
       P.lamps--; P.plantCd = DATA.lamps.plantCooldown;
       if (G.lamps.length === 1 && !G.tut) G.ui.hint(DATA.hints.blazing, 'blazing');
-    } else if (P.lamps <= 0) { G.audio.denied(); G.ui.toast('No lamps left: save a house for more', 'bad'); }
+    } else if (P.lamps <= 0) { G.audio.denied(); G.ui.toast(DATA.hints.noLamps, 'bad'); }
   }
+  // plant preview: where a lamp would go, amber if its ring would join the chain, teal if it would start cut off
+  if (P.lamps > 0 && (P.inMurk || P.connLevel === DIM || (G.tut && G.tut.cur === 'plant'))) {
+    const [lx, lz] = clampWalkable(G.world, P.x + fx * DATA.lamps.plantDistance, P.z + fz * DATA.lamps.plantDistance, 0.5);
+    const ok = wouldConnect(G, lx, lz, P.lampType);
+    const R = DATA.lamps.types[P.lampType].dimRadius * st.lampRadius;
+    P.plantPreview = { x: lx, z: lz, ok };
+    if (ok) G.fx.groundArc(lx, lz, R, 0, Math.PI, 0.1, 1, 0.8, 0.4, 0.5, 18, 0.07);
+    else G.fx.groundArc(lx, lz, R, 0, Math.PI, 0.1, 0.37, 0.83, 0.77, 0.4, 18, 0.07);
+    G.fx.groundArc(lx, lz, 0.45, 0, Math.PI, 0.08, ok ? 1 : 0.37, ok ? 0.8 : 0.83, ok ? 0.4 : 0.77, 0.7, 4, 0.07);
+  } else P.plantPreview = null;
   if (input.cyclePressed && G.unlockedLamps.length > 1) {
     const i = G.unlockedLamps.indexOf(P.lampType);
     P.lampType = G.unlockedLamps[(i + 1) % G.unlockedLamps.length];
@@ -150,6 +161,34 @@ export function updatePlayer(G, dt, input) {
       }
     } else I.progress = Math.max(0, I.progress - dt * 2);
   }
+}
+
+// Light at (x, z) counting only CONNECTED world lights (oil). level: Dark/Dim/Lit/Blazing (Blazing = 2+ connected Lit
+// lights overlap). any: the band from any world light. cut: standing in the light of a cut-off source.
+const _cl = { level: 0, any: 0, cut: false };
+export function connectedLevel(G, x, z) {
+  let lvl = DARK, any = DARK, litN = 0, cut = false;
+  for (const s of G.lights) {
+    if (s.player) continue;
+    const d2 = (x - s.x) ** 2 + (z - s.z) ** 2;
+    if (d2 > s.dim * s.dim) continue;
+    const band = d2 <= s.lit * s.lit ? LIT : DIM;
+    if (band > any) any = band;
+    if (s.connected) { if (band === LIT) litN++; if (band > lvl) lvl = band; } else cut = true;
+  }
+  _cl.level = litN >= 2 ? BLAZING : lvl; _cl.any = any; _cl.cut = cut;
+  return _cl;
+}
+
+// Would a lamp planted at (x, z) touch a connected source's ring?
+export function wouldConnect(G, x, z, type = 'lamp') {
+  const r = DATA.lamps.types[type].dimRadius * G.stats0.lampRadius, slack = DATA.chain.touchSlack;
+  for (const nd of G.chain.nodes) {
+    if (!nd.connected) continue;
+    const R = r + nd.r + slack;
+    if ((nd.x - x) ** 2 + (nd.z - z) ** 2 <= R * R) return true;
+  }
+  return false;
 }
 
 export function hurtPlayer(G, amount, fromX, fromZ, src) {
