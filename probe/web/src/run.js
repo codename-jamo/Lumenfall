@@ -66,8 +66,8 @@ export function startNight(G, idx) {
   [P.glowR, P.litR] = glowRadii(P, G.stats0);
   G.nightStats = { saved: 0, lost: 0, houses: G.world.houses.length, time: 0 };
   G.spawnT = N.spawn.firstDelay; G.waveT = 0; G.phase = 'walk'; G.phaseT = 0; G.inStandRing = false;
-  G.standBells = 0;
-  G.ui.hintQ.length = 0; G.ui.hintT = 0;
+  G.standBells = 0; G.beaconHinted = false; G.murkDebt = 0; G.murkT = 0; G.tideWarnT = 0;
+  G.ui.clearHints();
   G.ui.banner(N.name.toUpperCase(), N.title, 5);
   G.ui.fade(false);
   G.audio.nightStart();
@@ -82,9 +82,13 @@ export function startStand(G) {
   G.player.oil = Math.max(G.player.oil, G.stats0.maxOil * 0.7);
   G.player.lamps = Math.max(G.player.lamps, Math.min(G.stats0.maxLamps, G.player.lamps + 1));
   G.waveT = 1.5;
+  // every household the Tide took this night comes back as Murk at the stand
+  G.murkDebt = G.nightStats.lost * DATA.houses.lostExtraEnemies; G.murkT = 3;
   G.audio.beaconStart();
+  G.ui.clearHints();
   G.ui.banner('HOLD THE BEACON', G.world.isHarbour ? 'The harbour lighthouse' : DATA.nights[G.night].title, 1e9);
   G.ui.hint(DATA.hints.stand, 'stand', true);
+  if (G.murkDebt > 0) G.ui.toast(`The lost come back as Murk: +${G.murkDebt}`, 'bad');
 }
 
 function finishStand(G) {
@@ -94,6 +98,7 @@ function finishStand(G) {
   G.fx.addShake(0.4);
   G.audio.burst(); G.audio.houseSaved();
   clearEnemies(G, true);
+  G.ui.clearHints();
   if (W.isHarbour) {
     b.lighthouse = true;
     G.phase = 'bossIntro'; G.phaseT = 0;
@@ -145,10 +150,13 @@ export function updateRun(G, dt) {
 
   if (G.phase === 'walk' || G.phase === 'stand') {
     // spawn director
-    G.spawnT -= dt;
     const cfg = G.phase === 'walk' ? N.spawn : N.stand;
+    const held = G.phase === 'walk' && cfg.waitForMove && P.s < cfg.waitForMove.s && G.nightStats.time < cfg.waitForMove.time;
+    if (!held) G.spawnT -= dt;
     if (G.spawnT <= 0) {
-      G.spawnT = cfg.interval * G.rng.range(0.75, 1.25);
+      // optional ramp: the walk's spawn interval starts ramp.mult times longer and eases to normal over ramp.time s
+      const R = G.phase === 'walk' && cfg.ramp ? Math.max(0, 1 - G.nightStats.time / cfg.ramp.time) : 0;
+      G.spawnT = cfg.interval * (1 + (R ? (cfg.ramp.mult - 1) * R : 0)) * G.rng.range(0.75, 1.25);
       if (aliveCount(G) < cfg.maxAlive) {
         const type = G.rng.weighted(cfg.weights);
         const spot = G.phase === 'walk' ? spawnSpot(G, 'route', 10, 24) : spawnSpot(G, 'plaza', 6, 20);
@@ -165,6 +173,14 @@ export function updateRun(G, dt) {
     hints(G);
   } else if (G.phase === 'stand') {
     const b = W.beacon;
+    if (G.murkDebt > 0) {
+      G.murkT -= dt;
+      if (G.murkT <= 0) {
+        G.murkT = 2.2;
+        const sp = spawnSpot(G, 'plaza', 6, 20);
+        if (sp) { spawnEnemy(G, G.rng() < 0.5 ? 'gloam' : 'wisp', sp[0], sp[1]).lost = true; G.murkDebt--; }
+      }
+    }
     G.inStandRing = Math.hypot(P.x - b.x, P.z - b.z) < DATA.beacon.standRadius;
     if (G.inStandRing) b.progress = Math.min(1, b.progress + dt / N.stand.duration);
     const bells = Math.floor(b.progress * 6);
@@ -175,10 +191,13 @@ export function updateRun(G, dt) {
   } else if (G.phase === 'bossIntro') {
     if (G.phaseT > 2.5) {
       G.phase = 'boss'; G.phaseT = 0;
-      const pl = W.plaza;
-      const e = spawnEnemy(G, 'lampEater', pl.x + pl.tx * (pl.r - 2), pl.z + pl.tz * (pl.r - 2));
+      // land side of the plaza (back toward the street, off to one flank), never between the lighthouse and the sea
+      const pl = W.plaza, side = G.rng.sign(), a = 0.9 * side;
+      const dx = -pl.tx * Math.cos(a) - pl.tz * Math.sin(a), dz = -pl.tz * Math.cos(a) + pl.tx * Math.sin(a);
+      const e = spawnEnemy(G, 'lampEater', pl.x + dx * (pl.r - 2.5), pl.z + dz * (pl.r - 2.5));
       e.rise = 0;
       G.audio.growl(true); G.fx.addShake(0.6);
+      G.ui.clearHints();
       G.ui.hint(DATA.hints.boss, 'boss', true);
       G.waveT = 6;
     }
@@ -203,22 +222,31 @@ export function updateRun(G, dt) {
 
 function hints(G) {
   const P = G.player, W = G.world, H = DATA.hints, ui = G.ui;
-  for (const l of W.streetLamps) if (!l.lit && Math.hypot(l.x - P.x, l.z - P.z) < 7) { ui.hint(H.relight, 'relight'); break; }
+  for (const l of W.streetLamps) if (!l.lit && !l.swallowed && Math.hypot(l.x - P.x, l.z - P.z) < 7) { ui.hint(H.relight, 'relight', false, () => W.streetLamps.some((q) => !q.lit && Math.hypot(q.x - P.x, q.z - P.z) < 10)); break; }
   const gap = P.s - G.tide.s;
-  if (gap < 26 && G.nightStats.time > 8) ui.hint(H.tide, 'tide');
+  if (G.nightStats.time > 6 && G.night === 0) ui.hint(H.tide, 'tide');
+  // behind-you warning: once per night when the Tide closes within 15 m
+  if (gap < 15 && G.nightStats.time > 6 && G.tideWarnT <= 0) { G.tideWarnT = 1e9; ui.hint(H.tideBehind, null, true); }
   if (gap < 2) ui.hint(H.tideClose, 'tideClose');
   for (const e of G.enemies) if (!e.dead && Math.hypot(e.x - P.x, e.z - P.z) < 13) { ui.hint(H.beam, 'beam'); break; }
-  for (const h of W.houses) if (h.state === 'dark' && Math.hypot(h.x - P.x, h.z - P.z) < 9) { ui.hint(H.house, 'house'); break; }
+  for (const h of W.houses) if (h.state === 'dark' && Math.hypot(h.x - P.x, h.z - P.z) < 9) { ui.hint(H.house, 'house', false, () => W.houses.some((q) => q.state === 'dark' && Math.hypot(q.x - P.x, q.z - P.z) < 12)); break; }
   if (G.stats.kills >= 2 && P.lamps > 0) ui.hint(H.plant, 'plant');
   for (const a of W.alleys) if (Math.abs(a.s - P.s) < 9 && W.houses.some((h) => h.alley === W.alleys.indexOf(a) && h.state === 'dark')) { ui.hint(H.alley, 'alley'); break; }
-  if (Math.hypot(W.beacon.x - P.x, W.beacon.z - P.z) < 18) ui.hint(H.beaconNear, 'beaconNear', !G.beaconHinted && (G.beaconHinted = true));
+  if (Math.hypot(W.beacon.x - P.x, W.beacon.z - P.z) < 18 && !G.beaconHinted) { G.beaconHinted = true; ui.hint(H.beaconNear, 'beaconNear', true, () => G.phase === 'walk'); }
 }
 
-// Dawn draft: 1 of 3 (4 if you saved enough houses), rarer cards when you saved more.
-export function draftChoices(G) {
+// Dawn draft: 2 cards, 3 at >=40% houses saved, 4 at >=80%; rarer cards the more you saved;
+// every house saved guarantees a rare card in the offer.
+export function draftSize(G) {
   const D = DATA.dawn, ns = G.nightStats;
   const share = ns.houses ? ns.saved / ns.houses : 0;
-  const n = D.choices + (share >= D.fourthChoiceAtSavedShare ? 1 : 0);
+  return { share, n: D.choices + (share >= D.thirdChoiceAtSavedShare ? 1 : 0) + (share >= D.fourthChoiceAtSavedShare ? 1 : 0),
+    allSaved: ns.houses > 0 && ns.saved >= ns.houses };
+}
+
+export function draftChoices(G) {
+  const D = DATA.dawn;
+  const { share, n, allSaved } = draftSize(G);
   const pool = DATA.cards.filter((c) => {
     const taken = G.cards.filter((x) => x === c.id).length;
     if (taken >= (c.max || 1)) return false;
@@ -232,6 +260,10 @@ export function draftChoices(G) {
     pool.forEach((c, i) => { w[i] = c.rare ? D.rareWeightBase + D.rareWeightPerSavedShare * share : 1; });
     const i = Number(rng.weighted(w));
     out.push(pool.splice(i, 1)[0]);
+  }
+  if (allSaved && D.allSavedGuaranteesRare && !out.some((c) => c.rare)) {
+    const rares = pool.filter((c) => c.rare);
+    if (rares.length) out[out.length - 1] = rares[Math.floor(rng() * rares.length)];
   }
   return out;
 }

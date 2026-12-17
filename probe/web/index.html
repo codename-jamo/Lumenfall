@@ -8,6 +8,7 @@
 <script type="importmap">
 { "imports": { "three": "./vendor/three.module.js" } }
 </script>
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="./style.css">
 </head>
 <body>
@@ -36,6 +37,7 @@
   <div id="debug" class="hidden"></div>
 </div>
 <div id="lowoil"></div>
+<div id="tidewarn"></div>
 <div id="vignette"></div>
 <div id="flash"></div>
 <div id="fade"></div>
@@ -62,7 +64,7 @@
   <button class="btn" id="start">Light the lantern</button>
   <div class="controls" id="controls-desktop">
     <b>WASD</b> walk &nbsp; <b>Mouse</b> look &nbsp; <b>Shift</b> sprint &nbsp; <b>LMB</b> beam &nbsp; <b>RMB / Q</b> plant lamp &nbsp;
-    <b>R / wheel</b> lamp type &nbsp; <b>E</b> hold to relight / save &nbsp; <b>H</b> test HUD &nbsp; <b>Esc</b> pause
+    <b>R / wheel</b> lamp type &nbsp; <b>E</b> hold to relight / save &nbsp; <b>&larr; &rarr;</b> turn &nbsp; <b>H</b> test HUD &nbsp; <b>Esc</b> pause
   </div>
   <div class="controls" id="controls-touch">Left thumb: walk (push to the edge to sprint). Drag right side: look. BEAM, LAMP, USE buttons.</div>
 </div>
@@ -84,7 +86,7 @@
   <div class="sub caps" id="dawn-sub"></div>
   <p id="dawn-text"></p>
   <div id="cards"></div>
-  <p class="small" id="dawn-foot">Pick one. Save more houses for a fourth choice and rarer cards.</p>
+  <p class="small" id="dawn-foot">Pick one. Houses saved decide the offer.</p>
 </div>
 
 <div id="end" class="screen hidden">

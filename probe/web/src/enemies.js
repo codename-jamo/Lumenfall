@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { DATA } from './data.js';
 import { enemyMaterial } from './shaders.js';
-import { sample, inBeam, BLAZING, DARK, DIM, LIT } from './light.js';
+import { sample, beamReaches, BLAZING, DARK, DIM, LIT } from './light.js';
 import { clampWalkable, routeS } from './world.js';
 import { paint, merge, place, angleWrap } from './util.js';
 import { removeLamp, snuffStreetLamp } from './lamps.js';
@@ -179,7 +179,7 @@ export function updateEnemies(G, dt) {
     e.rise = Math.min(1, e.rise + dt / 0.7);
     const smp = sample(G, e.x, e.z, D.radius);
     e.lvl = smp.level;
-    e.beamed = inBeam(beam, e.x, e.z, D.radius * 0.8) && e.rise >= 0.5;
+    e.beamed = e.rise >= 0.5 && beamReaches(G, e.x, e.z, D.radius * 0.8);
     e.critCd -= dt; e.cd -= dt;
     e.gutter = Math.max(0, (e.gutter || 0) - dt);
     const guttering = e.gutter > 0;
@@ -297,7 +297,7 @@ export function updateEnemies(G, dt) {
           if (G.fx.rng() < dt * 30) G.fx.glow.emit(l.x, 2.4, l.z, (e.x - l.x) * 1.2, 0.8, (e.z - l.z) * 1.2, 0.6, 1, 0.75, 0.4, 1, 0.3, 0.05, 0);
           if (e.t > e.drinkEnd) {
             if (l.kind === 'planted') removeLamp(G, l); else snuffStreetLamp(G, l);
-            e.hp = Math.min(e.maxHp * 1.5, e.hp + D.drinkHeal); e.maxHp = Math.max(e.maxHp, e.hp);
+            e.hp = Math.min(e.maxHp, e.hp + D.drinkHeal); // heals, but never past its starting health
             e.scale = Math.min(1.6, e.scale + D.drinkGrow);
             G.audio.gulp(); G.ui.toast('The Lamp-Eater drinks a lamp and grows', 'bad');
             e.state = 'approach';
@@ -338,6 +338,21 @@ export function updateEnemies(G, dt) {
       const sx = e.x - o.x, sz = e.z - o.z, s2 = sx * sx + sz * sz, rr = (D.radius + o.D.radius) * 1.1;
       if (s2 < rr * rr && s2 > 1e-6) { const s = Math.sqrt(s2); ddx += sx / s * 0.8; ddz += sz / s * 0.8; }
     }
+    // steer around round obstacles (the lighthouse / beacon) instead of pinning against them
+    for (const o of G.world.obstacles) {
+      const rx = e.x - o.x, rz = e.z - o.z, d = Math.hypot(rx, rz) || 1e-3;
+      const clear = o.r + D.radius * e.scale + 0.6;
+      if (d > clear + 3.5) continue;
+      const inward = -(ddx * rx + ddz * rz) / d;           // >0: heading toward the obstacle
+      const lateral = Math.abs(ddx * rz - ddz * rx);          // how far the straight path passes from its centre
+      if (inward <= 0.1 || lateral > clear || Math.hypot(tx - e.x, tz - e.z) < d - o.r) continue;
+      // tangent on the side the target is on
+      let txn = -rz / d, tzn = rx / d;
+      if ((tx - e.x) * txn + (tz - e.z) * tzn < 0) { txn = -txn; tzn = -tzn; }
+      const w = Math.min(1, (clear + 3.5 - d) / 3.5) * inward;
+      ddx = ddx * (1 - w) + txn * w + rx / d * w * 0.3; ddz = ddz * (1 - w) + tzn * w + rz / d * w * 0.3;
+      const l2 = Math.hypot(ddx, ddz) || 1; ddx /= l2; ddz /= l2;
+    }
     if (e.rise < 1) want = false;
     const sp = want ? speed * slow * (guttering ? DATA.enemies.gutterSlow : 1) : 0;
     const k = Math.min(1, dt * 6);
@@ -361,7 +376,7 @@ export function updateEnemies(G, dt) {
     m.rotation.set(e.type === 'gloam' && e.state === 'windup' ? -0.25 : 0, e.yaw, 0);
     m.scale.set(sxz * e.scale, sy * e.scale, sxz * e.scale);
     e.mat.uniforms.uLvl.value = e.lvl;
-    e.mat.uniforms.uFlashE.value = Math.min(0.85, e.flash + (e.beamed ? 0.08 + 0.06 * Math.sin(G.time * 40) : 0) + (guttering ? 0.2 * Math.max(0, Math.sin(G.time * 18)) : 0));
+    e.mat.uniforms.uFlashE.value = e.rise < 1 ? 0 : Math.min(0.85, e.flash + (e.beamed ? 0.08 + 0.06 * Math.sin(G.time * 40) : 0) + (guttering ? 0.2 * Math.max(0, Math.sin(G.time * 18)) : 0));
     e.mat.uniforms.uHot.value = e.state === 'windup' ? 1.5 : 0;
     if (e.beamed && G.time - e.lastHitSnd > 0.12) { e.lastHitSnd = G.time; G.audio.sizzle(e.lvl === BLAZING); }
   }

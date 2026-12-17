@@ -35,8 +35,8 @@ export const DATA = {
     litShare: 0.55,               // inner share of the ring that is Lit
     oilDrain: 0.3,                // oil/s always (the wick burns)
     oilDrainTide: 9,              // oil/s while inside the Tide's dark (unless in a world light)
-    oilRegenLit: 2.2,             // oil/s while standing in a world light's Lit ring
-    oilRegenBlazing: 4.5,           // oil/s while standing in Blazing
+    oilRegenLit: 1.2,             // oil/s while standing in a world light's Lit ring
+    oilRegenBlazing: 2.0,           // oil/s while standing in Blazing
     hurtShake: 0.35,
     invulnAfterHit: 0.6,
     interactRange: 2.6,
@@ -45,9 +45,9 @@ export const DATA = {
   beam: {
     range: 12,
     halfAngleDeg: 16,
-    dps: 32,                      // sear damage per second
-    heatPerSecond: 0.25,          // 4 s from cold to overheat (LanternMath.cs)
-    coolPerSecond: 0.4,           // 2.5 s from hot to cold
+    dps: 28,                      // sear damage per second
+    heatPerSecond: 0.3,           // ~3.3 s from cold to overheat
+    coolPerSecond: 0.35,          // ~2.9 s from hot to cold
     overheatLock: 1.5,            // seconds the beam is locked after overheating
     slow: 0.45,                   // enemy speed multiplier while seared
     push: 3.2,                    // m/s shove away from you (divided by enemy mass)
@@ -72,9 +72,11 @@ export const DATA = {
       bell:    { name: 'Bell lamp',    litRadius: 3.8, dimRadius: 5.2, lureRange: 16, ringEvery: 2.5 },
       furnace: { name: 'Furnace lamp', litRadius: 4.0, dimRadius: 5.4, burnDps: 9 },
     },
+    tideBurnout: 12,              // a planted lamp inside the Tide gutters and dies after this long (Blazing or not)
   },
 
-  streetLamps: { litRadius: 4.6, dimRadius: 6.6, holdTime: 1.0, tideSlow: 0.55, tideSlowRange: 7 },
+  streetLamps: { litRadius: 4.6, dimRadius: 6.6, holdTime: 1.0, tideSlow: 0.55, tideSlowRange: 7,
+    tidePocketTime: 20 },         // a lit street lamp swallowed by the Tide keeps a shrinking pocket this long, then dies
 
   houses: {
     holdTime: 1.8,
@@ -83,6 +85,7 @@ export const DATA = {
     windowLitRadius: 3.0,         // saved houses keep a small Lit ring at the door for the rest of the night
     windowDimRadius: 4.4,
     lostMargin: 1.5,              // Tide must pass the house by this many metres to swallow it
+    lostExtraEnemies: 1,          // each house lost this night adds this many Murk to the beacon stand
   },
 
   beacon: {
@@ -90,24 +93,24 @@ export const DATA = {
     standRadius: 11,              // stand progress only advances while you are inside this ring
     litRadiusStart: 1.6,
     litRadiusEnd: 9,
-    lighthouseLitRadius: 6,     // night 3, after the stand
+    lighthouseLitRadius: 3.2,     // night 3, after the stand
   },
 
   // Enemies ------------------------------------------------------------------------------
   enemies: {
     wisp:    { hp: 20, speed: 5.4, radius: 0.35, touchDamage: 8, pack: [1, 3], touchCooldown: 1.1, retreatTime: 1.0,
                regenDark: 2, mass: 0.6, beamShy: 1.0 },
-    gloam:   { hp: 95, speed: 2.2, radius: 0.7, attackDamage: 15, attackRange: 1.9, windup: 0.7,
-               attackCooldown: 1.6, regenDark: 10, mass: 2.5 },
+    gloam:   { hp: 100, speed: 2.2, radius: 0.7, attackDamage: 15, attackRange: 1.9, windup: 0.7,
+               attackCooldown: 1.6, regenDark: 4, mass: 2.5 },
     snuffer: { hp: 34, speed: 2.8, radius: 0.45, snuffTimeLamp: 2.4, snuffTimeHouse: 4.0, seekRange: 40,
                regenDark: 2, mass: 1.0 },
-    lampEater: { hp: 1500, speed: 1.7, radius: 1.5, slamDamage: 22, slamRange: 4.0, windup: 1.0, cooldown: 2.4,
-               drinkRange: 16, drinkTime: 2.0, drinkHeal: 120, drinkGrow: 0.1, spawnWispEvery: 8, mass: 14,
+    lampEater: { hp: 2000, speed: 2.0, radius: 1.5, slamDamage: 22, slamRange: 4.0, windup: 1.0, cooldown: 2.4,
+               drinkRange: 16, drinkTime: 2.0, drinkHeal: 120, drinkGrow: 0.1, spawnWispEvery: 5, mass: 14,
                // only Blazing light hurts its core: damage from anything while it is NOT in Blazing is multiplied by this
                nonBlazingDamage: 0.0 },
     dissolveTime: 0.6,
     // "Overlap only" kill rule: an enemy seared down to 1 hp gutters (slowed, can't attack) for this long
-    gutterTime: 1.6,
+    gutterTime: 3.0,
     gutterSlow: 0.5,
   },
 
@@ -120,25 +123,26 @@ export const DATA = {
     {
       name: 'Night 1', title: 'Wick Lane', routeLength: 220, alleys: 2,
       mainHouses: 6, alleyHouses: 2, streetLampSpacing: 15,
-      tide: { start: -22, speed: 0.65, accel: 0.005, max: 1.5, catchUpGap: 45, catchUpMult: 2.6 },
-      spawn: { interval: 2.6, maxAlive: 9, firstDelay: 9, weights: { wisp: 0.6, gloam: 0.3, snuffer: 0.1 } },
+      tide: { start: -24, speed: 0.55, accel: 0.005, max: 1.5, catchUpGap: 28, catchUpMult: 2.6 },
+      // first night onboarding: no Murk until you have walked 14 m (or 32 s pass), then a slow ramp
+      spawn: { interval: 3.0, maxAlive: 9, firstDelay: 18, waitForMove: { s: 14, time: 32 }, ramp: { time: 60, mult: 2.2 }, weights: { wisp: 0.6, gloam: 0.3, snuffer: 0.1 } },
       stand: { duration: 30, interval: 1.6, maxAlive: 12, weights: { wisp: 0.55, gloam: 0.35, snuffer: 0.1 } },
       boss: false,
     },
     {
       name: 'Night 2', title: 'Cinder Row', routeLength: 250, alleys: 3,
       mainHouses: 7, alleyHouses: 2, streetLampSpacing: 15,
-      tide: { start: -20, speed: 0.75, accel: 0.006, max: 1.65, catchUpGap: 42, catchUpMult: 2.6 },
-      spawn: { interval: 2.1, maxAlive: 12, firstDelay: 5, weights: { wisp: 0.45, gloam: 0.35, snuffer: 0.2 } },
-      stand: { duration: 34, interval: 1.3, maxAlive: 15, weights: { wisp: 0.45, gloam: 0.4, snuffer: 0.15 } },
+      tide: { start: -20, speed: 0.95, accel: 0.006, max: 1.65, catchUpGap: 28, catchUpMult: 2.6 },
+      spawn: { interval: 2.4, maxAlive: 11, firstDelay: 5, weights: { wisp: 0.45, gloam: 0.35, snuffer: 0.2 } },
+      stand: { duration: 34, interval: 1.25, maxAlive: 15, weights: { wisp: 0.45, gloam: 0.4, snuffer: 0.15 } },
       boss: false,
     },
     {
       name: 'Night 3', title: 'The Harbour Light', routeLength: 260, alleys: 3,
       mainHouses: 7, alleyHouses: 2, streetLampSpacing: 15,
-      tide: { start: -20, speed: 0.85, accel: 0.006, max: 1.75, catchUpGap: 40, catchUpMult: 2.6 },
-      spawn: { interval: 1.8, maxAlive: 14, firstDelay: 4, weights: { wisp: 0.4, gloam: 0.35, snuffer: 0.25 } },
-      stand: { duration: 30, interval: 1.2, maxAlive: 16, weights: { wisp: 0.45, gloam: 0.4, snuffer: 0.15 } },
+      tide: { start: -20, speed: 1.05, accel: 0.006, max: 1.75, catchUpGap: 28, catchUpMult: 2.6 },
+      spawn: { interval: 2.0, maxAlive: 13, firstDelay: 4, weights: { wisp: 0.4, gloam: 0.35, snuffer: 0.25 } },
+      stand: { duration: 30, interval: 1.1, maxAlive: 16, weights: { wisp: 0.45, gloam: 0.4, snuffer: 0.15 } },
       boss: true,
       bossAdds: { interval: 4.0, maxAlive: 6, weights: { wisp: 0.7, gloam: 0.3, snuffer: 0 } },
     },
@@ -146,8 +150,10 @@ export const DATA = {
 
   // Dawn draft ----------------------------------------------------------------------------
   dawn: {
-    choices: 3,
-    fourthChoiceAtSavedShare: 0.6,   // save this share of the night's houses for a 4th card
+    choices: 2,                      // base cards offered at dawn
+    thirdChoiceAtSavedShare: 0.4,    // save this share of the night's houses for a 3rd card...
+    fourthChoiceAtSavedShare: 0.8,   // ...and this share for a 4th
+    allSavedGuaranteesRare: true,    // every house saved = at least one rare card in the offer
     rareWeightBase: 0.35,             // weight of rare cards at 0 houses saved...
     rareWeightPerSavedShare: 1.4,     // ...plus this times the share saved
   },
@@ -178,7 +184,8 @@ export const DATA = {
     moveTouch: 'Left thumb to walk, drag right side to look.',
     relight: 'Hold E at the dead street lamp to relight it.',
     relightTouch: 'Hold USE at the dead street lamp to relight it.',
-    tide: 'The Tide is coming. Keep moving.',
+    tide: 'Look behind you: the Tide is coming. Keep moving.',
+    tideBehind: 'The Tide is right behind you!',
     tideClose: 'The Tide is on you: your oil drains in its dark!',
     beam: 'Hold left mouse to burn them with your beam.',
     beamTouch: 'Hold BEAM to burn them.',
@@ -202,11 +209,11 @@ export const DATA = {
   // Palette (shared by ground, walls and UI). Hex colours.
   palette: {
     dark0: '#0c1d20', dark1: '#13292a', deep: '#040a0c',
-    dim: '#4a3a22', lit: '#b47a2e', blazing: '#f6dc98',
-    ring: '#e6a64a', ringBlaze: '#fff3cf',
-    wall: '#0f1c20', roof: '#16282b', wallDim: '#26211a', wallLit: '#4f3820', wallBlazing: '#806032',
+    dim: '#5e4527', lit: '#c07f2c', blazing: '#ffe6a6',
+    ring: '#ffbf5c', ringBlaze: '#7a3d0c',
+    wall: '#0f1c20', roof: '#16282b', wallDim: '#2a2419', wallLit: '#6a4823', wallBlazing: '#9a7038',
     fog: '#132b2d', fogTide: '#030809',
     windowLit: '#ffc35a',
   },
-  fog: { density: 0.028, tideDensity: 0.16 },
+  fog: { density: 0.028, tideDensity: 0.08 },
 };

@@ -63,8 +63,13 @@ export class Tide {
     LAYERS.forEach((L, i) => {
       const sp = this.world.route.sample(this.s - L.off);
       const m = this.planes[i];
-      m.position.set(sp.x, 8.5, sp.z);
-      m.rotation.set(0, Math.atan2(sp.tx, sp.tz), 0);
+      // the front two layers lean over you and breathe; the bottom edge stays on the ground at the front
+      const lean = i < 2 ? 0.18 : 0, sy = i < 2 ? 1 + 0.12 * Math.sin(G.time * 0.35 + i * 1.9) : 1;
+      const fwd = 9 * sy * Math.sin(lean);
+      m.rotation.order = 'YXZ';
+      m.rotation.set(lean, Math.atan2(sp.tx, sp.tz), 0);
+      m.scale.set(1, sy, 1);
+      m.position.set(sp.x + sp.tx * fwd, -0.5 + 9 * sy * Math.cos(lean), sp.z + sp.tz * fwd);
     });
     void yaw;
     // fog thickens when you are inside

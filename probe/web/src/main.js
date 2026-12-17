@@ -31,18 +31,22 @@ camera.rotation.order = 'YXZ';
 scene.add(camera);
 
 // ------------------------------------------------------------------ sky: flat skyline silhouettes + lighthouse
+// The lighthouse is drawn once (repeat 1) and the sky is turned each night so it stands over the route's far end.
+const SKY_LH_U = 1524 / 2048;
 function skyTexture() {
   const c = document.createElement('canvas'); c.width = 2048; c.height = 512;
   const g = c.getContext('2d');
   const grd = g.createLinearGradient(0, 0, 0, 512);
-  grd.addColorStop(0, '#0a1719'); grd.addColorStop(0.55, '#1d3d40'); grd.addColorStop(0.8, '#21454a'); grd.addColorStop(1, DATA.palette.fog);
+  grd.addColorStop(0, '#081416'); grd.addColorStop(0.5, '#173436'); grd.addColorStop(0.82, '#2a5654'); grd.addColorStop(1, DATA.palette.fog);
   g.fillStyle = grd; g.fillRect(0, 0, 2048, 512);
-  // smog curls
+  // smog: clusters of overlapping circles (flat billows, not discs)
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  g.fillStyle = 'rgba(8,20,22,0.55)';
-  for (let i = 0; i < 26; i++) {
-    const x = rnd() * 2048, y = 120 + rnd() * 200, r = 40 + rnd() * 90;
-    g.beginPath(); g.ellipse(x, y, r * 1.8, r * 0.55, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = 'rgba(8,20,22,0.5)';
+  for (let i = 0; i < 22; i++) {
+    const cx = rnd() * 2048, cy = 110 + rnd() * 210, n = 4 + Math.floor(rnd() * 3), R = 26 + rnd() * 40;
+    for (let k = 0; k < n; k++) {
+      g.beginPath(); g.arc(cx + (k - n / 2) * R * 0.9 + rnd() * 10, cy + (rnd() - 0.5) * R * 0.6, R * (0.7 + rnd() * 0.5), 0, Math.PI * 2); g.fill();
+    }
   }
   const layer = (col, base, hMin, hMax, wMin, wMax) => {
     g.fillStyle = col; let x = 0;
@@ -54,26 +58,49 @@ function skyTexture() {
       x += w + rnd() * 6;
     }
   };
-  layer('#19363a', 430, 40, 110, 40, 90);
-  // lighthouse on the far skyline (the harbour light)
-  g.fillStyle = '#132b2e';
-  g.beginPath(); g.moveTo(1500, 440); g.lineTo(1512, 250); g.lineTo(1536, 250); g.lineTo(1548, 440); g.fill();
-  g.fillRect(1506, 238, 36, 14); g.fillRect(1515, 214, 18, 24);
-  g.beginPath(); g.moveTo(1512, 214); g.lineTo(1524, 198); g.lineTo(1536, 214); g.fill();
-  const bg = g.createLinearGradient(1530, 220, 1800, 170);
-  bg.addColorStop(0, 'rgba(255,210,130,0.55)'); bg.addColorStop(1, 'rgba(255,210,130,0)');
-  g.fillStyle = bg; g.beginPath(); g.moveTo(1530, 222); g.lineTo(1840, 150); g.lineTo(1850, 215); g.closePath(); g.fill();
-  g.fillStyle = '#ffd98a'; g.fillRect(1517, 220, 14, 12);
-  layer('#142c2f', 470, 30, 90, 50, 120);
+  layer('#0d1d20', 430, 40, 110, 40, 90);
+  // the harbour lighthouse on the far skyline, twice the old size: the landmark you walk toward
+  const lg = g.createRadialGradient(1524, 128, 4, 1524, 128, 120);
+  lg.addColorStop(0, 'rgba(255,214,140,0.55)'); lg.addColorStop(1, 'rgba(255,214,140,0)');
+  g.fillStyle = lg; g.fillRect(1404, 8, 240, 240);
+  g.fillStyle = '#0b1a1d';
+  g.beginPath(); g.moveTo(1488, 452); g.lineTo(1506, 170); g.lineTo(1542, 170); g.lineTo(1560, 452); g.fill();
+  g.fillRect(1494, 150, 60, 20); g.fillRect(1508, 106, 32, 46);
+  g.beginPath(); g.moveTo(1504, 108); g.lineTo(1524, 82); g.lineTo(1544, 108); g.fill();
+  g.fillStyle = '#ffd98a'; g.fillRect(1512, 114, 24, 30);
+  layer('#0a171a', 470, 30, 90, 50, 120);
   g.fillStyle = DATA.palette.fog; g.fillRect(0, 470, 2048, 42);
   const t = new THREE.CanvasTexture(c);
-  t.wrapS = THREE.RepeatWrapping; t.repeat.x = 2;
+  t.wrapS = THREE.RepeatWrapping; t.repeat.x = 1;
   return t;
 }
-const sky = new THREE.Mesh(new THREE.CylinderGeometry(200, 200, 120, 32, 1, true),
+const sky = new THREE.Mesh(new THREE.CylinderGeometry(200, 200, 120, 48, 1, true),
   new THREE.MeshBasicMaterial({ map: skyTexture(), side: THREE.BackSide, depthWrite: false, fog: false }));
 sky.renderOrder = -10;
 scene.add(sky);
+// the lighthouse's rotating beam: two long additive blades sweeping over the skyline
+const lhBeam = new THREE.Group();
+{
+  const c = document.createElement('canvas'); c.width = 256; c.height = 32;
+  const g = c.getContext('2d');
+  const gr = g.createLinearGradient(0, 0, 256, 0);
+  gr.addColorStop(0, 'rgba(255,220,150,0.4)'); gr.addColorStop(1, 'rgba(255,220,150,0)');
+  g.fillStyle = gr; g.beginPath(); g.moveTo(0, 13); g.lineTo(256, 0); g.lineTo(256, 32); g.lineTo(0, 19); g.fill();
+  const mat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
+  for (const sgn of [1, -1]) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(90, 9), mat);
+    m.geometry.translate(45, 0, 0); m.rotation.y = sgn > 0 ? 0 : Math.PI; m.renderOrder = -9;
+    lhBeam.add(m);
+  }
+  scene.add(lhBeam);
+}
+function aimSky() {
+  const W = G.world; if (!W) return;
+  const p0 = W.route.sample(0);
+  const dx = W.plaza.x - p0.x, dz = W.plaza.z - p0.z;
+  sky.rotation.y = Math.atan2(dx, dz) - SKY_LH_U * Math.PI * 2;
+  G.skyDir = [dx / Math.hypot(dx, dz), dz / Math.hypot(dx, dz)];
+}
 
 // ------------------------------------------------------------------ game state
 const G = window.G = {
@@ -116,6 +143,7 @@ G.onDawn = () => {
 function pickCard(card) {
   if (G.phase !== 'dawn') return;
   takeCard(G, card);
+  G.draft = null;
   G.audio.click();
   startNight(G, G.night + 1);
   enterPlay(true);
@@ -163,11 +191,23 @@ function syncVisuals(dt) {
   camera.position.set(P.x + sx, DATA.player.eyeHeight + bobY + sy - deadDrop, P.z + sz);
   camera.rotation.set(P.pitch + (P.hurtT > 0 ? P.hurtT * 0.08 : 0), P.yaw, P.alive ? 0 : Math.min(0.5, G.phaseT * 0.3));
   sky.position.set(P.x, 38, P.z);
+  if (G.skyWorld !== G.world) { G.skyWorld = G.world; aimSky(); }
+  // landmark beam: at the far end on nights 1-2 (on the skyline), on the real lighthouse on night 3
+  if (G.skyDir) {
+    const W = G.world, real = W.isHarbour;
+    if (real) lhBeam.position.set(W.beacon.x, 17, W.beacon.z);
+    else lhBeam.position.set(P.x + G.skyDir[0] * 190, 38 + 60 - (129 / 512) * 120, P.z + G.skyDir[1] * 190);
+    lhBeam.rotation.set(0, G.time * 0.6, 0.04);
+    lhBeam.visible = !real || W.beacon.lit;
+    lhBeam.scale.setScalar(real ? 0.5 : 0.8);
+  }
   U.uCam.value.copy(camera.position);
   U.uOilLow.value = Math.max(0, Math.min(1, (30 - P.oil) / 30));
   const B = G.beam;
   U.uBeamA.value.set(B.ox, B.oz, B.dx, B.dz);
   U.uBeamB.value.set(B.range, B.cos, B.on ? 1 : 0, 0);
+  const bc = G.world.beacon;
+  U.uStand.value.set(bc.x, bc.z, DATA.beacon.standRadius, G.phase === 'stand' ? (G.inStandRing ? 0.75 : 0.75 + 0.25 * Math.sin(G.time * 8)) : 0);
   G.vm.update(G, dt, G.lastInput || { lookX: 0, lookY: 0 });
   G.fx.setHalos(collectHalos(G));
   G.lightLevelAtPlayer = levelAt(G, P.x, P.z);
@@ -273,9 +313,15 @@ function pause() {
   if (!['walk', 'stand', 'boss', 'bossIntro', 'dawnT'].includes(G.phase)) return;
   G.paused = true; G.input.enabled = false; G.input.clear();
   G.input.exitLock();
-  document.getElementById('pause-note').textContent = G.input.noLock ? 'Mouse capture is not available here: move the mouse to look, arrows also walk.' : '';
+  document.getElementById('pause-note').textContent = G.input.isTouch ? '' : G.input.noLock
+    ? 'Mouse capture was refused: move the mouse to look, hold the cursor at a screen edge or use the left/right arrows to turn. Click the game to try capturing again.'
+    : 'Left/right arrows also turn.';
   G.ui.screen('pause');
 }
+// pause when the tab or window loses focus (an idle player died in ~24 s otherwise)
+const pauseOnLeave = () => { if (G.input.enabled && !G.testMode && !G.manualStep) pause(); };
+addEventListener('blur', pauseOnLeave);
+document.addEventListener('visibilitychange', () => { if (document.hidden) pauseOnLeave(); });
 G.input.onLockChange = (locked) => {
   if (!locked && G.input.enabled && !G.testMode) pause();
 };
@@ -367,7 +413,7 @@ if (hashOpts.test) {
   const p = W.route.sample(2);
   G.player.x = p.x - 1; G.player.z = p.z; G.player.pitch = 0.08;
   G.fx.reset();
-  G.ui.hintQ.length = 0; G.ui.hintShown.delete('move');
+  G.ui.clearHints(); G.ui.hintShown.delete('move');
   G.ui.screen('title');
 }
 requestAnimationFrame(frame);

@@ -226,7 +226,7 @@ export function generateNight(seed, nightIndex, nightData) {
   world.beacon = { x: plaza.x, z: plaza.z, r: isHarbour ? 2.4 : 1.3, progress: 0, lit: false };
   world.beacon.useX = plaza.x - plaza.tx * (world.beacon.r + 1.2);
   world.beacon.useZ = plaza.z - plaza.tz * (world.beacon.r + 1.2);
-  world.obstacles.push({ x: plaza.x, z: plaza.z, r: world.beacon.r + 0.3 });
+  world.obstacles.push({ x: plaza.x, z: plaza.z, r: world.beacon.r + 0.3, tall: isHarbour });
 
   buildMeshes(world, rng);
   return world;
@@ -329,6 +329,9 @@ function buildMeshes(world, rng) {
       glass.add(doorG);
       b.house.lanternX = x + lx * cs + lz * sn; b.house.lanternZ = z - lx * sn + lz * cs;
       b.house.x = b.useX; b.house.z = b.useZ;
+      // a window that glints now and then (a candle moving inside): readable from down the street
+      const up = h > 5.6, gl = -w / 2 + (up ? 0.5 : cols - 0.5) * (w / cols), gz = (up ? front : frontGround) + 0.12;
+      b.house.glintX = x + gl * cs + gz * sn; b.house.glintZ = z - gl * sn + gz * cs; b.house.glintY = up ? 4.45 : 1.55;
     } else if (parts.length) {
       boarded.push(...parts);
     }

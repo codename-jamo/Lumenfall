@@ -28,7 +28,7 @@ function interactCandidates(G) {
   const P = G.player, W = G.world, out = [];
   const R = DATA.player.interactRange;
   for (const l of W.streetLamps) {
-    if (l.lit) continue;
+    if (l.lit || l.swallowed) continue;
     const d = Math.hypot(l.x - P.x, l.z - P.z);
     if (d < R) out.push({ kind: 'street', obj: l, d, hold: DATA.streetLamps.holdTime, label: 'Relight the street lamp' });
   }
@@ -76,8 +76,9 @@ export function updatePlayer(G, dt, input) {
   const inTide = G.tide.active && P.s < G.tide.s;
   let doil = -st.oilDrain;
   if (inTide && wl < LIT) doil -= D.oilDrainTide;
-  if (wl === LIT) doil += D.oilRegenLit;
-  else if (wl === BLAZING) doil += D.oilRegenBlazing;
+  // world light refills the lantern only outside the Tide; inside it, light just keeps the Murk off your oil
+  if (!inTide && wl === LIT) doil += D.oilRegenLit;
+  else if (!inTide && wl === BLAZING) doil += D.oilRegenBlazing;
   if (G.god) doil = Math.max(doil, 0);
   P.oil = clamp(P.oil + doil * dt, 0, st.maxOil);
   P.inTide = inTide; P.worldLevel = wl;
@@ -157,6 +158,7 @@ export function hurtPlayer(G, amount, fromX, fromZ, src) {
   G.ui.hurt(Math.min(1, amount / 20));
   G.audio.hurt(amount);
   G.stats.damageTaken += amount;
+  G.stats.dmgBy = G.stats.dmgBy || {}; G.stats.dmgBy[src || '?'] = (G.stats.dmgBy[src || '?'] || 0) + amount;
   G.ui.hint(DATA.hints.hurt, 'hurt');
   [P.glowR, P.litR] = glowRadii(P, G.stats0);
   if (P.oil <= 0 && !G.god) G.onSnuffed();
@@ -170,15 +172,17 @@ export class Viewmodel {
     const g = new THREE.Group();
     const M = (c) => new THREE.MeshBasicMaterial({ color: c });
     const brass = M(0x5a3c18), brassDark = M(0x2e1f0e), sleeve = M(0x120d0a), glove = M(0x241812);
-    // sleeve + glove (silhouette) coming up from the bottom right
-    const dir = new THREE.Vector3(0.62, -0.55, 0.38).normalize();
-    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.058, 0.5, 8), sleeve);
+    // forearm: drops out of the bottom edge (not across the screen), teal-black coat sleeve, brass cuff, gloved fist on the bail
+    const dir = new THREE.Vector3(0.62, -0.42, 0.66).normalize();
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.04, 0.42, 10), M(0x141b1d));
     arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir);
-    arm.position.copy(dir.clone().multiplyScalar(0.28)); g.add(arm);
-    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.046, 0.04, 8), brassDark);
-    cuff.quaternion.copy(arm.quaternion); cuff.position.copy(dir.clone().multiplyScalar(0.06)); g.add(cuff);
-    const hand = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.045, 0.05), glove);
-    hand.position.set(0.0, 0.012, 0.0); hand.rotation.z = 0.3; g.add(hand);
+    arm.position.copy(dir.clone().multiplyScalar(0.23)); g.add(arm);
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.0295, 0.0415, 0.40, 10, 1, true, Math.PI * 1.3, Math.PI * 0.5), M(0x7a4e22));
+    rim.quaternion.copy(arm.quaternion); rim.position.copy(arm.position); g.add(rim);
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.035, 10), M(0x6b4a22));
+    cuff.quaternion.copy(arm.quaternion); cuff.position.copy(dir.clone().multiplyScalar(0.05)); g.add(cuff);
+    const hand = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.04, 0.05), M(0x2a1c12));
+    hand.position.set(0.0, 0.008, 0.0); hand.rotation.z = 0.2; g.add(hand);
     // lantern hangs below the hand
     const L = new THREE.Group(); L.position.set(0, -0.06, 0); g.add(L);
     const handle = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.008, 6, 16, Math.PI), brassDark);
@@ -210,8 +214,8 @@ export class Viewmodel {
     this.L = L;
     this.root = g;
     this.scene.add(g);
-    g.scale.setScalar(0.85);
-    this.base = new THREE.Vector3(0.27, -0.02, -0.62);
+    g.scale.setScalar(0.6);
+    this.base = new THREE.Vector3(0.22, -0.04, -0.62);
     g.position.copy(this.base);
     g.rotation.set(0.15, -0.35, 0.05);
 
@@ -226,6 +230,12 @@ export class Viewmodel {
     this.beam.renderOrder = 6;
     this.beam.position.set(0.26, -0.3, -0.45);
     camera.add(this.beam);
+    // white-hot inner core: same cone at 0.45x the radius
+    this.beamInner = new THREE.Mesh(geo, beamMaterial());
+    this.beamInner.material.uniforms.uInner.value = 1;
+    this.beamInner.frustumCulled = false; this.beamInner.renderOrder = 7;
+    this.beamInner.scale.set(0.45, 0.45, 1);
+    this.beam.add(this.beamInner);
     this.t = 0;
     this.swayX = 0; this.swayY = 0; this.raise = 0;
   }
@@ -233,8 +243,8 @@ export class Viewmodel {
     this.cam.aspect = aspect; this.cam.updateProjectionMatrix();
     // keep the lantern in the bottom-right on tall phone screens
     const portrait = aspect < 1;
-    this.base.set(portrait ? 0.1 : 0.27, portrait ? -0.12 : -0.02, portrait ? -0.7 : -0.62);
-    this.root.scale.setScalar(portrait ? 0.62 : 0.85);
+    this.base.set(portrait ? 0.075 : 0.22, portrait ? -0.17 : -0.04, portrait ? -0.7 : -0.62);
+    this.root.scale.setScalar(portrait ? 0.5 : 0.6);
     this.portrait = portrait;
   }
   update(G, dt, input) {
@@ -280,6 +290,8 @@ export class Viewmodel {
     const on = P.beamOn ? 1 : 0;
     this.beamMat.uniforms.uOn.value += (on - this.beamMat.uniforms.uOn.value) * Math.min(1, dt * 20);
     this.beamMat.uniforms.uHeat.value = P.heat;
+    const im = this.beamInner.material.uniforms;
+    im.uOn.value = this.beamMat.uniforms.uOn.value; im.uHeat.value = P.heat;
     this.beam.visible = this.beamMat.uniforms.uOn.value > 0.01;
   }
 }

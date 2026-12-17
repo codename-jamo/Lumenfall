@@ -13,6 +13,7 @@ export const U = {
   uBeamB: { value: new THREE.Vector4(15, 0.96, 0, 0) }, // range, cosHalf, on, -
   uTide: { value: new THREE.Vector4(0, -100, 0, 1) },   // front x, z, dir x, z (dir points ahead, into safety)
   uFlash: { value: new Float32Array(16) },      // 4 x (x, z, radius, alpha)
+  uStand: { value: new THREE.Vector4(0, 0, 0, 0) }, // beacon stand ring: x, z, radius, strength (0 = hidden)
   uTime: { value: 0 },
   uCam: { value: new THREE.Vector3() },
   uFogCol: { value: hexVec3(P.fog) },
@@ -34,6 +35,7 @@ uniform vec4 uBeamA;
 uniform vec4 uBeamB;
 uniform vec4 uTide;
 uniform vec4 uFlash[4];
+uniform vec4 uStand;
 uniform float uTime;
 uniform vec3 uCam;
 uniform vec3 uFogCol;
@@ -137,13 +139,24 @@ void main(){
 
   float tone;
   float c = cobble(p, aa, tone);
-  float cobAmt = (lvl < 0.5 ? 0.25 : 0.55) * (1.0 - smoothstep(0.08, 0.3, aa));
-  col *= mix(1.0, mix(0.55, 1.0, c) * (0.92 + 0.12 * tone), cobAmt);
+  float cobAmt = (lvl < 0.5 ? 0.25 : (lvl < 1.5 ? 0.35 : 0.4)) * (1.0 - smoothstep(0.08, 0.3, aa));
+  if (lvl > 2.5) col = mix(col, vec3(1.0, 0.97, 0.88), (1.0 - c) * 0.8 * (1.0 - smoothstep(0.08, 0.3, aa)));
+  else col *= mix(1.0, mix(0.55, 1.0, c) * (0.92 + 0.12 * tone), cobAmt);
 
   // dashed rings at band edges (the player's own ring reads as health)
   vec3 rc = lvl >= 2.5 ? cRingB : cRing;
   float rp = ringP * (1.0 - uOilLow * 0.6 * step(0.5, fract(uTime * 4.0)));
   col = mix(col, rc * (lvl < 0.5 ? 0.8 : 1.15), max(ring * 0.85, rp));
+
+  // the beacon stand ring: a wide double dashed line, marching, so you know where to stand
+  if (uStand.w > 0.0) {
+    vec2 sd = p - uStand.xy; float d = length(sd);
+    float ang = atan(sd.y, sd.x);
+    float dash = step(0.45, fract(ang * uStand.z * 0.5 / 3.14159 - uTime * 0.25));
+    float l1 = 1.0 - smoothstep(0.08, 0.16 + aa, abs(d - uStand.z));
+    float l2 = 1.0 - smoothstep(0.04, 0.08 + aa, abs(d - uStand.z + 0.45));
+    col = mix(col, vec3(1.0, 0.86, 0.55), uStand.w * max(l1 * dash, l2 * 0.7));
+  }
 
   // Blazing burst flashes
   for (int i = 0; i < 4; i++){
@@ -152,7 +165,7 @@ void main(){
     float d = length(p - F.xy);
     float disc = 1.0 - smoothstep(F.z * 0.85, F.z, d);
     float edge = 1.0 - smoothstep(0.0, 0.25 + aa, abs(d - F.z));
-    col = mix(col, cRingB * 1.2, F.w * max(disc * 0.7, edge));
+    col = mix(col, vec3(1.0, 0.97, 0.85), F.w * max(disc * 0.7, edge));
   }
 
   col = applyFog(col, vW, lvl);
@@ -162,13 +175,14 @@ void main(){
 const WALL_FRAG = COMMON + /* glsl */`
 varying vec3 vW; varying vec3 vN; varying vec2 vUv;
 void main(){
-  float h = max(0.0, vW.y - 0.4) * 1.1;
+  float h = max(0.0, vW.y - 0.4) * 1.6;
   float ring, ringP;
   float lvl = lightField(vW.xz, h, false, 0.0, ring, ringP);
   vec3 base = vN.y > 0.5 ? cRoof : cWall * (0.82 + 0.25 * abs(vN.x));
   // painted plank / timber hint
   base *= 0.92 + 0.08 * step(0.5, fract(vW.y * 0.37 + floor(vW.x * 0.25 + vW.z * 0.25) * 0.5));
-  vec3 col = lvl < 0.5 ? base : (lvl < 1.5 ? cWallDim : (lvl < 2.5 ? cWallLit : cWallBlaze));
+  float shade = (0.82 + 0.25 * abs(vN.x)) * (0.92 + 0.08 * step(0.5, fract(vW.y * 0.37 + floor(vW.x * 0.25 + vW.z * 0.25) * 0.5)));
+  vec3 col = lvl < 0.5 ? base : (lvl < 1.5 ? cWallDim : (lvl < 2.5 ? cWallLit : cWallBlaze)) * (lvl < 0.5 ? 1.0 : shade);
   if (lvl > 0.5 && vN.y > 0.5) col = mix(col, base, 0.5);
   float tin = tideBehind(vW.xz) < 0.0 ? 1.0 : 0.0;
   col = mix(col, cDeep, tin * 0.7 * (lvl < 1.5 ? 1.0 : 0.3));
@@ -246,9 +260,12 @@ void main(){
   float rim = 1.0 - abs(dot(vN, normalize(uCam - vW)));
   if (uLvl > 1.5) body = mix(body, cLit * 0.7, step(0.62, rim) * 0.8);
   if (uLvl > 2.5) body = mix(body, cBlaze, step(0.55, rim));
+  // cold teal rim in Dark/Dim so silhouettes read against the smog
+  if (uLvl < 1.5) body = mix(body, vec3(0.184, 0.431, 0.4), step(0.7, rim) * 0.6);
   vec3 col = mix(body, uGlowCol * (1.0 + uHot), vG);
-  col = mix(col, vec3(1.0, 0.95, 0.8), uFlashE);
-  col = applyFog(col, vW, vG > 0.5 ? 2.5 : uLvl);
+  // hit flash only on the rim and glow parts: the body stays a dark cut-out
+  col = mix(col, vec3(1.0, 0.95, 0.8), uFlashE * max(step(0.55, rim), vG));
+  col = mix(col, applyFog(col, vW, uLvl), vG > 0.5 ? 0.15 : 0.45);
   if (uAlpha < 1.0 && hash12(gl_FragCoord.xy) > uAlpha) discard;
   gl_FragColor = vec4(col, 1.0);
 }`;
@@ -273,8 +290,20 @@ void main(){
   vec3 col = mix(vec3(0.006, 0.02, 0.024), vec3(0.05, 0.15, 0.15), clamp(tone - 0.25, 0.0, 1.0));
   // billow edges catch a sickly teal: flat graphic lobes
   float lobe = smoothstep(0.05, 0.0, abs(fract((n * 0.75 + n2 * 0.5) * 4.0) - 0.02));
-  col = mix(col, vec3(0.12, 0.32, 0.3), lobe * 0.35 * (1.0 - u.y * 0.5));
-  col = mix(col, vec3(0.16, 0.4, 0.37), smoothstep(0.06, 0.0, abs(u.y - top + 0.03)) * 0.75);
+  col = mix(col, vec3(0.12, 0.32, 0.3), lobe * 0.6 * (1.0 - u.y * 0.5));
+  col = mix(col, vec3(0.22, 0.52, 0.47), smoothstep(0.06, 0.0, abs(u.y - top + 0.03)) * 0.75);
+  // eyes: rare pairs of cold points that blink, deep inside the wall (front layers only)
+  if (uLayer < 2.5 && a > 0.8) {
+    vec2 cell = vec2(u.x * 14.0, u.y * 6.0 + uLayer * 0.37);
+    vec2 id = floor(cell);
+    float h = hash12(id + uLayer * 17.0);
+    if (h > 0.93) {
+      vec2 p = (fract(cell) - 0.5) * vec2(4.0, 3.0) - vec2((h - 0.965) * 20.0, 0.0);
+      float d = min(length(p - vec2(-0.26, 0.0)), length(p - vec2(0.26, 0.0)));
+      float open = step(0.15, fract(uTime * 0.3 + h * 7.0));
+      col = mix(col, vec3(0.56, 0.97, 0.89), step(d, 0.13) * open);
+    }
+  }
   float d = length(vW - uCam);
   col = mix(col, uFogCol * 0.5, clamp(d * 0.006, 0.0, 0.4));
   gl_FragColor = vec4(col, a * uOpacity);
@@ -304,16 +333,17 @@ const BEAM_VERT = /* glsl */`
 varying vec2 vUv; varying vec3 vNv; varying vec3 vPv;
 void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); vPv = mv.xyz; vNv = normalize(normalMatrix * normal); gl_Position = projectionMatrix * mv; }`;
 const BEAM_FRAG = /* glsl */`
-uniform float uOn; uniform float uTimeB; uniform float uHeat;
+uniform float uOn; uniform float uTimeB; uniform float uHeat; uniform float uInner;
 varying vec2 vUv; varying vec3 vNv; varying vec3 vPv;
 void main(){
   float along = 1.0 - vUv.y; // 1 at lantern, 0 at far end
   float face = abs(dot(normalize(vNv), normalize(-vPv)));
-  float a = pow(along, 1.2) * pow(face, 2.2) * smoothstep(1.0, 0.85, along);
+  // visible from the apex too (seen from inside the cone the faces are edge-on)
+  float a = pow(along, 1.5) * mix(0.25, 1.0, face) * smoothstep(1.0, 0.85, along);
   float streak = 0.75 + 0.25 * sin(vUv.x * 60.0 + uTimeB * 9.0);
-  vec3 col = mix(vec3(1.0, 0.62, 0.22), vec3(1.0, 0.95, 0.78), along);
-  col = mix(col, vec3(1.0, 0.45, 0.3), uHeat * 0.35);
-  gl_FragColor = vec4(col * streak, a * 0.32 * uOn);
+  vec3 col = uInner > 0.5 ? vec3(1.0, 0.957, 0.839) : mix(vec3(1.0, 0.62, 0.22), vec3(1.0, 0.95, 0.78), along);
+  col = mix(col, vec3(1.0, 0.478, 0.227), uHeat * uHeat * 0.75);
+  gl_FragColor = vec4(col * streak, a * (uInner > 0.5 ? 0.6 : 0.4) * uOn);
 }`;
 
 export function groundMaterial() {
@@ -346,7 +376,7 @@ export function pointsMaterial(additive, soft = true) {
 }
 export function beamMaterial() {
   return new THREE.ShaderMaterial({
-    uniforms: { uOn: { value: 0 }, uTimeB: U.uTime, uHeat: { value: 0 } },
+    uniforms: { uOn: { value: 0 }, uTimeB: U.uTime, uHeat: { value: 0 }, uInner: { value: 0 } },
     vertexShader: BEAM_VERT, fragmentShader: BEAM_FRAG, transparent: true, depthWrite: false,
     blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
   });

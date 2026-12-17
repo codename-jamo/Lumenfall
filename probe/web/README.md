@@ -26,8 +26,8 @@ URL hash options (only `#name` hashes pass through the claude.ai artifact host):
 
 | Desktop | Touch | Action |
 | --- | --- | --- |
-| WASD / arrows | Left thumb stick | Walk |
-| Mouse (click to capture) | Drag on the right half | Look |
+| WASD, up/down arrows | Left thumb stick | Walk (A/D strafe) |
+| Mouse (click to capture), left/right arrows | Drag on the right half | Look / turn |
 | Shift | Push the stick to its edge | Sprint |
 | Hold left mouse (or Space) | Hold BEAM | Lantern beam: sears, slows and shoves; builds heat |
 | Right mouse or Q | LAMP | Plant a lamp (limited charges) |
@@ -36,7 +36,9 @@ URL hash options (only `#name` hashes pass through the claude.ai artifact host):
 | H | | Test HUD: oil, heat, light level, Tide distance, fps |
 | Esc / P | II button | Pause (kill-rule toggle, look speed, volume) |
 
-If mouse capture is blocked by the host page, the probe falls back to plain mouse movement (and arrow keys).
+If mouse capture is refused (sandboxed host, or Chrome's short re-lock cooldown after Esc), the probe falls back to
+plain mouse movement plus **edge turning** (hold the cursor in the outer 10% of the screen) and the left/right arrows,
+and asks for capture again on your next click. The game pauses when the window loses focus or the tab is hidden.
 
 ## The rules as built
 
@@ -47,17 +49,26 @@ If mouse capture is blocked by the host page, the probe falls back to plain mous
 - **The ground and walls are drawn by the same rule** (GLSL in `src/shaders.js`, gameplay in `src/light.js`):
   flat colour bands with dashed rings at band edges. What you see on the cobbles is what the game uses.
 - **Oil = health = your glow ring.** Hits shrink the ring and dim/flicker the lantern glass. No health bar (H shows numbers for testing).
-- **Beam** builds heat (4 s from cold to overheat, 1.5 s lock), never costs oil. In Blazing it crits (x3) and a beam kill
-  bursts in a white flash that damages and can chain to nearby enemies.
+- **Beam** builds heat (~3.3 s from cold to overheat, 1.5 s lock), never costs oil. In Blazing it crits (x3) and a beam
+  kill bursts in a white flash that damages and can chain to nearby enemies. **Walls block it** (2D test against building
+  footprints and the lighthouse).
 - **Lamps**: start with 2 charges. Saving a house gives full oil and +1 charge.
-- **Street lamps**: relight for free; they heal you, hold back the Tide and stay lit inside it.
-- **Houses**: still dark when the Tide reaches them (or a Snuffer gets them, or dawn comes) = lost.
-- **The Tide** advances from the start, speeds up, catches up if you run far ahead, drains oil in its dark,
-  snuffs planted lamps that are not in Blazing light, and spawns Murk out of itself.
-- **Beacon stand**: hold E at the beacon, then stay inside its ring for ~30 s while waves come from every side.
-- **Dawn draft**: 1 of 3 cards (4 if you saved 60% of the night's houses; more houses also mean more rare cards).
+- **Street lamps**: relight for free; they refill oil (outside the Tide) and hold back the Tide. Once the Tide swallows
+  one it keeps a pocket of light that shrinks over ~20 s, then dies for the night.
+- **Houses**: still dark when the Tide reaches them (or a Snuffer gets them, or dawn comes) = lost. **Each lost house
+  adds one Murk to that night's beacon stand** ("the lost come back as Murk", shown at the stand).
+- **The Tide** advances from the start, speeds up, catches up hard if you get more than 28 m ahead, drains oil in its
+  dark, snuffs planted lamps that are not in Blazing light, and spawns Murk out of itself. Blazing lamps inside it gutter
+  and burn out after ~12 s. **Inside the Tide no light refills your oil** (Lit/Blazing only stop the Tide's drain), so
+  there is no safe bunker. A teal vignette and a hint warn you when it is within ~10-15 m.
+- **Night 1 onboarding**: no Murk until you have walked 14 m (or 32 s pass), then the spawn rate ramps up over a minute.
+- **Beacon stand**: hold E at the beacon, then stay inside its ring (drawn on the ground) for ~30 s while waves come
+  from every side.
+- **Dawn draft**: pick 1 of 2 cards; 3 if you saved 40% of the night's houses, 4 at 80%; saving every house guarantees
+  a rare card, and more houses saved also weights the offer toward rare cards.
 - **Night 3** ends at the harbour lighthouse with the **Lamp-Eater**: it drinks planted lamps to heal and grow, and only
-  takes damage while it stands in Blazing light (bait it into a lamp ring and beam it).
+  takes damage while it stands in Blazing light (bait it into a lamp ring and beam it). It comes from the land side and
+  walks around the lighthouse rather than through it.
 
 ## Design A/B: kill rule
 
@@ -90,6 +101,8 @@ into a lamp ring) without being told twice? Does the Tide feel scary or just ann
 | --- | --- |
 | `index.html` | Title, HUD overlay, screens, touch controls, import map |
 | `style.css` | Overlay styles |
+| `fonts/` | Cinzel (banner and titles), SIL Open Font License (`fonts/CINZEL_OFL.txt`), from `@fontsource/cinzel` 5.3.1 |
+| `icon.svg` | Favicon (a local file so a strict CSP doesn't log a blocked `data:` icon) |
 | `src/data.js` | All tuning |
 | `src/main.js` | Boot, renderer, fixed 60 Hz simulation, QA hooks |
 | `src/light.js` | Gameplay light field (Dark/Dim/Lit/Blazing) |
@@ -113,3 +126,14 @@ fps, draw calls) and helpers: `setPaused(bool)`, `step(seconds)` (deterministic 
 `look(yaw, pitch)`, `lookAt(x, z)`, `skipTo('walk'|'stand'|'dawn'|'night2'|'night3'|'boss'|'win'|'lose')`, `god(bool)`,
 `hold({moveX, moveY, beam, use, sprint, plantPressed})` for scripted input, `spawn(type, x, z)`, `plant(x, z, type)`,
 `setTide(s)`, `routePoint(s, lateral)`, `houseInfo()`, `streetLampInfo()`, `pickCard(i)`, `noRender(bool)`.
+`state.stats.dmgBy` splits damage taken by source (wisp, gloam, boss).
+
+## Balance (v2, bot runs)
+
+A scripted bot (greedy = detours for houses) played 24 seeds per setting at fixed steps. v1 numbers: the bot won 12/12
+and a rush that saved no houses won too. v2: greedy bot wins 14/24 (58%), with 8 of its 10 deaths on night 3; a less
+greedy bot wins 9/24; a rush that saves no houses reaches the Lamp-Eater with 35 houses lost and dies there; standing
+still on night 1 lasts ~51 s. "Overlap only" is still much harder (0/24; most deaths on night 1).
+QA's suggested numbers were applied except where they made the bot lose every run (0/24): beam dps 28 (QA 24), cool
+0.35/s (QA 0.3), Gloam hp 100 (QA 120), night 2 spawns every 2.4 s, max 11 (QA 1.7 s, 14), night 3 every 2.0 s, max 13
+(QA 1.4 s, 18), stand intervals 1.25/1.1 s (QA 1.1/0.95), Lamp-Eater 2000 hp at 2.0 m/s (QA 2500, 2.4).

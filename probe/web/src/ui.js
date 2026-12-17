@@ -16,25 +16,30 @@ export class UI {
   }
   persist() { if (this.G.testMode) return; try { localStorage.setItem('lamplighters.hints', JSON.stringify([...this.hintShown])); } catch (e) { /* ignore */ } }
   resetHints() { this.hintShown.clear(); this.persist(); }
+  clearHints() { this.hintQ.length = 0; this.hintT = 0; this.hintCur = null; const h = $('hint'); h.style.opacity = 0; }
 
   show(id, on = true) { $(id).classList.toggle('hidden', !on); }
   screen(name) {
     for (const s of ['title', 'pause', 'dawn', 'end']) this.show(s, s === name);
-    if (name === 'dawn' || name === 'end') $('toasts').innerHTML = '';
-    this.show('hud', !['title', 'end'].includes(name));
+    if (name === 'dawn' || name === 'end') { $('toasts').innerHTML = ''; this.clearHints(); }
+    // no HUD under any overlay screen (it showed through the dawn/pause scrims)
+    this.show('hud', !name);
+    for (const id of ['lowoil', 'tidewarn']) $(id).classList.toggle('hidden', !!name && name !== 'pause');
     $('touch').classList.toggle('active', !name);
   }
 
-  // one hint at a time; key = shown once per player (first-run hints)
-  hint(text, key, force = false) {
+  // one hint at a time; key = shown once per player (first-run hints).
+  // valid(): optional check run again when the hint reaches the front of the queue; stale hints are dropped.
+  hint(text, key, force = false, valid = null) {
     if (!text) return;
     const touchText = this.G.input.isTouch && key && DATA.hints[key + 'Touch'];
     if (touchText) text = touchText;
     if (key && this.hintShown.has(key) && !force) return;
     if (key) { this.hintShown.add(key); this.persist(); }
-    if (this.hintCur === text || this.hintQ.includes(text)) return;
-    if (force) { this.hintQ.unshift(text); if (this.hintCur) this.hintT = Math.min(this.hintT, 0.6); }
-    else this.hintQ.push(text);
+    if (this.hintCur === text || this.hintQ.some((q) => q.text === text)) return;
+    const item = { text, valid, t: this.G.time || 0 };
+    if (force) { this.hintQ.unshift(item); if (this.hintCur) this.hintT = Math.min(this.hintT, 0.6); }
+    else this.hintQ.push(item);
   }
   toast(text, cls = '') {
     const d = document.createElement('div'); d.className = 'toast ' + cls; d.textContent = text;
@@ -53,7 +58,9 @@ export class UI {
     this.hintT -= dt;
     const h = $('hint');
     if (this.hintT <= 0) {
-      if (this.hintQ.length) { this.hintCur = this.hintQ.shift(); h.textContent = this.hintCur; h.style.opacity = 1; this.hintT = 4.2; }
+      // drop hints that went stale while waiting (out of context, or queued > 10 s ago)
+      while (this.hintQ.length && ((this.hintQ[0].valid && !this.hintQ[0].valid()) || (G.time || 0) - this.hintQ[0].t > 10)) this.hintQ.shift();
+      if (this.hintQ.length) { this.hintCur = this.hintQ.shift().text; h.textContent = this.hintCur; h.style.opacity = 1; this.hintT = 4.2; }
       else if (this.hintCur) { this.hintCur = null; h.style.opacity = 0; }
     }
     if (this.bannerT !== undefined) { this.bannerT -= dt; if (this.bannerT < 0) $('banner').style.opacity = G.phase === 'stand' || G.phase === 'boss' ? 1 : 0.0; }
@@ -64,6 +71,9 @@ export class UI {
     $('flash').style.opacity = this.flashA;
     const oilF = P.oil / DATA.player.maxOil;
     $('lowoil').style.opacity = G.world && P.alive ? Math.max(0, (0.35 - oilF) / 0.35) * 0.8 * (0.85 + 0.15 * Math.sin(G.time * 6)) : 0;
+    // behind-you warning: teal smog creeps in at the screen edges as the Tide closes within 10 m
+    const gap = G.world && G.phase === 'walk' && P.alive ? P.s - G.tide.s : 99;
+    $('tidewarn').style.opacity = gap < 10 ? Math.min(1, (10 - Math.max(0, gap)) / 8) * (0.8 + 0.2 * Math.sin(G.time * 3)) : 0;
 
     if (!G.world) return;
     // heat arc around the crosshair
@@ -104,7 +114,13 @@ export class UI {
     if (G.phase === 'stand') {
       document.querySelector('#standbar .fill').style.width = (b.progress * 100).toFixed(1) + '%';
       $('standbar').classList.toggle('out', !G.inStandRing);
-      $('standlbl').textContent = G.inStandRing ? (W.isHarbour ? 'Lighting the lighthouse' : 'Lighting the beacon') : 'Get back inside the ring!';
+      const lostN = G.nightStats.lost * DATA.houses.lostExtraEnemies;
+      const lbl = G.inStandRing ? (W.isHarbour ? 'Lighting the lighthouse' : 'Lighting the beacon') : 'Get back inside the ring!';
+      const key = lbl + lostN;
+      if (this.standKey !== key) {
+        this.standKey = key;
+        $('standlbl').innerHTML = lbl + (lostN ? `<small>The lost come back as Murk: +${lostN}</small>` : '');
+      }
     }
     const boss = G.enemies.find((e) => e.type === 'lampEater' && !e.dead);
     this.show('bossbar', !!boss);
@@ -134,12 +150,12 @@ export class UI {
     c.clearRect(0, 0, w, h);
     const L = W.route.L + 6, x0 = 20, x1 = w - 40;
     const X = (s) => x0 + (x1 - x0) * Math.max(0, Math.min(1, s / L));
-    c.strokeStyle = 'rgba(255,224,170,0.55)'; c.lineWidth = 2;
+    c.strokeStyle = 'rgba(230,166,74,0.8)'; c.lineWidth = 2;
     c.beginPath(); c.moveTo(x0, 22); c.lineTo(x1, 22); c.stroke();
-    // tide
+    // tide: a solid teal bar eating the route from the left
     const ts = Math.max(0, G.tide.s);
-    c.fillStyle = 'rgba(2,10,12,0.95)'; c.fillRect(x0 - 20, 10, X(ts) - x0 + 20, 24);
-    c.fillStyle = 'rgba(127,214,200,0.9)'; c.fillRect(X(ts) - 2, 8, 3, 28);
+    c.fillStyle = '#2f6e66'; c.fillRect(x0 - 20, 16, X(ts) - x0 + 20, 12);
+    c.fillStyle = 'rgba(143,247,228,0.95)'; c.fillRect(X(ts) - 2, 10, 3, 24);
     // street lamps
     for (const l of W.streetLamps) { if (l.alley >= 0) continue; c.fillStyle = l.lit ? '#ffcf7a' : 'rgba(255,240,200,0.25)'; c.fillRect(X(l.s) - 1, 19, 2, 6); }
     // houses
@@ -159,9 +175,14 @@ export class UI {
   showDawn(G, choices, onPick) {
     const ns = G.nightStats;
     $('dawn-sub').textContent = `${DATA.nights[G.night].title}  \u00B7  ${ns.saved} saved, ${ns.lost} lost`;
-    $('dawn-text').textContent = ns.saved >= ns.houses * DATA.dawn.fourthChoiceAtSavedShare
-      ? 'The windows you saved burn through the morning. The grateful offer more.'
-      : 'The light holds. Choose what you carry into the next night.';
+    const D = DATA.dawn, share = ns.houses ? ns.saved / ns.houses : 0;
+    $('dawn-text').textContent = ns.houses && ns.saved >= ns.houses
+      ? 'Every window on the street burns. The grateful offer their best.'
+      : share >= D.thirdChoiceAtSavedShare
+        ? 'The windows you saved burn through the morning. The grateful offer more.'
+        : 'Too many windows stayed dark. Little is offered.';
+    const pct = (x) => Math.round(x * 100);
+    $('dawn-foot').textContent = `Pick one. Houses saved decide the offer: ${D.choices} cards, ${D.choices + 1} at ${pct(D.thirdChoiceAtSavedShare)}%, ${D.choices + 2} at ${pct(D.fourthChoiceAtSavedShare)}%, a rare card when all are saved.`;
     const box = $('cards'); box.innerHTML = '';
     choices.forEach((c, i) => {
       const d = document.createElement('div');

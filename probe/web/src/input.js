@@ -1,4 +1,9 @@
 // Keyboard + mouse (pointer lock) and touch (left stick, right-half look, on-screen buttons).
+// Left/right arrows turn (A/D strafe); without pointer lock the cursor at a screen edge also turns.
+const TOUCH_LOOK = 4.0;        // touch drag px -> mouse px
+const KEY_TURN = 2.4;          // rad/s for the arrow keys
+const EDGE = 0.1, EDGE_TURN = 2.6; // outer 10% of the screen turns at up to this rad/s while unlocked
+const STEP = 1 / 60;
 export class Input {
   constructor(canvas) {
     this.canvas = canvas;
@@ -8,7 +13,8 @@ export class Input {
     this.plantQ = false; this.cycleQ = false;
     this.sens = 1;
     this.locked = false;
-    this.noLock = false;
+    this.noLock = false;        // pointer lock refused right now: mouse-position look + edge turning; retried on the next click
+    this.mouseX = -1;           // last cursor x (0..1) while unlocked, for edge-of-screen turning
     this.enabled = false;      // gameplay input active
     this.isTouch = false;
     this.touch = { stickId: null, ox: 0, oy: 0, x: 0, y: 0, lookId: null, lx: 0, ly: 0, beam: false, use: false };
@@ -29,7 +35,7 @@ export class Input {
 
     canvas.addEventListener('mousedown', (e) => {
       if (!this.enabled) return;
-      if (!this.locked && !this.noLock && !this.isTouch) { this.requestLock(); }
+      if (!this.locked && !this.isTouch) { this.requestLock(); }
       if (e.button === 0) this.mouseBeam = true;
       if (e.button === 2) this.plantQ = true;
     });
@@ -38,16 +44,21 @@ export class Input {
     addEventListener('mousemove', (e) => {
       if (!this.enabled || this.isTouch) return;
       if (this.locked || this.noLock) { this.lookDX += e.movementX || 0; this.lookDY += e.movementY || 0; }
+      this.mouseX = this.locked ? -1 : e.clientX / Math.max(1, innerWidth);
     });
     canvas.addEventListener('wheel', (e) => { if (this.enabled) { this.cycleQ = true; e.preventDefault(); } }, { passive: false });
     document.addEventListener('pointerlockchange', () => {
       this.locked = document.pointerLockElement === canvas;
+      if (this.locked) { this.noLock = false; this.mouseX = -1; }
       if (this.onLockChange) this.onLockChange(this.locked);
     });
     document.addEventListener('pointerlockerror', () => { this.noLock = true; this.locked = false; });
+    document.documentElement.addEventListener('mouseleave', () => { this.mouseX = -1; });
     addEventListener('touchstart', () => this.setTouch(true), { passive: true, once: true });
   }
 
+  // A refusal (sandboxed iframe, Chrome's re-lock cooldown after Esc) only switches to the fallback until
+  // the next click, which asks again.
   requestLock() {
     try {
       const p = this.canvas.requestPointerLock && this.canvas.requestPointerLock();
@@ -89,7 +100,7 @@ export class Input {
     look.addEventListener('pointerdown', (e) => { this.setTouch(true); if (T.lookId !== null) return; T.lookId = e.pointerId; T.lx = e.clientX; T.ly = e.clientY; look.setPointerCapture(e.pointerId); });
     look.addEventListener('pointermove', (e) => {
       if (e.pointerId !== T.lookId) return;
-      this.lookDX += (e.clientX - T.lx) * 2.2; this.lookDY += (e.clientY - T.ly) * 2.2;
+      this.lookDX += (e.clientX - T.lx) * TOUCH_LOOK; this.lookDY += (e.clientY - T.ly) * TOUCH_LOOK;
       T.lx = e.clientX; T.ly = e.clientY;
     });
     const endLook = (e) => { if (e.pointerId === T.lookId) T.lookId = null; };
@@ -101,7 +112,7 @@ export class Input {
       const up = () => { T[key] = false; b.classList.remove('on'); };
       b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
       // dragging the thumb off the beam button keeps beaming AND looks around
-      b.addEventListener('pointermove', (e) => { if (key === 'beam' && T[key] && e.buttons) { this.lookDX += (e.movementX || 0) * 2.2; this.lookDY += (e.movementY || 0) * 2.2; } });
+      b.addEventListener('pointermove', (e) => { if (key === 'beam' && T[key] && e.buttons) { this.lookDX += (e.movementX || 0) * TOUCH_LOOK; this.lookDY += (e.movementY || 0) * TOUCH_LOOK; } });
     };
     hold('#btn-beam', 'beam'); hold('#btn-use', 'use');
     const tap = (id, fn) => { const b = el.querySelector(id); b.addEventListener('pointerdown', (e) => { this.setTouch(true); fn(); b.classList.add('on'); setTimeout(() => b.classList.remove('on'), 120); e.preventDefault(); }); };
@@ -116,8 +127,8 @@ export class Input {
     if (this.enabled) {
       if (k.has('KeyW') || k.has('ArrowUp')) my += 1;
       if (k.has('KeyS') || k.has('ArrowDown')) my -= 1;
-      if (k.has('KeyD') || k.has('ArrowRight')) mx += 1;
-      if (k.has('KeyA') || k.has('ArrowLeft')) mx -= 1;
+      if (k.has('KeyD')) mx += 1;
+      if (k.has('KeyA')) mx -= 1;
       mx += T.x; my += T.y;
     }
     const touchSprint = Math.hypot(T.x, T.y) > 0.97;
@@ -135,6 +146,16 @@ export class Input {
       this.lookDX = 0; this.lookDY = 0;
       out.plantPressed = this.enabled && this.plantQ; out.cyclePressed = this.enabled && this.cycleQ;
       this.plantQ = false; this.cycleQ = false;
+    }
+    if (this.enabled) {
+      let turn = 0;
+      if (k.has('ArrowRight')) turn += KEY_TURN;
+      if (k.has('ArrowLeft')) turn -= KEY_TURN;
+      if (!this.locked && !this.isTouch && this.mouseX >= 0) {
+        if (this.mouseX < EDGE) turn -= EDGE_TURN * (EDGE - this.mouseX) / EDGE;
+        else if (this.mouseX > 1 - EDGE) turn += EDGE_TURN * (this.mouseX - (1 - EDGE)) / EDGE;
+      }
+      out.lookX += turn * STEP * Math.min(1.6, this.sens);
     }
     return out;
   }
