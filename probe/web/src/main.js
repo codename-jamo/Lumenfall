@@ -248,7 +248,8 @@ function frame(now) {
     }
   }
   if (!G.paused && !G.manualStep) {
-    acc += dt;
+    // hit-stop (enemies.js sets G.hitStop on Blazing burst kills): real-time slow-mo for a few frames
+    if (G.hitStop > 0) { G.hitStop -= dt; acc += dt * DATA.beam.hitStopScale; } else acc += dt;
     let n = 0, first = true;
     while (acc >= STEP && n < 6) { simStep(STEP, first); first = false; acc -= STEP; n++; }
     if (n === 6) acc = 0;

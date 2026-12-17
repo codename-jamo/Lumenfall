@@ -62,6 +62,15 @@
     <span>Kill rule</span><span class="seg" id="killrule"><button data-v="beam" class="on">Beam sears</button><button data-v="overlap">Overlap only</button></span>
   </div>
   <button class="btn" id="start">Light the lantern</button>
+  <div class="meta-row">
+    <button class="btn ghost" id="daily">Today's street <small id="daily-seed"></small></button>
+    <button class="btn ghost" id="open-ledger">The Ledger <small id="ledger-count"></small></button>
+  </div>
+  <div id="pacts" class="hidden">
+    <div class="pact-head caps">Murk Pacts <span id="pact-level"></span></div>
+    <div id="pact-list"></div>
+  </div>
+  <p class="small" id="pacts-locked">Light the harbour once to unlock the Murk Pacts.</p>
   <div class="controls" id="controls-desktop">
     <b>WASD</b> walk &nbsp; <b>Mouse</b> look &nbsp; <b>Shift</b> sprint &nbsp; <b>LMB</b> beam &nbsp; <b>RMB / Q</b> plant lamp &nbsp;
     <b>R / wheel</b> lamp type &nbsp; <b>E</b> hold to relight / save &nbsp; <b>&larr; &rarr;</b> turn &nbsp; <b>H</b> test HUD &nbsp; <b>Esc</b> pause
@@ -92,10 +101,27 @@
 <div id="end" class="screen hidden">
   <h1 id="end-title">DAWN OVER THE HARBOUR</h1>
   <div class="sub caps" id="end-sub"></div>
+  <div id="end-families"></div>
+  <div id="end-news"></div>
   <div class="stats" id="end-stats"></div>
+  <div class="seedline"><span id="end-seed"></span> <button class="btn ghost mini" id="copy-seed">Copy seed</button> <span id="copy-note" class="small"></span></div>
   <div>
     <button class="btn" id="again">Run again (new seed)</button>
     <button class="btn ghost" id="same">Same seed</button>
+    <button class="btn ghost" id="to-title">Title</button>
+  </div>
+</div>
+
+<div id="ledger" class="screen hidden">
+  <h2>THE LEDGER</h2>
+  <div class="sub caps">Every household you have brought home</div>
+  <div id="ledger-street"></div>
+  <div id="ledger-summary"></div>
+  <div id="ledger-miles"></div>
+  <p class="small" id="ledger-note"></p>
+  <div>
+    <button class="btn" id="close-ledger">Back</button>
+    <button class="btn ghost mini" id="forget-ledger">Forget the ledger</button>
   </div>
 </div>
 

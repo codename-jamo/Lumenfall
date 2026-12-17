@@ -5,7 +5,8 @@ import { makeRng, hashSeed } from './util.js';
 import { generateNight, HALF_W } from './world.js';
 import { worldLevelAt, DARK } from './light.js';
 import { spawnEnemy, clearEnemies } from './enemies.js';
-import { removeLamp } from './lamps.js';
+import { removeLamp, relightStreetLamp } from './lamps.js';
+import { applyMeta, tallyNight, dailySeed } from './meta.js';
 import { loseHouse } from './houses.js';
 import { makePlayer, glowRadii } from './player.js';
 
@@ -35,6 +36,10 @@ export function computeStats(cardIds) {
 
 export function newRun(G, seed) {
   G.seed = seed;
+  // Ledger perks + Murk Pacts: DATA overrides, restored and re-applied every run (none in #test mode)
+  G.meta = applyMeta(G);
+  G.daily = seed === dailySeed();
+  G.runLog = { saved: [], lost: [] }; G.metaRecorded = false;
   G.rng = makeRng(hashSeed(seed, 'run'));
   G.night = 0;
   G.cards = [];
@@ -67,6 +72,11 @@ export function startNight(G, idx) {
   G.nightStats = { saved: 0, lost: 0, houses: G.world.houses.length, time: 0 };
   G.spawnT = N.spawn.firstDelay; G.waveT = 0; G.phase = 'walk'; G.phaseT = 0; G.inStandRing = false;
   G.standBells = 0; G.beaconHinted = false; G.murkDebt = 0; G.murkT = 0; G.tideWarnT = 0;
+  // Ledger perk: the first street lamp of the night is already burning
+  if (G.meta && G.meta.flags.prelitFirst) {
+    const first = G.world.streetLamps.filter((l) => l.alley < 0).sort((a, b) => a.s - b.s)[0];
+    if (first) { relightStreetLamp(G, first); G.stats.lampsRelit--; }
+  }
   G.ui.clearHints();
   G.ui.banner(N.name.toUpperCase(), N.title, 5);
   G.ui.fade(false);
@@ -105,6 +115,7 @@ function finishStand(G) {
     G.ui.banner('THE LAMP-EATER', 'Burn its core with Blazing light', 1e9);
   } else {
     for (const h of W.houses) if (h.state === 'dark') loseHouse(G, h, 'dawn');
+    tallyNight(G);
     G.phase = 'dawnT'; G.phaseT = 0;
     G.ui.banner('DAWN', 'The street is yours', 1e9);
     G.audio.dawn();

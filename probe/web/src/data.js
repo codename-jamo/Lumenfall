@@ -57,6 +57,11 @@ export const DATA = {
     burstRadius: 4.5,             // Blazing burst: white flash when a beam kill happens in Blazing
     burstDamage: 45,
     chainDelay: 0.09,             // delay between chained flashes (juice)
+    hitStop: 0.045,               // real seconds of slow-motion on a Blazing burst kill (QA step() ignores it)
+    hitStopScale: 0.12,           // time scale during hit-stop
+    focusPushMin: 0.55,           // beam shove at the edge of the cone...
+    focusPushMax: 1.7,            // ...and dead centre (focus = how centred the enemy is in your beam)
+    killKnock: 7,                 // m/s fling on a beam kill (divided by mass)
   },
 
   // Lamps (your towers) ---------------------------------------------------------------
@@ -71,6 +76,8 @@ export const DATA = {
       arc:     { name: 'Arc lamp',     litRadius: 3.8, dimRadius: 5.2, zapRange: 8, zapDamage: 20, zapEvery: 1.1 },
       bell:    { name: 'Bell lamp',    litRadius: 3.8, dimRadius: 5.2, lureRange: 16, ringEvery: 2.5 },
       furnace: { name: 'Furnace lamp', litRadius: 4.0, dimRadius: 5.4, burnDps: 9 },
+      // beam the mirror: it splits your beam onto the nearest enemies (clear line of sight only)
+      mirror:  { name: 'Mirror post',  litRadius: 2.8, dimRadius: 4.0, reflectRange: 10, reflectTargets: 2, reflectShare: 0.8 },
     },
     tideBurnout: 12,              // a planted lamp inside the Tide gutters and dies after this long (Blazing or not)
   },
@@ -99,15 +106,23 @@ export const DATA = {
   // Enemies ------------------------------------------------------------------------------
   enemies: {
     wisp:    { hp: 20, speed: 5.4, radius: 0.35, touchDamage: 8, pack: [1, 3], touchCooldown: 1.1, retreatTime: 1.0,
-               regenDark: 2, mass: 0.6, beamShy: 1.0 },
-    gloam:   { hp: 100, speed: 2.2, radius: 0.7, attackDamage: 15, attackRange: 1.9, windup: 0.7,
-               attackCooldown: 1.6, regenDark: 4, mass: 2.5 },
+               regenDark: 2, mass: 0.6, beamShy: 1.0,
+               // lunge: within lungeRange it freezes and brightens for tellTime, then darts at where you were
+               lungeRange: 2.8, tellTime: 0.35, lungeSpeed: 11, lungeTime: 0.3 },
+    gloam:   { hp: 100, speed: 2.2, radius: 0.7, attackDamage: 15, attackRange: 1.9, windup: 0.6,
+               attackCooldown: 1.6, regenDark: 4, mass: 2.5,
+               // the swipe hits a wedge in front of it (shown as a dashed arc during the wind-up); step out to dodge
+               attackReach: 2.6, attackArcDeg: 110 },
     snuffer: { hp: 34, speed: 2.8, radius: 0.45, snuffTimeLamp: 2.4, snuffTimeHouse: 4.0, seekRange: 40,
                regenDark: 2, mass: 1.0 },
     lampEater: { hp: 2000, speed: 2.0, radius: 1.5, slamDamage: 22, slamRange: 4.0, windup: 1.0, cooldown: 2.4,
                drinkRange: 16, drinkTime: 2.0, drinkHeal: 120, drinkGrow: 0.1, spawnWispEvery: 5, mass: 14,
                // only Blazing light hurts its core: damage from anything while it is NOT in Blazing is multiplied by this
-               nonBlazingDamage: 0.0 },
+               nonBlazingDamage: 0.0,
+               // below phase2At of its health it roars: spawns a ring of wisps, drinks faster, walks faster
+               phase2At: 0.5, phase2Wisps: 4, phase2DrinkMult: 0.65, phase2Speed: 1.15,
+               // lamp lunge: rears up, tethered to the lamp, for lungeTell s, then charges it
+               lungeRange: 8, lungeTell: 1.1, lungeSpeed: 8 },
     dissolveTime: 0.6,
     // "Overlap only" kill rule: an enemy seared down to 1 hp gutters (slowed, can't attack) for this long
     gutterTime: 3.0,
@@ -170,6 +185,7 @@ export const DATA = {
     { id: 'reservoir',    kind: 'lantern', name: 'Deep Reservoir',  text: '+30 max oil (a bigger ring when full).', max: 2, rare: true, add: { maxOil: 30 } },
     { id: 'arc_lamp',     kind: 'lamp',    name: 'Arc Lamp',        text: 'New lamp: zaps the nearest enemy every second.', max: 1, unlock: 'arc' },
     { id: 'bell_lamp',    kind: 'lamp',    name: 'Bell Lamp',       text: 'New lamp: rings and lures enemies into its light.', max: 1, unlock: 'bell' },
+    { id: 'lamp_mirror',  kind: 'lamp',    name: 'Mirror Post',     text: 'New lamp: beam the mirror and it splits your beam onto the 2 nearest enemies.', max: 1, unlock: 'mirror' },
     { id: 'furnace_lamp', kind: 'lamp',    name: 'Furnace Lamp',    text: 'New lamp: burns the ground. Enemies in its ring take fire damage.', max: 1, rare: true, unlock: 'furnace' },
     { id: 'lamp_crate',   kind: 'lamp',    name: 'Lamp Crate',      text: '+1 lamp charge carried.', max: 2, add: { maxLamps: 1 } },
     { id: 'big_wicks',    kind: 'lamp',    name: 'Big Wicks',       text: 'Planted lamps and street lamps shine 25% wider.', max: 2, mul: { lampRadius: 1.25 } },
@@ -205,6 +221,29 @@ export const DATA = {
     alley: 'An alley with dark windows. Worth the detour?',
     boss: 'The Lamp-Eater! Only BLAZING light hurts its core.',
   },
+
+  // The Ledger (between-run meta, src/meta.js). Every household saved in any run is written down by family name.
+  // At these lifetime totals the saved come home as small permanent perks. ops: { 'data.path': ['add'|'mul'|'set', v] },
+  // '*' walks every element of an array. flag: special-cased in run.js. Applied at run start (never in #test mode).
+  meta: {
+    milestones: [
+      { at: 10,  id: 'spare_lamp', name: 'A Spare Lamp',      text: 'Carry +1 lamp charge every night.', ops: { 'lamps.maxCharges': ['add', 1] } },
+      { at: 25,  id: 'first_lit',  name: 'The Corner Lamp',   text: 'The first street lamp of each night is already lit.', flag: 'prelitFirst' },
+      { at: 45,  id: 'slow_wick',  name: 'A Slow Wick',       text: 'Your lantern burns 20% slower.', ops: { 'player.oilDrain': ['mul', 0.8] } },
+      { at: 70,  id: 'generous',   name: 'Generous Mornings', text: 'Dawn offers its 3rd and 4th cards at 30% and 70% saved.', ops: { 'dawn.thirdChoiceAtSavedShare': ['set', 0.3], 'dawn.fourthChoiceAtSavedShare': ['set', 0.7] } },
+      { at: 100, id: 'neighbours', name: 'Neighbours\u2019 Hands', text: 'Saving a household takes 20% less time.', ops: { 'houses.holdTime': ['mul', 0.8] } },
+      { at: 150, id: 'remembered', name: 'The City Remembers', text: 'Rare cards turn up more often at dawn.', ops: { 'dawn.rareWeightBase': ['add', 0.3] } },
+    ],
+  },
+
+  // Murk Pacts (difficulty, unlocked after the first win). Each adds `level` to the run's Pact level. Same ops format.
+  pacts: [
+    { id: 'tide_fast',   level: 2, name: 'The Tide runs faster',      text: 'The Tide starts 20% faster and tops out 15% faster.', ops: { 'nights.*.tide.speed': ['mul', 1.2], 'nights.*.tide.max': ['mul', 1.15] } },
+    { id: 'thin_lamps',  level: 2, name: 'Lamps hold 1 fewer charge', text: 'You carry one fewer lamp charge.', ops: { 'lamps.maxCharges': ['add', -1] } },
+    { id: 'gloam_pairs', level: 1, name: 'Gloams come in pairs',      text: 'Every Gloam arrives with a twin.', ops: { 'enemies.gloam.pack': ['set', [2, 2]] } },
+    { id: 'no_heal',     level: 2, name: 'No light heals',            text: 'Lamps and Blazing no longer refill oil. Only saved households do.', ops: { 'player.oilRegenLit': ['set', 0], 'player.oilRegenBlazing': ['set', 0] } },
+    { id: 'lost_twice',  level: 1, name: 'The lost return twice',     text: 'Each household lost brings 2 Murk to the beacon, not 1.', ops: { 'houses.lostExtraEnemies': ['set', 2] } },
+  ],
 
   // Palette (shared by ground, walls and UI). Hex colours.
   palette: {

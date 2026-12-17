@@ -4,6 +4,51 @@ import { pointsMaterial } from './shaders.js';
 import { U } from './shaders.js';
 import { makeRng } from './util.js';
 
+// Flat ribbons: thin quads rebuilt every sim step (telegraph arcs on the ground, tethers, mirror rays).
+// Callers push segments during the step; FX.update uploads them and clears the list.
+class Ribbons {
+  constructor(n, additive) {
+    this.n = n; this.count = 0;
+    this.pos = new Float32Array(n * 6 * 3);
+    this.col = new Float32Array(n * 6 * 4);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('color', new THREE.BufferAttribute(this.col, 4).setUsage(THREE.DynamicDrawUsage));
+    g.setDrawRange(0, 0);
+    this.mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false,
+      side: THREE.DoubleSide, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, fog: false }));
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 4;
+    this.pending = 0;
+  }
+  // segment (x0,y0,z0)->(x1,y1,z1), width w. flat: width lies on the ground plane; else it faces the camera.
+  seg(x0, y0, z0, x1, y1, z1, w, r, g, b, a, flat = true) {
+    if (this.pending >= this.n) return;
+    let wx, wy, wz;
+    const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
+    if (flat) { const l = Math.hypot(dx, dz) || 1; wx = -dz / l; wy = 0; wz = dx / l; }
+    else {
+      const C = U.uCam.value, mx = (x0 + x1) / 2 - C.x, my = (y0 + y1) / 2 - C.y, mz = (z0 + z1) / 2 - C.z;
+      wx = dy * mz - dz * my; wy = dz * mx - dx * mz; wz = dx * my - dy * mx;
+      const l = Math.hypot(wx, wy, wz) || 1; wx /= l; wy /= l; wz /= l;
+    }
+    wx *= w / 2; wy *= w / 2; wz *= w / 2;
+    const i = this.pending++, P = this.pos, o = i * 18;
+    const v = [x0 - wx, y0 - wy, z0 - wz, x0 + wx, y0 + wy, z0 + wz, x1 + wx, y1 + wy, z1 + wz,
+      x0 - wx, y0 - wy, z0 - wz, x1 + wx, y1 + wy, z1 + wz, x1 - wx, y1 - wy, z1 - wz];
+    for (let k = 0; k < 18; k++) P[o + k] = v[k];
+    const C4 = this.col, c = i * 24;
+    for (let k = 0; k < 6; k++) { C4[c + k * 4] = r; C4[c + k * 4 + 1] = g; C4[c + k * 4 + 2] = b; C4[c + k * 4 + 3] = a; }
+  }
+  flush() {
+    const g = this.mesh.geometry;
+    g.setDrawRange(0, this.pending * 6);
+    g.attributes.position.needsUpdate = true; g.attributes.color.needsUpdate = true;
+    this.count = this.pending; this.pending = 0;
+  }
+  clear() { this.pending = 0; this.flush(); }
+}
+
 class PointPool {
   constructor(n, additive, soft) {
     this.n = n;
@@ -57,13 +102,38 @@ export class FX {
     this.glow = new PointPool(700, true, true);
     this.smoke = new PointPool(380, false, true);
     this.halos = new PointPool(160, true, true); // manual: size/colour set each frame
-    scene.add(this.glow.points, this.smoke.points, this.halos.points);
+    this.lines = new Ribbons(900, false);   // normal blend: ground telegraphs, tethers
+    this.rays = new Ribbons(200, true);     // additive: mirror rays
+    scene.add(this.glow.points, this.smoke.points, this.halos.points, this.lines.mesh, this.rays.mesh);
     this.flashes = [];
     this.shake = 0;
     this.shakeT = 0;
   }
   setScale(px) { for (const p of [this.glow, this.smoke, this.halos]) p.mat.uniforms.uScale.value = px; }
-  reset() { this.glow.clear(); this.smoke.clear(); this.halos.clear(); this.flashes.length = 0; this.shake = 0; }
+  reset() { this.glow.clear(); this.smoke.clear(); this.halos.clear(); this.lines.clear(); this.rays.clear(); this.flashes.length = 0; this.shake = 0; }
+
+  // dashed arc on the ground: centre, radius, facing yaw (atan2(dx,dz) convention), half-angle, dash count
+  groundArc(x, z, R, yaw, half, w, r, g, b, a, dashes = 9, y = 0.06) {
+    const n = dashes * 2;
+    for (let i = 0; i < n; i += 2) {
+      const a0 = yaw - half + (2 * half) * (i / n), a1 = yaw - half + (2 * half) * ((i + 1.3) / n);
+      this.lines.seg(x + Math.sin(a0) * R, y, z + Math.cos(a0) * R, x + Math.sin(a1) * R, y, z + Math.cos(a1) * R, w, r, g, b, a);
+    }
+  }
+  // dashed straight line (tethers); phase scrolls the dashes
+  dashLine(x0, y0, z0, x1, y1, z1, w, r, g, b, a, dash = 0.6, phase = 0, flat = false) {
+    const L = Math.hypot(x1 - x0, y1 - y0, z1 - z0); if (L < 0.05) return;
+    const step = dash * 2, off = ((phase % step) + step) % step;
+    for (let d = off - step; d < L; d += step) {
+      const t0 = Math.max(0, d) / L, t1 = Math.min(L, d + dash) / L; if (t1 <= t0) continue;
+      this.lines.seg(x0 + (x1 - x0) * t0, y0 + (y1 - y0) * t0, z0 + (z1 - z0) * t0, x0 + (x1 - x0) * t1, y0 + (y1 - y0) * t1, z0 + (z1 - z0) * t1, w, r, g, b, a, flat);
+    }
+  }
+  // a hot ray (mirror reflection): white core + amber sheath
+  ray(x0, y0, z0, x1, y1, z1, k = 1) {
+    this.rays.seg(x0, y0, z0, x1, y1, z1, 0.22 * k, 1, 0.55, 0.18, 0.5);
+    this.rays.seg(x0, y0, z0, x1, y1, z1, 0.07 * k, 1, 0.95, 0.8, 0.95);
+  }
 
   ember(x, y, z, dirx = 0, diry = 0, dirz = 0, spread = 1.5, hot = false) {
     const r = this.rng;
@@ -96,6 +166,7 @@ export class FX {
   addShake(a) { this.shake = Math.min(1.2, this.shake + a); }
   update(dt) {
     this.glow.update(dt); this.smoke.update(dt);
+    this.lines.flush(); this.rays.flush();
     const H = this.halos; const a = H.points.geometry.attributes;
     a.position.needsUpdate = true; a.aColor.needsUpdate = true; a.aSize.needsUpdate = true;
     this.shake = Math.max(0, this.shake - dt * 2.2);

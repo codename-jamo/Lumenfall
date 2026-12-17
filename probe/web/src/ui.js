@@ -1,6 +1,7 @@
 // DOM overlay: banner, route strip, hints (one line at a time), interact ring, lamps, heat arc, screens.
 import { DATA } from './data.js';
 import { LEVEL_NAMES } from './light.js';
+import * as Meta from './meta.js';
 
 const $ = (id) => document.getElementById(id);
 const ICONS = { lantern: '\u2742', lamp: '\u2735', household: '\u2302' };
@@ -13,6 +14,7 @@ export class UI {
     this.routeCtx = $('route').getContext('2d');
     this.routeT = 0;
     try { const s = JSON.parse(localStorage.getItem('lamplighters.hints') || '[]'); s.forEach((k) => this.hintShown.add(k)); } catch (e) { /* storage blocked */ }
+    this.initMeta();
   }
   persist() { if (this.G.testMode) return; try { localStorage.setItem('lamplighters.hints', JSON.stringify([...this.hintShown])); } catch (e) { /* ignore */ } }
   resetHints() { this.hintShown.clear(); this.persist(); }
@@ -20,7 +22,8 @@ export class UI {
 
   show(id, on = true) { $(id).classList.toggle('hidden', !on); }
   screen(name) {
-    for (const s of ['title', 'pause', 'dawn', 'end']) this.show(s, s === name);
+    for (const s of ['title', 'pause', 'dawn', 'end', 'ledger']) this.show(s, s === name);
+    if (name === 'title') this.renderTitleMeta();
     if (name === 'dawn' || name === 'end') { $('toasts').innerHTML = ''; this.clearHints(); }
     // no HUD under any overlay screen (it showed through the dawn/pause scrims)
     this.show('hud', !name);
@@ -199,16 +202,114 @@ export class UI {
 
   showEnd(G, won) {
     const S = G.stats;
+    const R = Meta.finishRun(G, won);
     $('end-title').textContent = won ? 'DAWN OVER THE HARBOUR' : 'SNUFFED OUT';
     $('end-sub').textContent = won ? 'The Lamp-Eater is ash. The harbour light burns.' : `The Murk took you on ${DATA.nights[G.night].name}.`;
+    // the households, by name: short and warm
+    // a family name can turn up on more than one night: name each once, and keep long lists short
+    const names = (arr) => {
+      const u = [...new Set(arr)].map((n) => `<b class="fam">${esc(n)}</b>`);
+      return u.length > 7 ? [...u.slice(0, 6), `${u.length - 6} more`] : u;
+    };
+    const list = (arr) => (arr.length < 2 ? arr.join('') : arr.slice(0, -1).join(', ') + ' and ' + arr[arr.length - 1]);
+    const fam = [];
+    if (R.saved.length) fam.push(`The ${list(names(R.saved))} household${R.saved.length > 1 ? 's are' : ' is'} safe.`);
+    else fam.push('No window was relit this time. The street will wait for you.');
+    if (R.lost.length) fam.push(`<span class="lost">The Murk took the ${list(names(R.lost))} household${R.lost.length > 1 ? 's' : ''}.</span>`);
+    else if (won && R.saved.length) fam.push('Not one window went dark.');
+    $('end-families').innerHTML = fam.map((t) => `<p>${t}</p>`).join('');
+    // what the Ledger gained
+    const news = [];
+    for (const m of R.newMilestones) news.push(`<div class="mile new">\u2735 <b>${esc(m.name)}</b> \u00B7 ${m.at} households home: ${esc(m.text)}</div>`);
+    if (R.pactsJustUnlocked) news.push('<div class="mile new">\u2737 <b>Murk Pacts unlocked</b> \u00B7 choose harder streets on the title screen.</div>');
+    if (R.recorded && R.best && Meta.ledger().runs > 1) news.push('<div class="mile">Your best run yet.</div>');
+    if (R.recorded) news.push(`<div class="mile dim">The Ledger holds ${Meta.ledger().total} household${Meta.ledger().total === 1 ? '' : 's'}${Meta.storageOk ? '' : ' (this tab only: the browser is not letting the game save)'}.</div>`);
+    $('end-news').innerHTML = news.join('');
+    if ((R.newMilestones.length || R.pactsJustUnlocked) && G.audio && G.audio.ledger) { try { G.audio.ledger(); } catch (e) { /* audio optional */ } }
     const mins = Math.floor(S.time / 60), secs = Math.floor(S.time % 60);
+    const lvl = (G.meta && G.meta.level) || 0;
     const rows = [
       ['Nights survived', `${won ? 3 : G.night} / 3`], ['Houses saved', S.saved], ['Houses lost', S.lost],
-      ['Street lamps relit', S.lampsRelit], ['Lamps planted', S.lampsPlanted], ['Murk burned', S.kills],
-      ['Blazing bursts', S.bursts], ['Overheats', S.overheats], ['Time', `${mins}:${String(secs).padStart(2, '0')}`],
-      ['Seed', G.seed], ['Kill rule', G.killRule === 'beam' ? 'Beam sears' : 'Overlap only'],
+      ['Street lamps relit', S.lampsRelit], ['Murk burned', S.kills], ['Blazing bursts', S.bursts],
+      ['Time', `${mins}:${String(secs).padStart(2, '0')}`], ['Pact level', lvl ? `${lvl}` : 'None'],
     ];
+    if (G.killRule !== 'beam') rows.push(['Kill rule', 'Overlap only']);
     $('end-stats').innerHTML = rows.map(([a, b]) => `<span>${a}</span><span>${b}</span>`).join('');
+    $('end-seed').textContent = G.daily ? `Today's street \u00B7 ${Meta.dailyLabel()} \u00B7 seed ${G.seed}` : `Seed ${G.seed}`;
+    $('copy-note').textContent = '';
     this.screen('end');
   }
+
+  // ---------------------------------------------------------------- Ledger, pacts, Today's street
+  initMeta() {
+    const G = this.G;
+    $('daily-seed').textContent = Meta.dailySeed();
+    $('daily').addEventListener('click', () => { $('seed').value = Meta.dailySeed(); $('start').click(); });
+    $('open-ledger').addEventListener('click', () => { this.renderLedger(); this.screen('ledger'); });
+    $('close-ledger').addEventListener('click', () => this.screen('title'));
+    $('forget-ledger').addEventListener('click', (e) => {
+      const b = e.currentTarget;
+      if (b.dataset.armed) { Meta.forget(); delete b.dataset.armed; b.textContent = 'Forget the ledger'; this.renderLedger(); }
+      else { b.dataset.armed = '1'; b.textContent = 'Click again to forget'; setTimeout(() => { delete b.dataset.armed; b.textContent = 'Forget the ledger'; }, 3000); }
+    });
+    $('to-title').addEventListener('click', () => { location.reload(); });
+    $('copy-seed').addEventListener('click', () => {
+      const txt = String(G.seed), note = $('copy-note');
+      const fail = () => { note.textContent = `Copy was blocked. The seed is ${txt}.`; };
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(() => { note.textContent = 'Copied.'; }, fail);
+        else fail();
+      } catch (e) { fail(); }
+    });
+    // coming back to the tab: let the audio context resume (safe no-op before the first click)
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && G.audio && G.audio.ctx) { try { G.audio.init(); } catch (e) { /* ignore */ } }
+    });
+    this.renderTitleMeta();
+  }
+
+  renderTitleMeta() {
+    const L = Meta.ledger();
+    $('ledger-count').textContent = L.total ? `(${L.total})` : '';
+    const open = Meta.pactsUnlocked();
+    this.show('pacts', open); this.show('pacts-locked', !open);
+    if (!open) return;
+    const box = $('pact-list'); box.innerHTML = '';
+    for (const p of DATA.pacts) {
+      const on = L.pacts.includes(p.id);
+      const b = document.createElement('button');
+      b.className = 'pact' + (on ? ' on' : '');
+      b.dataset.pact = p.id;
+      b.innerHTML = `<span class="pips">${'\u25C6'.repeat(p.level)}</span><span class="pn"></span><span class="pt"></span>`;
+      b.querySelector('.pn').textContent = p.name; b.querySelector('.pt').textContent = p.text;
+      b.addEventListener('click', () => { Meta.togglePact(p.id, !L.pacts.includes(p.id)); this.renderTitleMeta(); });
+      box.appendChild(b);
+    }
+    const lvl = Meta.pactLevel();
+    $('pact-level').textContent = lvl ? `\u00B7 level ${lvl}` : '\u00B7 off';
+  }
+
+  renderLedger() {
+    const L = Meta.ledger(), M = DATA.meta.milestones;
+    const fams = Object.entries(L.families).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    let street = fams.map(([n, c]) => `<div class="lhouse lit"><div class="roof"></div><div class="body"><i></i></div><div class="fn">${esc(n)}</div><div class="fc">\u00D7${c}</div></div>`).join('');
+    for (let i = fams.length; i < 6; i++) street += '<div class="lhouse"><div class="roof"></div><div class="body"><i></i></div><div class="fn">\u00A0</div><div class="fc">\u00A0</div></div>';
+    $('ledger-street').innerHTML = street;
+    const b = L.best;
+    const bestTxt = b ? `${b.won ? 'Lit the harbour' : `${b.nights} night${b.nights === 1 ? '' : 's'} survived`}, ${b.saved} saved${b.level ? `, pact ${b.level}` : ''}` : 'none yet';
+    $('ledger-summary').innerHTML = fams.length
+      ? `<b>${L.total}</b> household${L.total === 1 ? '' : 's'} saved \u00B7 <b>${fams.length}</b> famil${fams.length === 1 ? 'y' : 'ies'} \u00B7 ${L.runs} run${L.runs === 1 ? '' : 's'}, ${L.wins} won \u00B7 best: ${bestTxt}`
+      : 'No households yet. Every one you save is written here, and the saved come home to help.';
+    const next = M.find((m) => L.total < m.at);
+    const prev = [...M].reverse().find((m) => L.total >= m.at);
+    const from = prev ? prev.at : 0;
+    let h = next ? `<div class="prog"><div class="fill" style="width:${(((L.total - from) / (next.at - from)) * 100).toFixed(1)}%"></div></div><div class="small">${next.at - L.total} more to <b>${esc(next.name)}</b></div>` : '<div class="small">Every perk earned. The city has come home.</div>';
+    h += M.map((m) => `<div class="mile ${L.total >= m.at ? 'got' : ''}"><span class="at">${L.total >= m.at ? '\u2735' : '\u25C7'} ${m.at}</span><b>${esc(m.name)}</b><span>${esc(m.text)}</span></div>`).join('');
+    $('ledger-miles').innerHTML = h;
+    $('ledger-note').textContent = Meta.storageOk
+      ? 'The Ledger lives in this browser only. Clearing site data, or another device, starts a fresh one.'
+      : 'This browser is not letting the game save, so the Ledger only lasts until this tab closes.';
+  }
 }
+
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

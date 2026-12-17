@@ -2,11 +2,11 @@
 import * as THREE from 'three';
 import { DATA } from './data.js';
 import { U, MAXL, wallMaterial } from './shaders.js';
-import { sample, BLAZING } from './light.js';
+import { sample, BLAZING, beamReaches, segmentBlocked } from './light.js';
 import { routeS } from './world.js';
 import { paint, merge, place } from './util.js';
 
-const HEAD_COLORS = { lamp: 0xffe2a0, arc: 0xcfefff, bell: 0xffd27a, furnace: 0xff9a4a };
+const HEAD_COLORS = { lamp: 0xffe2a0, arc: 0xcfefff, bell: 0xffd27a, furnace: 0xff9a4a, mirror: 0xe8fbff };
 let postGeo = null, postMat = null;
 const headGeos = {};
 
@@ -24,6 +24,7 @@ function lampMesh(type) {
     if (type === 'bell') g = new THREE.CylinderGeometry(0.12, 0.28, 0.4, 8);
     else if (type === 'furnace') g = new THREE.CylinderGeometry(0.32, 0.2, 0.36, 8);
     else if (type === 'arc') g = new THREE.OctahedronGeometry(0.24);
+    else if (type === 'mirror') g = new THREE.BoxGeometry(0.62, 0.62, 0.05).rotateZ(Math.PI / 4); // a diamond pane of polished glass
     else g = new THREE.BoxGeometry(0.24, 0.38, 0.24);
     headGeos[type] = g;
   }
@@ -134,6 +135,8 @@ export function updateLamps(G, dt) {
     } else if (lamp.type === 'bell') {
       lamp.ringT -= dt;
       if (lamp.ringT <= 0) { lamp.ringT = T.ringEvery; G.audio.bellLamp(lamp.x, lamp.z); G.fx.sparks(lamp.x, 2.5, lamp.z, 5, false, 1.5); }
+    } else if (lamp.type === 'mirror') {
+      updateMirror(G, lamp, T, dt);
     } else if (lamp.type === 'furnace') {
       for (const e of G.enemies) {
         if (e.dead) continue;
@@ -145,6 +148,41 @@ export function updateLamps(G, dt) {
       }
     }
   }
+}
+
+// Mirror post: while your beam reaches the pane (walls block it), it splits the beam onto the nearest
+// reflectTargets enemies within reflectRange that it has a clear line to. Each ray deals reflectShare of your
+// beam's sear (Blazing crits apply), slows and shoves.
+function updateMirror(G, lamp, T, dt) {
+  const head = lamp.mesh.userData.head;
+  lamp.lit2 = Math.max(0, (lamp.lit2 || 0) - dt * 4);
+  head.rotation.y += dt * (0.6 + 6 * lamp.lit2);
+  if (!G.beam.on || lamp.t < 0.25 || !beamReaches(G, lamp.x, lamp.z, 0.45)) { head.material.color.setHex(HEAD_COLORS.mirror); return; }
+  lamp.lit2 = 1;
+  head.material.color.setRGB(1, 0.97, 0.85);
+  const st = G.stats0, R2 = T.reflectRange * T.reflectRange, hy = 2.42;
+  const cand = [];
+  for (const e of G.enemies) {
+    if (e.dead || e.rise < 0.5) continue;
+    const d2 = (e.x - lamp.x) ** 2 + (e.z - lamp.z) ** 2;
+    if (d2 < R2 && !segmentBlocked(G.world, lamp.x, lamp.z, e.x, e.z)) cand.push({ e, d2 });
+  }
+  cand.sort((a, b) => a.d2 - b.d2);
+  // incoming: the beam visibly strikes the pane
+  const B = G.beam;
+  G.fx.ray(B.ox + B.dx * 0.8, 1.3, B.oz + B.dz * 0.8, lamp.x, hy, lamp.z, 0.6);
+  for (let i = 0; i < Math.min(T.reflectTargets, cand.length); i++) {
+    const e = cand[i].e, d = Math.sqrt(cand[i].d2) || 1;
+    const ey = (e.type === 'wisp' ? e.y : 0.9 * e.scale) + 0.1;
+    G.fx.ray(lamp.x, hy, lamp.z, e.x, ey, e.z, 0.9 + 0.15 * Math.sin(G.time * 40 + i));
+    e.mirrorHitT = G.time;
+    G.damageEnemy(e, st.beamDps * T.reflectShare * dt, 'beam');
+    const push = st.beamPush / e.D.mass * (e.type === 'lampEater' ? 0.3 : 1);
+    e.px += (e.x - lamp.x) / d * push * dt * 4; e.pz += (e.z - lamp.z) / d * push * dt * 4;
+    if (G.fx.rng() < dt * 25) G.fx.ember(e.x, ey, e.z, (e.x - lamp.x) / d * 1.5, 1.2, (e.z - lamp.z) / d * 1.5, 1, e.lvl === BLAZING);
+  }
+  if (G.fx.rng() < dt * 12) G.fx.ember(lamp.x, hy, lamp.z, 0, 0.5, 0, 1.2, true);
+  if (cand.length && typeof G.audio.mirror === 'function') G.audio.mirror(); // self rate-limited
 }
 
 // Builds G.lights (all sources, gameplay) and uploads the nearest MAXL to the shader.
@@ -206,7 +244,7 @@ export function collectHalos(G) {
     }
   }
   for (const l of G.lamps) {
-    const c = l.type === 'arc' ? [0.6, 0.85, 1] : l.type === 'furnace' ? [1, 0.5, 0.2] : [1, 0.75, 0.4];
+    const c = l.type === 'arc' ? [0.6, 0.85, 1] : l.type === 'furnace' ? [1, 0.5, 0.2] : l.type === 'mirror' ? [0.85, 0.95, 1] : [1, 0.75, 0.4];
     const g = l.gutter || 0;
     const fl = g > 0 ? (1 - 0.5 * g) * (0.7 + 0.3 * Math.sin(t * (14 + 26 * g) + l.x)) : 1;
     out.push({ x: l.x, y: 2.42, z: l.z, size: (1.8 + 0.1 * Math.sin(t * 9 + l.x)) * fl, r: c[0], g: c[1] * (1 - 0.3 * g), b: c[2] * (1 - 0.5 * g), a: 0.6 * fl });
