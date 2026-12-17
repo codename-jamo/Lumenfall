@@ -20,7 +20,8 @@ URL hash options (only `#name` hashes pass through the claude.ai artifact host):
 | --- | --- |
 | `#seed-123` | Pre-fills the seed (or type it on the title screen) |
 | `#overlap` | Starts with the "Overlap only" kill rule selected |
-| `#test` | QA mode: skips the title, seed 1, deterministic, no saved hint state. `#test-seed-7` for another seed |
+| `#test` | QA mode: skips the title, seed 1, deterministic, no saved hint state, **no night 1 tutorial** (so bots play the normal night). `#test-seed-7` for another seed |
+| `#test-tutorial` | QA mode with the night 1 taught street switched on |
 
 ## Controls
 
@@ -33,8 +34,8 @@ URL hash options (only `#name` hashes pass through the claude.ai artifact host):
 | Right mouse or Q | LAMP | Plant a lamp (limited charges) |
 | R or mouse wheel | TYPE | Switch lamp type (once you've drafted a second type) |
 | Hold E (or F) | Hold USE | Relight a street lamp, save a house, light the beacon |
-| H | | Test HUD: oil, heat, light level, Tide distance, fps |
-| Esc / P | II button | Pause (kill-rule toggle, look speed, volume) |
+| H | | Cycles: normal (light chip + controls strip) / + test HUD (oil, heat, light, Tide, fps) / clean (no chip, strip or test HUD) |
+| Esc / P | II button | Pause: field guide (light tiers, Murk you've met, your lamps, the house/Tide rule, controls), kill-rule toggle, look speed, volume, Send feedback |
 
 If mouse capture is refused (sandboxed host, or Chrome's short re-lock cooldown after Esc), the probe falls back to
 plain mouse movement plus **edge turning** (hold the cursor in the outer 10% of the screen) and the left/right arrows,
@@ -61,7 +62,8 @@ and asks for capture again on your next click. The game pauses when the window l
   dark, snuffs planted lamps that are not in Blazing light, and spawns Murk out of itself. Blazing lamps inside it gutter
   and burn out after ~12 s. **Inside the Tide no light refills your oil** (Lit/Blazing only stop the Tide's drain), so
   there is no safe bunker. A teal vignette and a hint warn you when it is within ~10-15 m.
-- **Night 1 onboarding**: no Murk until you have walked 14 m (or 32 s pass), then the spawn rate ramps up over a minute.
+- **Night 1 onboarding (first run only)**: see "Onboarding" below. Without the tutorial (it's done, or `#test`): no Murk
+  until you have walked 14 m (or 32 s pass), then the spawn rate ramps up over a minute.
 - **Beacon stand**: hold E at the beacon, then stay inside its ring (drawn on the ground) for ~30 s while waves come
   from every side.
 - **Dawn draft**: pick 1 of 2 cards; 3 if you saved 40% of the night's houses, 4 at 80%; saving every house guarantees
@@ -69,6 +71,31 @@ and asks for capture again on your next click. The game pauses when the window l
 - **Night 3** ends at the harbour lighthouse with the **Lamp-Eater**: it drinks planted lamps to heal and grow, and only
   takes damage while it stands in Blazing light (bait it into a lamp ring and beam it). It comes from the land side and
   walks around the lighthouse rather than through it.
+
+## Onboarding (v4, from playtest feedback: "I had no idea what was going on")
+
+All of it is in `src/guide.js`; every word is in `DATA.guide` / `DATA.hints` (`src/data.js`). Hint state is per browser
+(`localStorage` key `lamplighters.hints`; clear site data to see it all again).
+
+- **Night 1 is a taught street** (first run in this browser). One lesson at a time on the hint line, and it stays up until
+  done: walk, relight the first street lamp, *then* the first Murk appears, beam it, plant a lamp, stand in the overlap
+  (Blazing), save a house (reward spelled out), the Tide, reach the beacon. Normal spawns wait and the Tide creeps (x0.35)
+  until you have relit + burned + planted, or 90 s pass (`DATA.guide.tutorialMaxHold`); then the night-1 ramp starts.
+- **Light taught in the world**: the first time you stand in Lit / Blazing, enter the Tide, or see Murk in your Dim band,
+  a caption names it and says what it does. Captions take turns with the lesson (the lesson always gets 4 s between them).
+- **Light chip** (bottom-left, live): swatch + word + one line for the band under your feet. Your ring + beam are one owner,
+  so alone they show as **Lit**, never Blazing.
+- **Controls strip** (bottom-centre, desktop, night 1 only; always in the pause field guide): move, look, beam, plant (with
+  charges), use, switch lamp (once you own 2 types). Touch: LAMP shows charges, TYPE shows the current lamp and pulses when it
+  first appears.
+- **Oil and heat explained once**: below 60% oil, and on the first overheat.
+- **Dawn cards**: plain one-line effect, a "now → after" line from the real stats (e.g. `Beam reach 12 m → 15.6 m`,
+  `Lamp charges 2 → 3`, `New lamp: Arc lamp. Zaps the nearest Murk within 8 m every 1.1 s`), a kind label, and a line
+  above saying why you got this many cards and how many houses the next card needs.
+- **Send feedback** (title, pause, end): a plain link to a pre-filled GitHub issue (labelled `feedback`): the 5 playtest
+  gate questions with blank lines, then a `<details>` block of run stats (seed, kill rule, night, houses, time, damage by
+  source, cards, pact level, fps, user agent). Trimmed to stay under 6000 characters. Nothing is sent automatically, no token.
+  Mirrors `Assets/_Lumenfall/Scripts/Core/FeedbackLink.cs`.
 
 ## Design A/B: kill rule
 
@@ -115,6 +142,7 @@ into a lamp ring) without being told twice? Does the Tide feel scary or just ann
 | `src/tide.js` | The Tide's movement and visuals |
 | `src/run.js` | Nights, spawning, beacon stand, boss, dawn draft, stats |
 | `src/ui.js` | HUD, hints, route strip, draft and end screens |
+| `src/guide.js` | Onboarding: night 1 tutorial, light captions + chip, card now→after, field guide, feedback link |
 | `src/audio.js` | WebAudio synthesis (lantern hiss, beam, bursts, bells, Tide choir) |
 | `src/input.js` | Keyboard/mouse with pointer lock, touch stick and buttons |
 | `src/fx.js` | Particles, halos, ground flashes, screen shake |
@@ -125,7 +153,9 @@ into a lamp ring) without being told twice? Does the Tide feel scary or just ann
 fps, draw calls) and helpers: `setPaused(bool)`, `step(seconds)` (deterministic fixed steps), `teleport(x, z)`,
 `look(yaw, pitch)`, `lookAt(x, z)`, `skipTo('walk'|'stand'|'dawn'|'night2'|'night3'|'boss'|'win'|'lose')`, `god(bool)`,
 `hold({moveX, moveY, beam, use, sprint, plantPressed})` for scripted input, `spawn(type, x, z)`, `plant(x, z, type)`,
-`setTide(s)`, `routePoint(s, lateral)`, `houseInfo()`, `streetLampInfo()`, `pickCard(i)`, `noRender(bool)`.
+`setTide(s)`, `routePoint(s, lateral)`, `houseInfo()`, `streetLampInfo()`, `pickCard(i)`, `noRender(bool)`,
+`pause()`, `tutorial(bool)` (restart night 1 with the taught street on/off), `tutorialState()`, `endTutorial()`, `hintText()`,
+`feedbackUrl()`, `runStats()`.
 `state.stats.dmgBy` splits damage taken by source (wisp, gloam, boss).
 
 ## Balance (v2, bot runs)
