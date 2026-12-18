@@ -34,7 +34,9 @@
   <div id="hint"></div>
   <div id="toasts"></div>
   <div id="lamps"><div class="row" id="lamprow"></div><div class="lbl caps" id="lamplbl">Lamps</div></div>
-  <div id="chip" class="hidden"><i class="sw"></i><b id="chipword" class="caps">Lit</b><span id="chipline"></span></div>
+  <div id="chip" class="hidden"><b id="chiparrow">&#9650;</b><b id="chipword" class="caps">Refilling</b><span id="chipline"></span></div>
+  <div id="burst" class="hidden caps">Burst zone <small>beam x3 &middot; kills burst</small></div>
+  <div id="oilspent"></div>
   <div id="ctlstrip" class="hidden"></div>
   <div id="debug" class="hidden"></div>
 </div>
@@ -91,6 +93,7 @@
     <span>Kill rule</span><span class="seg" id="killrule2"><button data-v="beam">Beam sears</button><button data-v="overlap">Overlap only</button></span>
     <span>Look speed</span><span><input type="range" id="sens" min="0.3" max="2.5" step="0.1" value="1"></span>
     <span>Volume</span><span><input type="range" id="vol" min="0" max="1" step="0.05" value="0.8"></span>
+    <span>Map turns with you</span><span class="seg" id="maprot"><button data-v="off" class="on">Off</button><button data-v="on">On</button></span>
   </div>
   <div class="row"><button class="btn" id="resume">Resume</button>
   <button class="btn ghost" id="restart">Restart run</button>

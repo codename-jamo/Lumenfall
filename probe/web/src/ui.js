@@ -13,11 +13,21 @@ export class UI {
     this.G = G;
     this.hintQ = []; this.hintShown = new Set(); this.hintT = 0; this.hintCur = null;
     this.hurtA = 0; this.flashA = 0; this.debug = false; this.sticky = null; this.hudMode = 0; this.chipKey = '';
-    this.mapT = 0; this.mapBig = false;
+    this.mapT = 0; this.mapBig = false; this.mapRotate = false; this.mapArrow = null; this.oilSpentT = 0;
+    // "Map turns with you" (pause screen). Default north-up; remembered in this browser (never read in #test mode).
+    if (!G.testMode) { try { this.mapRotate = localStorage.getItem('lamplighters.mapRotate') === '1'; } catch (e) { /* storage blocked */ } }
     this.drawMap = (cv, big) => drawMap(this.G, cv, big);
     try { const s = JSON.parse(localStorage.getItem('lamplighters.hints') || '[]'); s.forEach((k) => this.hintShown.add(k)); } catch (e) { /* storage blocked */ }
     this.initMeta();
   }
+  setMapRotate(on) {
+    this.mapRotate = !!on;
+    document.querySelectorAll('#maprot button').forEach((b) => b.classList.toggle('on', (b.dataset.v === 'on') === this.mapRotate));
+    if (!this.G.testMode) { try { localStorage.setItem('lamplighters.mapRotate', this.mapRotate ? '1' : '0'); } catch (e) { /* ignore */ } }
+    this.mapT = 0;
+  }
+  // relighting cost oil: a short "-15" by the light chip
+  oilSpent(n) { this.oilSpentT = 1.4; $('oilspent').textContent = `−${n} oil`; }
   persist() { if (this.G.testMode) return; try { localStorage.setItem('lamplighters.hints', JSON.stringify([...this.hintShown])); } catch (e) { /* ignore */ } }
   resetHints() { this.hintShown.clear(); this.persist(); }
   clearHints() { this.hintQ.length = 0; this.hintT = 0; this.hintCur = null; const h = $('hint'); h.style.opacity = 0; }
@@ -26,7 +36,7 @@ export class UI {
   screen(name) {
     for (const s of ['title', 'pause', 'dawn', 'end', 'ledger']) this.show(s, s === name);
     if (name === 'title') this.renderTitleMeta();
-    if (name === 'pause') renderFieldGuide(this.G);
+    if (name === 'pause') { renderFieldGuide(this.G); this.setMapRotate(this.mapRotate); }
     if (name === 'title' || name === 'pause' || name === 'end') refreshFeedbackLinks(this.G);
     if (name === 'dawn' || name === 'end') { $('toasts').innerHTML = ''; this.clearHints(); }
     // no HUD under any overlay screen (it showed through the dawn/pause scrims)
@@ -119,17 +129,24 @@ export class UI {
       this.show('interact', true);
       $('intring').setAttribute('stroke-dasharray', `${(I.progress * 2 * Math.PI * 44).toFixed(1)} 300`);
       $('intlbl').textContent = I.target.label;
+      $('interact').classList.toggle('denied', I.target.kind === 'street' && !I.target.afford);
       $('intkey').textContent = G.input.isTouch ? 'USE' : 'E';
     } else this.show('interact', false);
 
-    // light chip (bottom-left): the band under your feet, live
+    // light chip (bottom-left): two answers only. Is my oil refilling or draining? Am I in a burst zone (Blazing)?
     const playing = ['walk', 'stand', 'boss', 'bossIntro'].includes(G.phase) && P.alive;
     const ci = playing && G.feet !== undefined ? chipInfo(G, G.feet) : null;
     if (ci) {
-      const k = ci.cls + ci.line;
-      if (k !== this.chipKey) { this.chipKey = k; $('chip').className = 'chip-' + ci.cls; $('chipword').textContent = ci.word; $('chipline').textContent = ci.line; }
+      const k = ci.cls + ci.word + ci.line + ci.burst;
+      if (k !== this.chipKey) {
+        this.chipKey = k; $('chip').className = 'chip-' + ci.cls; $('chiparrow').textContent = ci.arrow; $('chipword').textContent = ci.word; $('chipline').textContent = ci.line;
+        $('burst').classList.toggle('hidden', !ci.burst);
+      }
     }
     this.show('chip', !!ci && this.hudMode !== 2);
+    if (!ci || this.hudMode === 2) $('burst').classList.add('hidden');
+    this.oilSpentT = Math.max(0, this.oilSpentT - dt);
+    $('oilspent').style.opacity = this.oilSpentT > 0 ? Math.min(1, this.oilSpentT * 2) : 0;
     // controls strip: every verb, night 1 only (the pause screen always has them)
     const showStrip = playing && G.night === 0 && this.hudMode !== 2 && !G.input.isTouch;
     this.show('ctlstrip', showStrip);
@@ -187,7 +204,7 @@ export class UI {
 
     // district map (throttled)
     this.mapT -= dt;
-    if (this.mapT <= 0) { this.mapT = 0.12; drawMap(G, $('minimap'), false); }
+    if (this.mapT <= 0) { this.mapT = this.mapRotate ? 0.05 : 0.12; drawMap(G, $('minimap'), false); }
     $('minimap').classList.toggle('big', this.mapBig);
 
     // surge marker at the screen edge, pointing at where it comes from
@@ -365,15 +382,29 @@ export class UI {
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // ---------------------------------------------------------------- the district map
-// Whole district, north up. Streets you have reclaimed turn amber, blocks go from teal to amber as the ground around them
-// is taken back. Hearth (warm disc), beacon (star), houses (diamond dark / filled saved / cross lost), lit lamps and
-// the links of your chain, you (arrow), and the surge (teal wedge + line to its target).
+// Whole district. Default north-up (beacon side = +z at the top). With "Map turns with you" on, the corner map turns
+// so your facing is up and centres on you (the pause map stays north-up). Streets you have reclaimed turn amber,
+// blocks teal -> amber. Links: LOOPED solid bright gold, BRIDGES thin flickering amber, cut-off teal. Roots: the Hearth
+// and anchored houses (warm discs). Houses (diamond dark / filled saved / cross lost), lit lamps, dropped lamp charges (+),
+// you (arrow), and the surge (teal wedge + line to its target, the target ringed during the warning).
+// Text glyphs are always drawn upright (positions go through the same transform, the glyph itself is not rotated).
 const mapCache = new WeakMap();
 function drawMap(G, cv, big) {
   const W = G.world; if (!W || !cv || !W.nav) return;
   const c = cv.getContext('2d'), S = cv.width, E = W.E, k = S / E;
-  // Map is north-up (beacon side = +z at the top). Facing +z your right hand is -x, so x runs right-to-left.
+  // North-up base: facing +z your right hand is -x, so x runs right-to-left (screen right = your right when facing the beacon).
   const X = (x) => S - x * k, Y = (z) => S - z * k;
+  const P = G.player, rot = !big && G.ui.mapRotate;
+  // transform: screen = C + R(th) * (base - you)  (identity when north-up)
+  let ca = 1, sa = 0, e = 0, f = 0;
+  if (rot) {
+    const th = -Math.PI / 2 - Math.atan2(Math.cos(P.yaw), Math.sin(P.yaw));
+    ca = Math.cos(th); sa = Math.sin(th);
+    const px = X(P.x), py = Y(P.z);
+    e = S / 2 - (ca * px - sa * py); f = S / 2 - (sa * px + ca * py);
+  }
+  const proj = (x, z) => { const bx = X(x), by = Y(z); return [ca * bx - sa * by + e, sa * bx + ca * by + f]; };
+  const world = () => c.setTransform(ca, sa, -sa, ca, e, f), screen = () => c.setTransform(1, 0, 0, 1, 0, 0);
   const nav = W.nav, n = nav.n;
   // ground cells (offscreen n x n image)
   let m = mapCache.get(W);
@@ -387,63 +418,108 @@ function drawMap(G, cv, big) {
     } else d[o + 3] = 0;
   }
   m.off.getContext('2d').putImageData(m.img, 0, 0);
+  screen();
   c.clearRect(0, 0, S, S);
   c.fillStyle = 'rgba(4,12,14,0.86)'; c.fillRect(0, 0, S, S);
+  world();
   for (const w of W.water) { c.fillStyle = '#071a22'; c.fillRect(X(w.x1), Y(w.z1), (w.x1 - w.x0) * k, (w.z1 - w.z0) * k); }
   c.imageSmoothingEnabled = false;
   c.drawImage(m.off, 0, 0, S, S);
   // blocks: teal -> amber by how much of the ground around them is reclaimed
   const fr = G.chain.blockFrac || [];
   for (const b of W.blocks) {
-    const f = Math.min(1, (fr[b.id] || 0) * 1.4), pad = 0.8 * k;
-    const r = Math.round(30 + (192 - 30) * f), g = Math.round(64 + (127 - 64) * f), bl = Math.round(62 + (44 - 62) * f);
+    const fb = Math.min(1, (fr[b.id] || 0) * 1.4), pad = 0.8 * k;
+    const r = Math.round(30 + (192 - 30) * fb), g = Math.round(64 + (127 - 64) * fb), bl = Math.round(62 + (44 - 62) * fb);
     c.fillStyle = b.kind === 'hearth' ? '#c07f2c' : `rgb(${r},${g},${bl})`;
     if (b.kind === 'plaza' || b.kind === 'beacon') c.globalAlpha = 0.45;
     c.fillRect(X(b.x1) + pad, Y(b.z1) + pad, (b.x1 - b.x0) * k - 2 * pad, (b.z1 - b.z0) * k - 2 * pad);
     c.globalAlpha = 1;
   }
-  // links
-  c.lineWidth = big ? 2 : 1.5;
-  for (const [a, b, ok] of G.chain.links) {
-    c.strokeStyle = ok ? 'rgba(255,207,122,0.9)' : 'rgba(95,211,196,0.9)';
+  // links: looped = solid bright gold (thick), bridge = thin flickering amber dashes, cut-off = teal
+  const t = G.time, lw = big ? 1.4 : 1;
+  for (const [a, b, ok, br, eid] of G.chain.links) {
+    if (ok && !br) { c.strokeStyle = 'rgba(255,222,140,1)'; c.lineWidth = 3 * lw; c.setLineDash([]); }
+    else if (ok) { const fk = 0.5 + 0.35 * Math.sin(t * 11 + eid * 1.7); c.strokeStyle = `rgba(255,150,50,${fk.toFixed(2)})`; c.lineWidth = 1.2 * lw; c.setLineDash([3, 2]); }
+    else { c.strokeStyle = 'rgba(95,211,196,0.9)'; c.lineWidth = 1.5 * lw; c.setLineDash([]); }
     c.beginPath(); c.moveTo(X(a.x), Y(a.z)); c.lineTo(X(b.x), Y(b.z)); c.stroke();
   }
-  // lamps: lit (amber / teal if cut off), dead (faint)
+  c.setLineDash([]);
+  // lamps: lit (amber / teal if cut off; bright while the relink wave passes), dead (faint)
   const dot = big ? 2.4 : 1.8;
   for (const l of W.streetLamps) {
-    c.fillStyle = l.lit ? (l.connected ? '#ffd98a' : '#5fd3c4') : 'rgba(255,240,200,0.28)';
-    c.fillRect(X(l.x) - dot / 2, Y(l.z) - dot / 2, dot, dot);
+    const hot = l.lit && l.flareAt !== undefined && t - l.flareAt >= 0 && t - l.flareAt < 0.6;
+    c.fillStyle = hot ? '#ffffff' : l.lit ? (l.connected ? '#ffd98a' : '#5fd3c4') : 'rgba(255,240,200,0.28)';
+    const ds = hot ? dot * 2.2 : dot;
+    c.fillRect(X(l.x) - ds / 2, Y(l.z) - ds / 2, ds, ds);
   }
   for (const l of G.lamps) { c.fillStyle = l.connected ? '#fff0c8' : '#5fd3c4'; c.beginPath(); c.arc(X(l.x), Y(l.z), dot * 1.1, 0, Math.PI * 2); c.fill(); }
-  // houses
-  const fs = big ? 15 : 12;
-  c.font = `${fs}px Georgia`; c.textAlign = 'center'; c.textBaseline = 'middle';
-  for (const h of W.houses) {
-    c.fillStyle = h.state === 'saved' ? '#ffcf7a' : h.state === 'lost' ? '#4f8f86' : '#fff0c8';
-    c.fillText(h.state === 'saved' ? '\u25C6' : h.state === 'lost' ? '\u2715' : '\u25C7', X(h.x), Y(h.z));
+  // surge target: a pulsing teal ring on the light it will hit (and its links), strongest during the warning
+  const mk = G.surge && G.surge.marker();
+  if (mk && mk.targetAlive && mk.targetKind !== 'hearth') {
+    const pulse = 0.5 + 0.5 * Math.sin(t * (mk.warn ? 9 : 5)), al = mk.warn ? 0.6 + 0.4 * pulse : 0.4;
+    c.strokeStyle = `rgba(95,240,225,${al.toFixed(2)})`; c.lineWidth = (big ? 3 : 2.2);
+    c.beginPath(); c.arc(X(mk.tx), Y(mk.tz), (big ? 7 : 5) + 4 * pulse, 0, Math.PI * 2); c.stroke();
   }
-  // Hearth + beacon
+  // roots: the Hearth and anchored houses (warm discs with a dark rim)
   const H = W.hearth;
   c.fillStyle = '#ffe6a6'; c.beginPath(); c.arc(X(H.x), Y(H.z), big ? 6 : 4.5, 0, Math.PI * 2); c.fill();
   c.strokeStyle = '#7a3d0c'; c.lineWidth = 1.5; c.stroke();
-  const B = W.beacon;
-  c.font = `${big ? 26 : 20}px Georgia`;
-  c.fillStyle = B.lit ? '#fff0c8' : B.connected ? '#ffcf7a' : '#e6a64a';
-  c.fillText('\u2737', X(B.x), Y(B.z));
-  if (!B.lit && Math.sin(G.time * 4) > 0) { c.strokeStyle = 'rgba(255,207,122,0.6)'; c.lineWidth = 1; c.beginPath(); c.arc(X(B.x), Y(B.z), (big ? 15 : 11), 0, Math.PI * 2); c.stroke(); }
-  // surge
-  const mk = G.surge && G.surge.marker();
+  for (const h of W.houses) {
+    if (!h.anchor || h.state !== 'saved') continue;
+    c.fillStyle = 'rgba(255,190,90,0.35)'; c.beginPath(); c.arc(X(h.x), Y(h.z), (big ? 9 : 7) + Math.sin(t * 3 + h.id), 0, Math.PI * 2); c.fill();
+    c.strokeStyle = '#ffcf7a'; c.lineWidth = 1.5; c.stroke();
+  }
+  // the surge wedge + its line to the target
   if (mk) {
-    const pulse = 0.5 + 0.5 * Math.sin(G.time * 8);
+    const pulse = 0.5 + 0.5 * Math.sin(t * 8);
     c.strokeStyle = `rgba(95,211,196,${0.5 + 0.5 * pulse})`; c.lineWidth = big ? 3 : 2;
     c.setLineDash([4, 3]); c.beginPath(); c.moveTo(X(mk.x), Y(mk.z)); c.lineTo(X(mk.tx), Y(mk.tz)); c.stroke(); c.setLineDash([]);
     c.fillStyle = `rgba(95,211,196,${0.35 + 0.4 * pulse})`; c.beginPath(); c.arc(X(mk.x), Y(mk.z), (big ? 10 : 7) * (1 + 0.3 * pulse), 0, Math.PI * 2); c.fill();
   }
+  // ---- everything from here is drawn in screen space (upright glyphs)
+  screen();
+  // dropped lamp charges
+  for (const p of G.pickups || []) {
+    const [sx, sy] = proj(p.x, p.z);
+    c.fillStyle = '#2a1a08'; c.beginPath(); c.arc(sx, sy, big ? 6 : 5, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = '#ffe6a6'; c.lineWidth = 2; c.beginPath(); c.moveTo(sx - 3, sy); c.lineTo(sx + 3, sy); c.moveTo(sx, sy - 3); c.lineTo(sx, sy + 3); c.stroke();
+  }
+  // houses
+  const fs = big ? 15 : 12;
+  c.font = `${fs}px Georgia`; c.textAlign = 'center'; c.textBaseline = 'middle';
+  for (const h of W.houses) {
+    const [sx, sy] = proj(h.x, h.z);
+    c.fillStyle = h.state === 'saved' ? (h.anchor ? '#fff6dc' : '#ffcf7a') : h.state === 'lost' ? '#4f8f86' : '#fff0c8';
+    c.fillText(h.state === 'saved' ? '\u25C6' : h.state === 'lost' ? '\u2715' : '\u25C7', sx, sy);
+  }
+  // beacon (clamped to the edge when the turning map leaves it off-screen)
+  const B = W.beacon, edge = (x, z, pad) => {
+    let [sx, sy] = proj(x, z);
+    if (!rot) return [sx, sy, false];
+    const dx = sx - S / 2, dy = sy - S / 2, lim = S / 2 - pad, mx = Math.max(Math.abs(dx), Math.abs(dy));
+    if (mx <= lim) return [sx, sy, false];
+    return [S / 2 + dx * lim / mx, S / 2 + dy * lim / mx, true];
+  };
+  const [bx, by, bOff] = edge(B.x, B.z, 12);
+  c.font = `${big ? 26 : bOff ? 16 : 20}px Georgia`;
+  c.fillStyle = B.lit ? '#fff0c8' : B.connected ? '#ffcf7a' : '#e6a64a';
+  c.fillText('\u2737', bx, by);
+  if (!B.lit && Math.sin(t * 4) > 0) { c.strokeStyle = 'rgba(255,207,122,0.6)'; c.lineWidth = 1; c.beginPath(); c.arc(bx, by, (big ? 15 : bOff ? 8 : 11), 0, Math.PI * 2); c.stroke(); }
+  // north marker on the turning map
+  if (rot) {
+    const nx = -sa, ny = -ca; // screen direction of +z: R(th) * (0, -1)
+    const lim = S / 2 - 9, mx = Math.max(Math.abs(nx), Math.abs(ny)) || 1;
+    c.font = `bold ${big ? 14 : 12}px Georgia`; c.fillStyle = '#ffcf7a';
+    c.fillText('N', S / 2 + nx * lim / mx, S / 2 + ny * lim / mx);
+  }
   // you
-  const P = G.player, fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), sz = big ? 9 : 7;
-  const px = X(P.x), py = Y(P.z), ax = -fx, ay = -fz;
+  const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), sz = big ? 9 : 7;
+  const [px, py] = proj(P.x, P.z);
+  // facing on the map: base delta (-fx, -fz) through the rotation
+  const bax = -fx, bay = -fz, ax = ca * bax - sa * bay, ay = sa * bax + ca * bay;
   c.fillStyle = '#fff6dc'; c.strokeStyle = '#2a1a08'; c.lineWidth = 2;
   c.beginPath(); c.moveTo(px + ax * sz, py + ay * sz); c.lineTo(px - ax * sz * 0.6 - ay * sz * 0.55, py - ay * sz * 0.6 + ax * sz * 0.55);
   c.lineTo(px - ax * sz * 0.6 + ay * sz * 0.55, py - ay * sz * 0.6 - ax * sz * 0.55); c.closePath(); c.stroke(); c.fill();
+  if (!big) { const [hx, hy] = proj(W.hearth.x, W.hearth.z); G.ui.mapArrow = { x: px, y: py, ax, ay, rot, relX: px - hx, relY: py - hy }; }
   c.strokeStyle = 'rgba(255,207,122,0.6)'; c.lineWidth = 1; c.strokeRect(0.5, 0.5, S - 1, S - 1);
 }

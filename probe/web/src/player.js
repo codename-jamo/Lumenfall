@@ -24,13 +24,21 @@ export function glowRadii(P, st) {
   return [r, r * DATA.player.litShare];
 }
 
+export const relightCost = (G) => DATA.streetLamps.relightCost;
+
 function interactCandidates(G) {
   const P = G.player, W = G.world, out = [];
   const R = DATA.player.interactRange;
   for (const l of W.streetLamps) {
     if (l.lit) continue;
     const d = Math.hypot(l.x - P.x, l.z - P.z);
-    if (d < R) out.push({ kind: 'street', obj: l, d, hold: DATA.streetLamps.holdTime, label: 'Relight the street lamp' });
+    if (d >= R) continue;
+    // RELIGHTING COSTS OIL: you need more than the cost (it can't snuff you), paid when the relight completes
+    const cost = relightCost(G), afford = P.oil > cost + 0.5;
+    const links = wouldConnect(G, l.x, l.z, null, DATA.streetLamps.dimRadius * G.stats0.lampRadius);
+    const label = !afford ? `Relighting needs ${cost} oil · you have ${Math.floor(P.oil)}`
+      : links ? `Relight the street lamp · ${cost} oil` : `Relight · ${cost} oil · won’t touch the chain (starts cut off)`;
+    out.push({ kind: 'street', obj: l, d, hold: DATA.streetLamps.holdTime, label, afford, cost, links });
   }
   for (const h of W.houses) {
     if (h.state !== 'dark') continue;
@@ -145,8 +153,13 @@ export function updatePlayer(G, dt, input) {
   const I = P.interact;
   if (!cand || (I.target && cand.obj !== I.target.obj)) { I.progress = Math.max(0, I.progress - dt * 3); if (!cand) I.target = null; }
   if (cand) {
-    if (!I.target || I.target.obj !== cand.obj) { I.target = cand; I.progress = 0; }
-    if (input.use) {
+    if (!I.target || I.target.obj !== cand.obj) I.progress = 0;
+    I.target = cand;
+    const blocked = cand.kind === 'street' && !cand.afford;
+    if (input.use && blocked) {
+      I.progress = Math.max(0, I.progress - dt * 3);
+      if (!I.deniedT || G.time - I.deniedT > 1.2) { I.deniedT = G.time; G.audio.denied(); }
+    } else if (input.use) {
       I.progress += dt * st.interactSpeed / cand.hold;
       if (G.fx.rng() < dt * 20) {
         const o = cand.obj; const ox = o.lanternX ?? o.x, oz = o.lanternZ ?? o.z;
@@ -154,7 +167,15 @@ export function updatePlayer(G, dt, input) {
       }
       if (I.progress >= 1) {
         I.progress = 0;
-        if (cand.kind === 'street') relightStreetLamp(G, cand.obj);
+        if (cand.kind === 'street') {
+          const cost = relightCost(G);
+          if (P.oil > cost + 0.5 || G.god) {
+            if (!G.god) P.oil -= cost;
+            G.stats.oilSpent = (G.stats.oilSpent || 0) + cost;
+            relightStreetLamp(G, cand.obj);
+            G.ui.oilSpent && G.ui.oilSpent(cost);
+          } else G.audio.denied();
+        }
         else if (cand.kind === 'house') saveHouse(G, cand.obj);
         else if (cand.kind === 'beacon') G.startStand();
         I.target = null;
@@ -181,8 +202,8 @@ export function connectedLevel(G, x, z) {
 }
 
 // Would a lamp planted at (x, z) touch a connected source's ring?
-export function wouldConnect(G, x, z, type = 'lamp') {
-  const r = DATA.lamps.types[type].dimRadius * G.stats0.lampRadius, slack = DATA.chain.touchSlack;
+export function wouldConnect(G, x, z, type = 'lamp', radius = null) {
+  const r = radius ?? DATA.lamps.types[type].dimRadius * G.stats0.lampRadius, slack = DATA.chain.touchSlack;
   for (const nd of G.chain.nodes) {
     if (!nd.connected) continue;
     const R = r + nd.r + slack;

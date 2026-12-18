@@ -8,11 +8,11 @@ import { Input } from './input.js';
 import { UI } from './ui.js';
 import { Audio } from './audio.js';
 import { levelAt } from './light.js';
-import { buildLights, updateLamps, collectHalos, plantLamp, relightStreetLamp } from './lamps.js';
+import { buildLights, updateLamps, collectHalos, plantLamp, relightStreetLamp, updatePickups } from './lamps.js';
 import { saveHouse } from './houses.js';
 import { updateEnemies, damageEnemy, doBurst, spawnEnemy } from './enemies.js';
-import { updatePlayer, hurtPlayer, Viewmodel, makePlayer } from './player.js';
-import { updateChain, drawLinks, makeChain, poweredAt } from './chain.js';
+import { updatePlayer, hurtPlayer, Viewmodel, makePlayer, relightCost } from './player.js';
+import { updateChain, drawLinks, makeChain, poweredAt, updateCascade } from './chain.js';
 import { fieldTo, stepAlong, pathDist } from './nav.js';
 import { updateGuide, endTutorial, feedbackUrl, runStats } from './guide.js';
 import { newRun, startNight, startStand, updateRun, draftChoices, takeCard, computeStats, depthOf } from './run.js';
@@ -111,7 +111,7 @@ const G = window.G = {
   phase: 'title', phaseT: 0, paused: false, time: 0, fps: 60, god: false,
   killRule: DATA.killRule, seed: 1, night: 0, testMode: false,
   lights: [], beam: { on: false, ox: 0, oz: 0, dx: 0, dz: 1, range: 15, cos: 0.96 },
-  lamps: [], enemies: [], pendingBursts: [], cards: [], unlockedLamps: ['lamp'],
+  lamps: [], enemies: [], pendingBursts: [], pickups: [], cards: [], unlockedLamps: ['lamp'],
   world: null, player: makePlayer(), stats0: computeStats([]), chain: makeChain(),
   stats: { saved: 0, lost: 0, kills: 0, bursts: 0, crits: 0, overheats: 0, lampsRelit: 0, lampsPlanted: 0, damageTaken: 0, time: 0 },
   nightStats: { saved: 0, lost: 0, houses: 0, time: 0 },
@@ -174,6 +174,8 @@ function simStep(dt, first) {
     else { G.beam.on = false; G.player.beamOn = false; }
     updateEnemies(G, dt);
     updateLamps(G, dt);
+    updatePickups(G, dt);
+    updateCascade(G);
     if (G.phase === 'walk' || G.phase === 'stand') G.surge.update(G, dt);
     updateRun(G, dt);
     drawLinks(G);
@@ -324,6 +326,7 @@ document.getElementById('restart').addEventListener('click', () => startRun(G.se
 document.getElementById('btn-pause').addEventListener('pointerdown', () => pause());
 document.getElementById('sens').addEventListener('input', (e) => { G.input.sens = Number(e.target.value); });
 document.getElementById('vol').addEventListener('input', (e) => G.audio.setVolume(Number(e.target.value)));
+document.querySelectorAll('#maprot button').forEach((b) => b.addEventListener('click', () => G.ui.setMapRotate(b.dataset.v === 'on')));
 
 function pause() {
   if (!['walk', 'stand', 'boss', 'bossIntro', 'dawnT'].includes(G.phase)) return;
@@ -367,7 +370,9 @@ window.__game = {
       runHouses: { saved: G.stats.saved, lost: G.stats.lost },
       enemyCount: G.enemies.filter((e) => !e.dead).length,
       enemies: G.enemies.filter((e) => !e.dead).map((e) => ({ type: e.type, x: +e.x.toFixed(2), z: +e.z.toFixed(2), hp: +e.hp.toFixed(1), level: e.lvl, surge: !!e.surge })),
-      chain: { connected: ch.connectedCount, cut: ch.cutCount, reclaimed: ch.reclaimed, hearthScale: ch.hearthScale, frontier: ch.frontier.length },
+      chain: { connected: ch.connectedCount, cut: ch.cutCount, reclaimed: ch.reclaimed, hearthScale: ch.hearthScale, frontier: ch.frontier.length,
+        bridges: ch.bridges, looped: ch.looped, exposed: ch.exposedCount, roots: ch.roots.length, lastRelink: ch.lastRelink, lastCut: ch.lastCut },
+      oilCost: relightCost(G), pickups: G.pickups.map((p) => ({ x: p.x, z: p.z, from: p.from })), mapRotate: !!G.ui.mapRotate,
       reclaimed: ch.reclaimed,
       surge: { nextIn: G.surge.cur ? 0 : G.surge.nextT, active: !!G.surge.cur, phase: G.surge.cur ? G.surge.cur.phase : null, count: G.surge.count, marker: G.surge.marker() },
       depth: W ? depthOf(G) : 0,
@@ -390,10 +395,25 @@ window.__game = {
   setOil(v) { G.player.oil = v; },
   relight(i) { relightStreetLamp(G, G.world.streetLamps[i]); },
   saveHouse(i) { saveHouse(G, G.world.houses[i]); },
-  houseInfo() { return G.world.houses.map((h) => ({ id: h.id, name: h.name, x: h.x, z: h.z, lanternX: h.lanternX, lanternZ: h.lanternZ, lightX: h.lightX, lightZ: h.lightZ, state: h.state, connected: !!h.connected })); },
-  streetLampInfo() { return G.world.streetLamps.map((l) => ({ id: l.id, x: l.x, z: l.z, lit: l.lit, connected: !!l.connected, gutter: l.gutterT || 0, cutValue: l.cutValue || 0, kind: l.kind })); },
+  houseInfo() { return G.world.houses.map((h) => ({ id: h.id, name: h.name, x: h.x, z: h.z, lanternX: h.lanternX, lanternZ: h.lanternZ, lightX: h.lightX, lightZ: h.lightZ, state: h.state, connected: !!h.connected, anchor: !!h.anchor })); },
+  streetLampInfo() { return G.world.streetLamps.map((l) => ({ id: l.id, x: l.x, z: l.z, lit: l.lit, connected: !!l.connected, gutter: l.gutterT || 0, cutValue: l.cutValue || 0, kind: l.kind, looped: !!(l.lit && l.looped), exposed: !!(l.lit && l.exposed) })); },
   // the chain of light: every source with its link radius and state; links drawn on the ground
-  chainInfo() { return { nodes: G.chain.nodes.map((n) => ({ kind: n.kind, x: n.x, z: n.z, r: n.r, connected: n.connected, cutValue: n.obj.cutValue || 0 })), links: G.chain.links.length, reclaimed: G.chain.reclaimed, hearthScale: G.chain.hearthScale, blocks: G.chain.blockFrac.slice() }; },
+  // nodes: every source (root = Hearth or anchored house; looped = two ways home; exposed = one lost link/lamp cuts it off);
+  // links: count (kept for old callers); linkList: [i, j, bridge] for links between connected lights (indices into nodes)
+  chainInfo() {
+    const ch = G.chain, idx = new Map(ch.nodes.map((n, i) => [n.key, i]));
+    return { nodes: ch.nodes.map((n) => ({ kind: n.kind, key: n.key, id: n.kind === 'street' ? n.obj.id : n.kind === 'house' ? n.obj.id : undefined, x: n.x, z: n.z, r: n.r,
+        connected: n.connected, cutValue: n.obj.cutValue || 0, root: !!n.root, looped: !!n.looped, exposed: !!n.exposed })),
+      links: ch.links.length,
+      linkList: ch.links.filter((L) => L[2]).map((L) => [idx.get(L[0].key), idx.get(L[1].key), !!L[3]]),
+      bridges: ch.bridges, looped: ch.looped, exposed: ch.exposedCount,
+      roots: ch.roots.map((n) => ({ kind: n.kind, x: n.x, z: n.z, id: n.kind === 'house' ? n.obj.id : undefined })),
+      reclaimed: ch.reclaimed, hearthScale: ch.hearthScale, blocks: ch.blockFrac.slice() };
+  },
+  oilCost() { return relightCost(G); },
+  pickups() { return G.pickups.map((p) => ({ x: p.x, z: p.z, from: p.from })); },
+  mapRotate(on) { if (on !== undefined) G.ui.setMapRotate(!!on); return !!G.ui.mapRotate; },
+  mapArrow() { return G.ui.mapArrow ? { ...G.ui.mapArrow } : null; },
   poweredAt(x, z) { return poweredAt(G, x, z); },
   reclaimed() { return G.chain.reclaimed; },
   surgeTimer() { return G.surge.cur ? { active: true, phase: G.surge.cur.phase, t: G.surge.cur.t } : { active: false, nextIn: G.surge.nextT }; },

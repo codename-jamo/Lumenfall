@@ -69,6 +69,7 @@ export function startNight(G, idx) {
   if (!G.world.reach.ok) console.warn('district reachability check failed', G.world.reach.unreachable);
   G.scene.add(G.world.group);
   G.chain = makeChain();
+  G.pickups = []; G.hearthLampT = 0;
   G.surge.reset(N);
   const P = G.player, H = G.world.hearth;
   const keepType = P.lampType;
@@ -172,8 +173,17 @@ export function updateRun(G, dt) {
       G.spawnT = lerp(S.interval[0], S.interval[1], dp) * (P.inMurk ? 1 : DATA.murk.connectedSlow) * G.rng.range(0.75, 1.25);
       if (aliveCount(G) < Math.round(lerp(S.maxAlive[0], S.maxAlive[1], dp))) {
         const w = {}; for (const k in S.weights[0]) w[k] = lerp(S.weights[0][k], S.weights[1][k], dp);
-        const type = G.rng.weighted(w);
-        const spot = spotByPath(G, P.x, P.z, DATA.murk.spawnMin, DATA.murk.spawnMax, { notReclaimed: true, minFromPlayer: 10 });
+        let type = G.rng.weighted(w);
+        // erosion has a ceiling: at most murk.maxSnuffers roaming Snuffers at once (the rest come as Wisps)
+        if (type === 'snuffer' && G.enemies.filter((e) => !e.dead && !e.surge && e.type === 'snuffer').length >= DATA.murk.maxSnuffers) type = 'wisp';
+        let spot = null;
+        // Snuffers rise in the dark next to your thinnest link nearby (the lamp whose loss cuts off the most): a thin line pays
+        if (type === 'snuffer') {
+          const M = DATA.murk, weak = G.chain.nodes.filter((n) => n.connected && (n.kind === 'street' || n.kind === 'lamp') && (n.obj.cutValue || 0) >= M.snufferHuntMinCut
+            && Math.hypot(n.x - P.x, n.z - P.z) < M.snufferHuntRange).sort((a, b) => (b.obj.cutValue || 0) - (a.obj.cutValue || 0))[0];
+          if (weak) spot = spotByPath(G, weak.x, weak.z, 9, 20, { notReclaimed: true, minFromPlayer: 9 });
+        }
+        if (!spot) spot = spotByPath(G, P.x, P.z, DATA.murk.spawnMin, DATA.murk.spawnMax, { notReclaimed: true, minFromPlayer: 10 });
         if (spot) {
           const pack = DATA.enemies[type].pack;
           const n = pack ? G.rng.int(pack[0], pack[1]) : 1;
@@ -181,11 +191,17 @@ export function updateRun(G, dt) {
         }
       }
     }
-    // no soft-lock: out of lamps, wait by the Hearth and it spares you one
+    // no soft-lock: while you carry no lamps and none is waiting at the Hearth, the Hearth kindles a spare (a pickup on its square)
     const H = W.hearth, HS = DATA.hearth;
-    if (P.lamps === 0 && Math.hypot(H.x - P.x, H.z - P.z) < HS.dimRadius * G.chain.hearthScale) {
+    const waiting = G.pickups.some((p) => p.from === 'hearth');
+    if (P.lamps === 0 && !waiting) {
       G.hearthLampT = (G.hearthLampT || 0) + dt;
-      if (G.hearthLampT >= HS.spareLampAfter) { G.hearthLampT = 0; P.lamps = 1; G.ui.toast('The Hearth spares you a lamp', 'good'); G.audio.houseSaved && G.audio.houseSaved(); }
+      if (G.hearthLampT >= HS.spareLampEvery) {
+        G.hearthLampT = 0;
+        G.pickups.push({ x: H.x + 1.5, z: H.z + 3.4, kind: 'charge', t: 0, from: 'hearth' });
+        G.ui.toast('The Hearth has kindled a spare lamp: fetch it', 'good');
+        G.audio.houseSaved && G.audio.houseSaved();
+      }
     } else G.hearthLampT = 0;
   } else if (G.phase === 'stand') {
     // the final surge: from every side of the beacon
@@ -207,6 +223,12 @@ export function updateRun(G, dt) {
     // the taught first enemy: one wisp, a little way off in the dark
     const sp = spotByPath(G, P.x, P.z, 9, 15);
     if (sp) spawnEnemy(G, 'wisp', sp[0], sp[1]);
+  }, (lamp) => {
+    // the taught cut: one Snuffer rises right beside a middle link of your chain and puts it out
+    const a = G.rng() * Math.PI * 2;
+    const e = spawnEnemy(G, 'snuffer', lamp.x + Math.cos(a) * 1.0, lamp.z + Math.sin(a) * 1.0);
+    e.scripted = lamp; e.rise = 0.6;
+    return e;
   });
   if (G.phase === 'walk') {
     hints(G);

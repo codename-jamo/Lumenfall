@@ -82,6 +82,7 @@ export function spawnEnemy(G, type, x, z) {
 
 export function damageEnemy(G, e, amount, source) {
   if (e.dead || e.rise < 0.5) return;
+  if (e.scripted) { if (G.time - e.lastHitSnd > 0.25) { G.fx.sparks(e.x, 2.2, e.z, 3, false, 2); e.lastHitSnd = G.time; } return; } // taught cut: it lands first
   const lvl = e.lvl;
   const st = G.stats0;
   let mult = 1;
@@ -172,6 +173,12 @@ function findBell(G, e) {
 // then the nearest lamp, then a dark house.
 function snufferTarget(G, e) {
   const D = e.D, R2 = D.seekRange * D.seekRange;
+  // the taught cut (night 1 tutorial): this one goes for the lamp it was sent at
+  if (e.scripted) {
+    const l = e.scripted;
+    if (l.lit !== false && (l.kind !== 'planted' || G.lamps.includes(l))) return { obj: l, x: l.x, z: l.z, kind: l.kind === 'planted' ? 'lamp' : 'street' };
+    e.scripted = null;
+  }
   let best = null, bs = -Infinity;
   const consider = (obj, x, z, kind, value) => {
     const d2 = (x - e.x) ** 2 + (z - e.z) ** 2;
@@ -356,7 +363,10 @@ export function updateEnemies(G, dt) {
     } else if (e.type === 'snuffer') {
       e.retarget -= dt;
       if (e.retarget <= 0 || !e.target || (e.target.kind !== 'house' && !e.target.obj.lit) || (e.target.kind === 'house' && e.target.obj.state !== 'dark')) {
-        e.target = snufferTarget(G, e); e.retarget = 1.2; e.snuffT = 0;
+        // (v6 fix: only a NEW target resets the snuff progress; v5 reset it on every 1.2 s re-pick, so a 2.4 s snuff never landed)
+        const was = e.target && e.target.obj, nt = snufferTarget(G, e);
+        e.target = nt; e.retarget = 1.2;
+        if (!nt || nt.obj !== was) { e.snuffT = 0; e.announced = false; }
       }
       if (e.target) {
         tx = e.target.x; tz = e.target.z;
@@ -391,6 +401,7 @@ export function updateEnemies(G, dt) {
             if (t.kind === 'lamp') removeLamp(G, t.obj);
             else if (t.kind === 'street') snuffStreetLamp(G, t.obj);
             else loseHouse(G, t.obj, 'snuffer');
+            if (e.scripted) { e.scripted = null; if (G.tut) G.tut.cutDone = true; }
             e.target = null; e.snuffT = 0; e.announced = false;
           }
         } else { e.snuffT = 0; e.announced = false; }

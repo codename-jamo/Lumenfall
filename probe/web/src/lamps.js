@@ -4,6 +4,7 @@ import { DATA } from './data.js';
 import { U, MAXL, wallMaterial } from './shaders.js';
 import { BLAZING, beamReaches, segmentBlocked } from './light.js';
 import { paint, merge, place } from './util.js';
+import { flareOf } from './chain.js';
 
 const HEAD_COLORS = { lamp: 0xffe2a0, arc: 0xcfefff, bell: 0xffd27a, furnace: 0xff9a4a, mirror: 0xe8fbff };
 let postGeo = null, postMat = null;
@@ -207,7 +208,8 @@ export function buildLights(G) {
   arr[0] = P.x; arr[1] = P.z; arr[2] = Math.max(0, P.litR + jitter); arr[3] = Math.max(0, P.glowR + jitter); con[0] = 0;
   const halo = DATA.chain.reclaimHalo;
   for (let i = 1; i < n; i++) {
-    const s = others[i - 1]; arr[i * 4] = s.x; arr[i * 4 + 1] = s.z; arr[i * 4 + 2] = s.lit; arr[i * 4 + 3] = s.dim;
+    const s = others[i - 1], fl = s.ref && s.kind !== 'hearth' && s.kind !== 'beacon' ? flareOf(G, s.ref) : 1;
+    arr[i * 4] = s.x; arr[i * 4 + 1] = s.z; arr[i * 4 + 2] = s.lit * fl; arr[i * 4 + 3] = s.dim * Math.min(1.15, fl);
     // connected: the reclaimed halo radius (> 0); cut off: -1
     con[i] = s.connected ? s.dim * halo : -1;
   }
@@ -224,11 +226,17 @@ export function collectHalos(G) {
   out.push({ x: H.x, y: 3.9, z: H.z, size: (6.5 + 0.4 * Math.sin(t * 5.3)) * (0.6 + 0.4 * hs), r: 1, g: 0.7, b: 0.32, a: 0.7 });
   for (const l of W.streetLamps) {
     if (!l.lit) continue;
-    const g = gutterOf(l), k = g > 0 ? gutterScale(G, l, l.id) : 1;
-    out.push({ x: l.x, y: 3.45, z: l.z, size: (2.2 + 0.08 * Math.sin(t * 7 + l.id)) * k, r: 1 - 0.55 * g, g: 0.72 + 0.15 * g, b: 0.35 + 0.45 * g, a: 0.55 * k });
+    const g = gutterOf(l), k = (g > 0 ? gutterScale(G, l, l.id) : 1) * flareOf(G, l), hot = Math.max(0, k - 1);
+    out.push({ x: l.x, y: 3.45, z: l.z, size: (2.2 + 0.08 * Math.sin(t * 7 + l.id)) * k * (1 + hot), r: 1 - 0.55 * g, g: 0.72 + 0.15 * g + 0.25 * hot, b: 0.35 + 0.45 * g + 0.5 * hot, a: Math.min(1, 0.55 * k) });
   }
   for (const h of W.houses) {
-    if (h.state === 'saved') out.push({ x: h.lanternX, y: 2.45, z: h.lanternZ, size: h.connected === false ? 1.0 : 1.8, r: 1, g: 0.7, b: 0.3, a: h.connected === false ? 0.35 : 0.65 });
+    if (h.state === 'saved' && h.anchor) {
+      // an anchor: a hearth-like glow at the door (big, warm, flickering), a second root of your chain
+      const fl = 1 + 0.06 * Math.sin(t * 5.3 + h.id) + 0.04 * Math.sin(t * 11.1 + h.id);
+      out.push({ x: h.lanternX, y: 2.45, z: h.lanternZ, size: 2.6 * fl * flareOf(G, h), r: 1, g: 0.72, b: 0.32, a: 0.8 });
+      const ox = h.lightX - h.lanternX, oz = h.lightZ - h.lanternZ, ol = Math.hypot(ox, oz) || 1;
+      out.push({ x: h.lanternX + ox / ol * 1.6, y: 0.9, z: h.lanternZ + oz / ol * 1.6, size: 3.4 * fl, r: 1, g: 0.55, b: 0.18, a: 0.6 });
+    } else if (h.state === 'saved') out.push({ x: h.lanternX, y: 2.45, z: h.lanternZ, size: h.connected === false ? 1.0 : 1.8, r: 1, g: 0.7, b: 0.3, a: h.connected === false ? 0.35 : 0.65 });
     else if (h.state === 'dark') {
       // inviting ember in the door lantern, readable from ~25 m, plus a slow glint behind one window
       const p = 0.5 + 0.5 * Math.sin(t * 2.2 + h.id);
@@ -243,8 +251,13 @@ export function collectHalos(G) {
   for (const l of G.lamps) {
     const c = l.type === 'arc' ? [0.6, 0.85, 1] : l.type === 'furnace' ? [1, 0.5, 0.2] : l.type === 'mirror' ? [0.85, 0.95, 1] : [1, 0.75, 0.4];
     const g = l.gutter || 0;
-    const fl = g > 0 ? (1 - 0.5 * g) * (0.7 + 0.3 * Math.sin(t * (14 + 26 * g) + l.x)) : 1;
+    const fl = (g > 0 ? (1 - 0.5 * g) * (0.7 + 0.3 * Math.sin(t * (14 + 26 * g) + l.x)) : 1) * flareOf(G, l);
     out.push({ x: l.x, y: 2.42, z: l.z, size: (1.8 + 0.1 * Math.sin(t * 9 + l.x)) * fl, r: c[0] * (1 - 0.55 * g), g: c[1], b: c[2] + (1 - c[2]) * 0.6 * g, a: 0.6 * fl });
+  }
+  // pickups: a dropped lamp charge, bobbing and glowing where it lies
+  for (const p of G.pickups || []) {
+    const bob = 0.7 + DATA.pickups.bob * Math.sin(t * 3 + p.x);
+    out.push({ x: p.x, y: bob, z: p.z, size: 1.3 + 0.25 * Math.sin(t * 6 + p.z), r: 1, g: 0.86, b: 0.5, a: 0.9 });
   }
   const b = W.beacon;
   if (b.progress > 0 || b.lit) {
@@ -252,4 +265,26 @@ export function collectHalos(G) {
     out.push({ x: b.x, y, z: b.z, size: (W.isHarbour ? 8 : 4) * (0.4 + 0.6 * (b.lit ? 1 : b.progress)), r: 1, g: 0.78, b: 0.45, a: 0.7 });
   }
   return out;
+}
+
+// Pickups (dropped lamp charges): walk over one to collect it. Drawn as a bobbing glow + a small ground ring.
+export function updatePickups(G, dt) {
+  const P = G.player, list = G.pickups, R = DATA.pickups.radius;
+  if (!list || !list.length) return;
+  const cap = G.stats0.maxLamps + 1 + G.stats0.houseLamps;
+  for (let i = list.length - 1; i >= 0; i--) {
+    const p = list[i];
+    p.t += dt;
+    const pulse = 0.5 + 0.5 * Math.sin(G.time * 4 + p.x);
+    G.fx.groundArc(p.x, p.z, 0.7 + 0.1 * pulse, G.time * 0.8, Math.PI, 0.09, 1, 0.82, 0.42, 0.8, 6, 0.06);
+    if (!P.alive || Math.hypot(p.x - P.x, p.z - P.z) > R) continue;
+    if (P.lamps >= cap) { if (!p.fullNoted) { p.fullNoted = true; G.ui.toast('Your lamp pouch is full', ''); } continue; }
+    P.lamps++;
+    list.splice(i, 1);
+    G.fx.sparks(p.x, 0.8, p.z, 14, true, 3);
+    G.audio.plant && G.audio.click();
+    G.audio.relinkChime && G.audio.relinkChime(4);
+    G.ui.toast(p.from === 'hearth' ? 'You take the Hearth\u2019s spare lamp' : 'You pick up the lamp charge', 'good');
+    G.stats.pickups = (G.stats.pickups || 0) + 1;
+  }
 }
