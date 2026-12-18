@@ -83,16 +83,27 @@ export const DATA = {
   // (distance <= ringA + ringB + touchSlack, using each source's Dim radius). Rebuilt from the Hearth every change.
   chain: {
     touchSlack: 0.4,
-    gutterTime: 10,               // a cut-off lamp shrinks, flickers teal and dies after this many seconds
-    houseCutOffScale: 0.55,       // a saved house never dies, but while cut off its light shrinks to this share
+    gutterTime: 20,               // a cut-off lamp shrinks, flickers teal and dies after this many seconds
+    houseCutOffScale: 0.55,       // a saved house your chain has not reached yet never dies, but its light is this share
+    // LOOPS PROTECT: a light with two independent paths back to a root (the Hearth or an anchored house) can't be cut
+    // off by one lost link. Links on a loop are drawn solid and bright; bridge links (a single thread) thin, flickering amber.
+    // RELINK CASCADE: a reconnected section re-ignites outward from the link that joined it, this many s per hop.
+    cascadeHop: 0.08,
+    cascadeFlare: 0.6,            // s each relit light flares brighter
+    cutDipTime: 0.5,              // s each newly cut light dips dark (in a wave, cascadeHop per hop)
+    // when a cut-off light burns out, the dark takes it back: this many Murk rise where it stood (weights by type)
+    burnoutMurk: 0, burnoutWeights: { wisp: 0.6, gloam: 0.4 },   // off by default (bot: too punishing with working Snuffers)
     reclaimHalo: 1.35,            // ground within this x a connected source's Dim radius counts as reclaimed (map + warm ground)
     beaconLinkRadius: 4.5,        // the beacon counts as a source of at least this radius for linking
   },
 
   // The Hearth: the root of your light, at the near edge of the district. It burns lower each minute (so you can't
   // just wait there: dawn only comes from the beacon), but never below minScale.
+  // No soft-lock: while you carry no lamp charges and none is waiting at the Hearth, the Hearth kindles a spare lamp
+  // (a pickup on its square) every spareLampEvery s. You have to walk back for it. (Houses can all be saved or lost,
+  // so only the Hearth, which is always there and always connected, can guarantee a charge.)
   hearth: { litRadius: 9, dimRadius: 13, lowStart: 150, shrinkPerMin: 0.1, minScale: 0.55,
-    spareLampAfter: 15 },          // out of lamps? stand in the Hearth's light this long and it spares you one (no soft-lock)
+    spareLampEvery: 40 },
 
   // Lamps (your towers) ---------------------------------------------------------------
   lamps: {
@@ -111,7 +122,11 @@ export const DATA = {
     },
   },
 
-  streetLamps: { litRadius: 4.8, dimRadius: 7.0, holdTime: 1.0 },
+  // RELIGHTING COSTS OIL: you pay relightCost oil when the relight completes (you need more than that to start).
+  streetLamps: { litRadius: 4.8, dimRadius: 7.0, holdTime: 1.0, relightCost: 15 },
+
+  // Pickups: a planted lamp that burns out (cut off too long) drops its charge where it stood; walk over it to collect.
+  pickups: { radius: 1.3, bob: 0.25 },
 
   houses: {
     count: [11, 12, 13],          // saveable houses per night (nights 1-3)
@@ -120,6 +135,8 @@ export const DATA = {
     lampCharges: 1,               // +lamp charges on save
     lightLitRadius: 5.0,          // a saved house is a strong light source in your chain
     lightDimRadius: 7.0,
+    // A saved house your chain reaches becomes an ANCHOR (a second root, like the Hearth) for the rest of the night:
+    // everything linked to it stays connected even if the chain behind it breaks.
     lostExtraEnemies: 1,          // each house a Snuffer took this night adds this many Murk to the beacon stand
   },
 
@@ -138,6 +155,9 @@ export const DATA = {
   murk: {
     spawnMin: 12, spawnMax: 26,   // path distance from you
     connectedSlow: 1.8,           // spawn interval x this while you stand in connected light
+    // Snuffers rise near your weakest link (highest cutValue, at least snufferHuntMinCut lights behind it) within this range
+    snufferHuntRange: 0, snufferHuntMinCut: 4,   // 0 = off (bot: 30 m / 4 made rush 0% but nights 13 min)
+    maxSnuffers: 2,               // roaming Snuffers alive at once (surge and stand Snuffers don't count)
   },
 
   // Surges (src/surge.js): a wave of Murk rolls out of the dark toward your frontier (connected lamps furthest from
@@ -147,6 +167,8 @@ export const DATA = {
     speed: 3.2,                   // m/s the smog wall rolls
     snuffTime: 5.0,
     originMin: 34, originMax: 48, // path distance from the target lamp
+    // target: one of the targetPool furthest connected lamps, weighted 1 + cutWeight x (lights its loss would cut off)
+    targetPool: 4, cutWeight: 1.5,
   },
 
   enemies: {
@@ -158,7 +180,7 @@ export const DATA = {
                attackCooldown: 1.6, regenDark: 4, mass: 2.5, aggro: 18,
                // the swipe hits a wedge in front of it (shown as a dashed arc during the wind-up); step out to dodge
                attackReach: 2.6, attackArcDeg: 110 },
-    snuffer: { hp: 34, speed: 2.8, radius: 0.45, snuffTimeLamp: 2.4, snuffTimeHouse: 4.0, seekRange: 60,
+    snuffer: { hp: 34, speed: 2.8, radius: 0.45, snuffTimeLamp: 3.0, snuffTimeHouse: 4.0, seekRange: 60,
                regenDark: 2, mass: 1.0 },
     lampEater: { hp: 2000, speed: 2.0, radius: 1.5, slamDamage: 22, slamRange: 4.0, windup: 1.0, cooldown: 2.4,
                drinkRange: 16, drinkTime: 2.0, drinkHeal: 120, drinkGrow: 0.1, spawnWispEvery: 5, mass: 14,
@@ -241,14 +263,14 @@ export const DATA = {
   hints: {
     move: 'WASD to walk, mouse to look. Leave the Hearth and push the light out.',
     moveTouch: 'Left thumb to walk, drag right side to look.',
-    relight: 'Hold E at the dead street lamp to relight it. If its light touches the chain, it joins it.',
-    relightTouch: 'Hold USE at the dead street lamp to relight it. If its light touches the chain, it joins it.',
+    relight: 'Hold E at the dead street lamp to relight it (costs 15 oil). If its light touches the chain, it joins it.',
+    relightTouch: 'Hold USE at the dead street lamp to relight it (costs 15 oil). If its light touches the chain, it joins it.',
     beam: 'Hold left mouse to burn them with your beam.',
     beamTouch: 'Hold BEAM to burn them.',
     hurt: 'Your ring is your oil. Hits shrink it; the dark drains it. Connected light refills it.',
     house: 'Dark windows: hold E at the door lantern to save the household.',
     houseTouch: 'Dark windows: hold USE at the door lantern to save them.',
-    houseSaved: 'Saved! Full oil, +1 lamp, and the house is now a light in your chain.',
+    houseSaved: 'Saved! Full oil, +1 lamp. Once your chain reaches it, the house ANCHORS the chain like the Hearth.',
     plant: 'Right click or Q plants a lamp. Plant where its ring touches the chain to bridge a gap.',
     plantTouch: 'LAMP plants a lamp. Plant where its ring touches the chain to bridge a gap.',
     blazing: 'Beam an enemy standing in Blazing light: it bursts.',
@@ -259,32 +281,35 @@ export const DATA = {
     beaconNearTouch: 'The beacon. It only lights while your chain reaches it. Hold USE, then hold its ring.',
     stand: 'Stay inside the beacon ring and keep it connected. They come from every side.',
     boss: 'The Lamp-Eater! Only BLAZING light hurts its core.',
-    noLamps: 'No lamps left: save a house, or wait by the Hearth for one',
+    noLamps: 'No lamps left: save a house, pick up a burned-out lamp\u2019s charge, or fetch the Hearth\u2019s spare',
   },
 
   // Onboarding words (src/guide.js). Plain language; numbers come from the stats above.
   guide: {
     tutorialMaxHold: 120,          // night 1: normal spawns wait for relight+beam+plant, or this many s
+    tutCut: 'Your chain broke \u2014 the lights past the break have 20 s. Relight the gap or build a loop.',
     captions: {
       lit: 'LIT \u2014 the bright inner part of a light. Murk here take +25% damage and stop healing.',
       dim: 'DIM \u2014 the faint outer edge of a light (past the dashed ring). Connected Dim holds your oil; Murk barely heal here.',
       blazing: 'BLAZING \u2014 two different lights overlap here. Your beam does triple damage and kills burst.',
       murk: 'THE MURK\u2019S GROUND \u2014 outside your chain of light your oil drains (watch your ring shrink). Get back to connected light to refill.',
-      connected: 'CONNECTED \u2014 this light touches the chain back to the Hearth (amber dashes on the ground). It burns steady and refills your oil.',
-      cutoff: 'CUT OFF \u2014 a light that no longer touches the chain flickers teal and dies in 10 s. Relight the gap or plant a lamp to reconnect it.',
+      connected: 'CONNECTED \u2014 this light touches the chain back to the Hearth (gold lines on the ground). It burns steady and refills your oil.',
+      cutoff: 'CUT OFF \u2014 a light that no longer touches the chain flickers teal and dies in 20 s. Relight the gap or plant a lamp to reconnect it.',
+      loop: 'LOOPS PROTECT \u2014 a light with two ways home can\u2019t be cut off by one break. Solid bright links are looped; thin flickering ones are a single thread.',
+      anchor: 'ANCHOR \u2014 a saved house your chain reaches becomes a second Hearth for tonight: everything linked to it stays connected even if the chain behind it breaks.',
       surge: 'SURGE \u2014 a wave of Murk rolls out of the dark at your furthest lamps (teal marker at the screen edge). Burn them before they snuff the light, or relight what they take.',
       reclaimed: 'RECLAIMED \u2014 ground inside your chain\u2019s light is yours again. Watch the map turn from teal to amber.',
       hearthLow: 'THE HEARTH BURNS LOW \u2014 it shrinks a little every minute. Waiting won\u2019t bring dawn: only the lit beacon does.',
     },
+    // the live light chip answers two questions only: is my oil refilling or draining, and am I in a burst zone?
     chip: {
-      murk: 'The Murk\u2019s ground: your oil drains.',
-      blazing: 'Two lights overlap: beam x3, kills burst, refills oil fast.',
-      litWorld: 'Connected light: refills your oil. Murk take +25%.',
-      litCut: 'Cut-off light: no refill. Relink it to the chain.',
-      litOwn: 'Only your own ring. Out here your oil drains.',
-      dimWorld: 'Edge of connected light: your oil holds.',
-      dim: 'Faint edge of a light. No bonus.',
-      dark: 'No light. Murk heal here.',
+      up: 'Connected light',
+      upFast: 'Two connected lights overlap: fast',
+      full: 'Connected light',
+      hold: 'Edge of connected light',
+      down: 'Outside your chain',
+      cut: 'Cut-off light: relink it',
+      boss: 'The lighthouse holds your oil',
     },
     tiers: {
       dark: 'No light. Murk heal. Outside your chain your oil drains.',
@@ -293,21 +318,24 @@ export const DATA = {
       blazing: 'Two different lights overlapping. Beam x3, beam kills burst, Murk burn, oil refills faster.',
     },
     chainRules: [
-      ['The chain', 'A light is CONNECTED when its ring touches the Hearth\u2019s ring or another connected light. Amber dashes on the ground show the links.'],
-      ['Cut off', 'A light that loses its link flickers teal and dies in 10 s. Relight the broken lamp or plant one to bridge the gap.'],
-      ['Oil', 'Your oil drains outside connected light and refills inside it. Your own glow never counts. Hits cost oil.'],
-      ['Surges', 'Every ~2 minutes a wave rolls out of the dark at one of your furthest lamps. Burn it before it snuffs the lamp, or relight it after.'],
-      ['Snuffers', 'They go for the link that would cut off the most lights (a teal tether shows which).'],
-      ['The Hearth', 'Safe, but it burns lower every minute. Only the beacon brings dawn. Out of lamps? Wait in its light and it spares you one.'],
+      ['The chain', 'A light is CONNECTED when its ring touches a root (the Hearth or an anchored house) or another connected light.'],
+      ['Relighting', 'Costs 15 oil. Connected light refills it, so spend it where the chain needs it.'],
+      ['Loops', 'Two ways home: one break can\u2019t cut it off. Solid bright links are looped; thin flickering amber ones are bridges: lose one and all past it is cut off.'],
+      ['Cut off', 'Flickers teal and dies in 20 s. Relight or plant across the gap and the section catches again in a wave.'],
+      ['Anchors', 'A saved house your chain reaches becomes a second root tonight (warm ring at its door).'],
+      ['Lamps', 'A planted lamp that burns out drops its charge where it stood. Out of lamps? The Hearth kindles a spare every 40 s.'],
+      ['Surges', 'Every ~2 min a wave hits one of your furthest lamps (ringed in teal during the warning). Burn it, or relight after.'],
+      ['Snuffers', 'Go for the lamp whose loss cuts off the most (teal tether). Loops leave them little to cut.'],
+      ['The Hearth', 'Safe, but burns lower every minute. Only the beacon brings dawn.'],
     ],
     blazingRule: 'Your ring and your beam count as ONE light, so they never make Blazing alone. Add a lamp, a street lamp, a saved house or the beacon.',
     goal: 'Goal: push your chain of light from the Hearth to the beacon (\u2737 at the top of the map). Hold E/USE to light it: it fills only while connected, and you hold its ring ~30 s. Three nights, then the harbour.',
-    houses: 'Houses (\u25C7 on the map): hold E/USE at the door lantern to save one: full oil, +1 lamp, and the house becomes a strong light in your chain. More saved = more cards at dawn. Snuffers can put out a dark house (\u2715): each one comes back as an extra Murk at the beacon.',
+    houses: 'Houses (\u25C7 on the map): hold E/USE at the door lantern to save one: full oil, +1 lamp, and once your chain reaches it the house ANCHORS the chain (warm disc on the map). More saved = more cards at dawn. Snuffers can put out a dark house (\u2715): each one comes back as an extra Murk at the beacon.',
     oil: 'Oil is your health and the size of your ring.',
     enemies: {
       wisp: ['Wisp', 'Fast, in packs. It freezes and glows, then darts at you: sidestep or beam it first.'],
       gloam: ['Gloam', 'Big and slow. Its swipe hits the dashed arc in front of it: step out, then burn it.'],
-      snuffer: ['Snuffer', 'Ignores you and puts out the lamp that would cut off the most of your chain. Burn it first.'],
+      snuffer: ['Snuffer', 'Ignores you and puts out the lamp that would cut off the most of your chain. Burn it first, or build loops.'],
       lampEater: ['Lamp-Eater', 'Night 3 boss. Drinks your lamps to heal. Only Blazing light hurts it.'],
     },
   },

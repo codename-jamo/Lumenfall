@@ -293,6 +293,23 @@ export class Audio {
     this.T({ f: 392, dur: 1.0, type: 'triangle', peak: 0.05, delay: 0.14, bus: this.mus, verb: 0.3 });
     this.T({ f: 587, dur: 1.2, peak: 0.035, delay: 0.22, bus: this.mus, verb: 0.3 });
   }
+  // relink cascade: one rising chime per re-ignited light (pentatonic, climbing with the hop count from the joining link)
+  relinkChime(hop = 0) {
+    if (!this.ctx || !this.gate('relinkChime', 0.035)) return;
+    const scale = [0, 2, 4, 7, 9], h = Math.min(14, Math.max(0, hop));
+    const semi = scale[h % 5] + 12 * Math.floor(h / 5), f = 523.25 * Math.pow(2, semi / 12);
+    this.tine(f, 0.04, 0, this.mus, 0.35);
+    this.T({ f: f / 2, dur: 0.5, type: 'triangle', peak: 0.025, a: 0.01, bus: this.mus, verb: 0.3 });
+    if (h === 0) this.Nz({ type: 'lowpass', f: 250, to: 2200, q: 0.8, dur: 0.5, peak: 0.12, a: 0.05, buf: this.brownBuf }); // the gas catching
+  }
+  // a section of the chain just went dark: one descending tone
+  cutTone(n = 1) {
+    if (!this.ctx || !this.gate('cutTone', 0.4)) return;
+    const k = Math.min(1, 0.5 + n * 0.08);
+    this.T({ f: 466, to: 116, slide: 1.1, dur: 1.2, type: 'sawtooth', peak: 0.04 * k, a: 0.02, lp: 1400, bus: this.mus, verb: 0.45 });
+    this.T({ f: 440, to: 110, slide: 1.1, dur: 1.2, type: 'triangle', peak: 0.05 * k, a: 0.02, bus: this.mus, verb: 0.45 });
+    this.Nz({ type: 'lowpass', f: 900, to: 120, dur: 0.9, peak: 0.08 * k, a: 0.05, buf: this.brownBuf });
+  }
   plant() {
     this.metal(this.r(150, 165), 0.14, 0.35, 0, [1, 2.4, 3.9]); // iron post hits the cobbles
     this.Nz({ type: 'lowpass', f: 600, to: 120, dur: 0.15, peak: 0.12, buf: this.brownBuf });

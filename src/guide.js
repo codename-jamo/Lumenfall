@@ -8,6 +8,7 @@
 import { DATA } from './data.js';
 import { levelAt, DIM, LIT, BLAZING } from './light.js';
 import { computeStats } from './run.js';
+import { relightCost } from './player.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -19,20 +20,27 @@ const key = (G, desk, tch) => (touch(G) ? tch : desk);
 // Reclaim order: leave the Hearth -> oil drains in the dark -> relight a lamp that touches your light (the chain) ->
 // burn the first Murk -> plant a lamp to bridge a gap -> save a house -> the first surge -> the beacon.
 const off = (G) => G.phase !== 'walk';
+const linkedLights = (G) => G.chain.nodes.filter((n) => n.connected && (n.kind === 'street' || n.kind === 'lamp')).length;
 const STEPS = [
   { id: 'leave', text: (G) => key(G, 'This is the HEARTH, the last light in the city. WASD to walk, mouse to look: walk out into the dark.', 'This is the HEARTH, the last light. Left thumb to walk, drag right to look: walk out into the dark.'),
     done: (G) => G.player.inMurk || off(G) },
   { id: 'oil', text: () => 'Out here your oil DRAINS: watch the ring round your feet shrink. Your ring is your oil and your health. Connected light refills it.',
     done: (G, T) => T.stepT > 6 || G.player.oil < G.stats0.maxOil * 0.85 || off(G) },
-  { id: 'relight', text: (G) => key(G, 'Hold E at a dead street lamp near the light. If its ring touches the Hearth\u2019s ring it joins the CHAIN: it burns steady and refills your oil.', 'Hold USE at a dead street lamp near the light. If its ring touches the Hearth\u2019s ring it joins the CHAIN: it burns steady and refills your oil.'),
+  { id: 'relight', text: (G) => key(G, `Hold E at a dead street lamp near the light. Relighting costs ${relightCost(G)} oil. If its ring touches the Hearth\u2019s ring it joins the CHAIN: it burns steady and refills your oil.`, `Hold USE at a dead street lamp near the light. Relighting costs ${relightCost(G)} oil. If its ring touches the Hearth\u2019s ring it joins the CHAIN: it burns steady and refills your oil.`),
     done: (G) => G.world.streetLamps.some((l) => l.lit && l.connected) || off(G) },
   { id: 'beam', text: (G) => key(G, 'Murk! Hold LEFT MOUSE (or Space) to burn it with your lantern beam.', 'Murk! Hold BEAM to burn it with your lantern beam.'),
     done: (G) => G.stats.kills > 0 || off(G) },
   { id: 'plant', text: (G) => key(G, `Some lamp posts are broken: gaps in the chain. RIGHT CLICK or Q plants a lamp (you carry ${G.player.lamps}). Plant where the ring at your feet turns AMBER: it links to the chain.`, `Some lamp posts are broken: gaps in the chain. LAMP plants a lamp (you carry ${G.player.lamps}). Plant where the ring turns AMBER: it links to the chain.`),
     done: (G) => G.lamps.some((l) => l.connected) || G.player.lamps <= 0 || off(G) },
-  { id: 'house', text: (G) => key(G, 'Dark windows (\u25C7 on the map): hold E at the door lantern. A saved house = full oil, +1 lamp, and a strong light in your chain.', 'Dark windows (\u25C7 on the map): hold USE at the door lantern. A saved house = full oil, +1 lamp, and a strong light in your chain.'),
+  { id: 'grow', text: (G) => `Push the chain out along a street: relight lamps one after another (${linkedLights(G)} of 4 linked). Each costs ${relightCost(G)} oil; connected light pays it back.`,
+    done: (G) => linkedLights(G) >= 4 || off(G) },
+  { id: 'cut', text: (G, T) => (T.cutDone ? DATA.guide.tutCut : 'A SNUFFER! It puts out the lamp whose loss cuts off the most of your chain (teal tether). Watch what happens.'),
+    done: (G, T) => T.cutSkip || off(G) || (T.cutDone && G.chain.cutCount === 0 && T.stepT > 3) || T.stepT > 45 },
+  { id: 'loop', text: (G) => `LOOPS PROTECT. A light with two ways home can\u2019t be cut off by one break: solid bright links are looped, thin flickering ones are a single thread. Close a loop round a block (${G.chain.looped} lights looped).`,
+    done: (G, T) => G.chain.looped >= 4 || T.stepT > 30 || off(G) },
+  { id: 'house', text: (G) => key(G, 'Dark windows (\u25C7 on the map): hold E at the door lantern. A saved house = full oil, +1 lamp, and once your chain reaches it, an ANCHOR: a second Hearth for your chain tonight.', 'Dark windows (\u25C7 on the map): hold USE at the door lantern. A saved house = full oil, +1 lamp, and once your chain reaches it, an ANCHOR: a second Hearth for your chain.'),
     done: (G) => G.stats.saved > 0 || off(G) },
-  { id: 'surge', text: () => 'A SURGE is coming (teal marker at the screen edge). The Murk rolls out of the dark at your furthest lamps. Burn them, or relight what they snuff.',
+  { id: 'surge', text: () => 'A SURGE is coming (teal marker at the screen edge). The lamp it will hit is ringed in teal: get there, burn them, or relight what they snuff.',
     done: (G, T) => T.surgeDone || off(G) },
   { id: 'beacon', text: (G) => key(G, 'Push your chain to the beacon (\u2737 on the map). It only fills while connected: hold E to light it, then hold its ring ~30 s. That ends the night.', 'Push your chain to the beacon (\u2737 on the map). It only fills while connected: hold USE, then hold its ring ~30 s.'),
     done: (G) => off(G) },
@@ -51,7 +59,7 @@ export function startTutorial(G) {
 // true while night 1's normal spawning is held back
 export const tutorialHolds = (G) => !!(G.tut && !G.tut.pressure);
 
-export function updateTutorial(G, dt, spawnFirst) {
+export function updateTutorial(G, dt, spawnFirst, spawnCutter) {
   const T = G.tut;
   if (!T || G.night !== 0) return;
   T.t += dt; T.stepT += dt;
@@ -64,8 +72,16 @@ export function updateTutorial(G, dt, spawnFirst) {
     T.i++; T.stepT = 0; s = STEPS[T.i];
     // the first surge comes when it is taught
     if (s && s.id === 'surge') { T.surgeOk = true; G.surge.force(G); }
+    // the taught cut: a Snuffer rises beside a middle link (the lamp whose loss cuts off the most) and snuffs it
+    if (s && s.id === 'cut') {
+      const mid = G.chain.nodes.filter((n) => n.connected && (n.kind === 'street' || n.kind === 'lamp') && (n.obj.cutValue || 0) > 0)
+        .sort((a, b) => (b.obj.cutValue || 0) - (a.obj.cutValue || 0))[0];
+      if (mid && spawnCutter) { T.cutter = spawnCutter(mid.obj); T.cutLamp = mid.obj; } else T.cutSkip = true;
+    }
   }
   if (!s) { endTutorial(G); return; }
+  if (s.id === 'cut' && !T.cutDone && T.cutLamp && (T.cutLamp.lit === false || (T.cutLamp.kind === 'planted' && !G.lamps.includes(T.cutLamp)))) T.cutDone = true;
+  if (s.id === 'cut' && T.cutDone && !T.cutCaptioned) { T.cutCaptioned = true; G.ui.caption(DATA.guide.tutCut, 'tut:cutCaption'); }
   if (!T.surgeOk && T.t > H + 90) T.surgeOk = true;
   T.cur = s.id;
   // the first enemy only appears after the first relight; keep one around until the player has burned one
@@ -73,7 +89,7 @@ export function updateTutorial(G, dt, spawnFirst) {
     const alive = G.enemies.some((e) => !e.dead);
     if (!alive) { T.foeT -= dt; if (T.foeT <= 0) { T.foeT = 4; spawnFirst(); } }
   }
-  G.ui.sticky = s.text(G);
+  G.ui.sticky = s.text(G, T);
 }
 
 export function endTutorial(G) {
@@ -88,15 +104,20 @@ export function endTutorial(G) {
 // the band under your feet (own glow + beam included; alone they are only Lit)
 export function feetState(G) { const P = G.player; return levelAt(G, P.x, P.z); }
 
+// The live chip answers two questions: is my oil refilling or draining (arrow + tint), and is this a burst zone
+// (Blazing: beam x3, kills burst)? The Dim/Lit names live in the pause field guide.
 export function chipInfo(G, st) {
-  const C = DATA.guide.chip, P = G.player, cl = P.connLevel || 0;
-  if (cl === BLAZING) return { cls: 'blazing', word: 'Blazing', line: C.blazing };
-  if (st === BLAZING) return { cls: 'blazing', word: 'Blazing', line: 'Two lights overlap: beam x3, kills burst.' };
-  if (cl === LIT) return { cls: 'lit', word: 'Lit', line: C.litWorld };
-  if (cl === DIM) return { cls: 'dim', word: 'Dim', line: C.dimWorld };
-  if (P.inCut) return { cls: 'cut', word: 'Cut off', line: C.litCut };
-  if (st === LIT || st === DIM) return { cls: 'murk', word: 'Murk', line: C.litOwn };
-  return { cls: 'murk', word: 'Dark', line: C.murk };
+  const C = DATA.guide.chip, P = G.player, cl = P.connLevel || 0, r = P.oilRate || 0;
+  const burst = st === BLAZING || cl === BLAZING;
+  if (G.phase === 'boss' || G.phase === 'bossIntro') {
+    if (r <= 0.05) return { cls: 'hold', arrow: '\u25A0', word: 'Holding', line: C.boss, burst };
+  }
+  if (r > 0.05) {
+    if (P.oil >= G.stats0.maxOil - 0.01) return { cls: 'full', arrow: '\u25CF', word: 'Full', line: C.full, burst };
+    return { cls: 'up', arrow: '\u25B2', word: 'Refilling', line: cl === BLAZING ? C.upFast : C.up, burst };
+  }
+  if (r < -0.05) return P.inCut ? { cls: 'cut', arrow: '\u25BC', word: 'Draining', line: C.cut, burst } : { cls: 'down', arrow: '\u25BC', word: 'Draining', line: C.down, burst };
+  return { cls: 'hold', arrow: '\u25A0', word: 'Holding', line: C.hold, burst };
 }
 
 export function updateGuide(G, dt) {

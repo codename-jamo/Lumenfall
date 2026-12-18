@@ -224,3 +224,21 @@ body.touch #chip { bottom: auto; top: 112px; left: 10px; max-width: 46vw; font-s
 
 /* pause: the district map */
 .fg-map canvas { width: 100%; max-width: 300px; aspect-ratio: 1; display: block; margin: 4px auto 8px; border-radius: 4px; }
+
+/* ---------- v6: two-answer light chip, burst zone, oil spent, denied relight, map setting ---------- */
+#chip #chiparrow { flex: none; width: 20px; text-align: center; font-size: 15px; font-family: Georgia, serif; }
+#chip.chip-up #chiparrow, #chip.chip-up b { color: #ffd98a; }
+#chip.chip-full #chiparrow, #chip.chip-full b { color: #fff0c8; }
+#chip.chip-hold #chiparrow, #chip.chip-hold b { color: #d8c49a; }
+#chip.chip-down #chiparrow, #chip.chip-down b { color: #8ff7e4; }
+#chip.chip-cut #chiparrow, #chip.chip-cut b { color: #5fd3c4; }
+#chip.chip-down, #chip.chip-cut { border-color: rgba(95, 211, 196, 0.55); }
+#burst { position: absolute; left: 18px; bottom: 62px; padding: 5px 12px; border-radius: 4px; font-family: "Cinzel", Georgia, serif;
+  font-weight: 700; font-size: 13px; color: #2a1a08; background: #ffe6a6; box-shadow: 0 0 14px #ffe6a6; letter-spacing: 0.06em; }
+#burst small { font-family: Georgia, serif; font-weight: 400; font-size: 11px; letter-spacing: 0; text-transform: none; margin-left: 6px; }
+#oilspent { position: absolute; left: 22px; bottom: 96px; color: #8ff7e4; font: 600 15px Georgia, serif; opacity: 0; pointer-events: none;
+  text-shadow: 0 0 6px #000; }
+#interact.denied #intring { stroke: #5fd3c4; }
+#interact.denied .lbl { color: #8ff7e4; }
+body.touch #burst { bottom: auto; top: 150px; left: 10px; font-size: 11px; }
+body.touch #oilspent { bottom: auto; top: 180px; left: 12px; }

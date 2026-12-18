@@ -39,6 +39,7 @@ export class Surges {
   force(G) { if (!this.cur) this.nextT = Math.min(this.nextT, DATA.surge.warn); void G; }
 
   update(G, dt) {
+    this.G = G;
     if (!this.night) return;
     const SD = DATA.surge;
     if (G.phase === 'walk' && !this.cur) {
@@ -64,6 +65,7 @@ export class Surges {
       }
       const want = s.phase === 'warn' ? Math.min(1, s.t / 2) : s.front >= s.len - 0.5 || s.t > SD.warn + 14 ? 0 : 1;
       s.alpha += (want - s.alpha) * Math.min(1, dt * 1.5);
+      this.drawTarget(G, s);
     }
     // intensity: how close the current surge is to you (choir, fog)
     let k = 0;
@@ -76,11 +78,31 @@ export class Surges {
     this.intensity += (k - this.intensity) * Math.min(1, dt * 2);
   }
 
+  // the telegraph: which light (and its links) this surge will hit. A pulsing teal ring + pillar on the lamp, its links
+  // pulsing teal. Strong during the warning, faint while the wave rolls, gone once the lamp is out.
+  drawTarget(G, s) {
+    const o = s.target.obj;
+    if (s.target.kind === 'hearth' || o.lit === false || (o.kind === 'planted' && !G.lamps.includes(o))) return;
+    const fx = G.fx, warn = s.phase === 'warn', p = 0.5 + 0.5 * Math.sin(G.time * (warn ? 9 : 5));
+    const a = warn ? 0.6 + 0.4 * p : 0.35 + 0.2 * p;
+    const x = s.target.x, z = s.target.z, y = s.target.y || 3;
+    fx.groundArc(x, z, 1.4 + 0.5 * p, G.time * 1.5, Math.PI, 0.3, 0.37, 0.95, 0.88, a, 10, 0.07);
+    fx.groundArc(x, z, 2.6 + 0.6 * (1 - p), -G.time, Math.PI, 0.16, 0.37, 0.95, 0.88, a * 0.6, 16, 0.07);
+    if (warn) fx.dashLine(x, 0.1, z, x, y + 3.5, z, 0.24, 0.45, 1, 0.92, a, 0.5, -G.time * 4, false);
+    for (const L of G.chain.links) {
+      if (!L[2] || (L[0].obj !== o && L[1].obj !== o)) continue;
+      fx.dashLine(L[0].x, 0.065, L[0].z, L[1].x, 0.065, L[1].z, 0.28, 0.37, 0.95, 0.88, a * 0.9, 0.3, G.time * 3, true);
+    }
+  }
+
   pickTarget(G) {
     const fr = G.chain.frontier;
     if (!fr.length) return { obj: G.world.hearth, x: G.world.hearth.x, z: G.world.hearth.z, kind: 'hearth' };
-    const k = Math.min(3, fr.length), nd = fr[Math.floor(G.rng() * k)];
-    return { obj: nd.obj, x: nd.x, z: nd.z, kind: nd.kind };
+    // one of the furthest few connected lamps, weighted toward the ones whose loss would cut off the most (thin lines pay)
+    const SD = DATA.surge, k = Math.min(SD.targetPool, fr.length), w = {};
+    for (let i = 0; i < k; i++) w[i] = 1 + SD.cutWeight * (fr[i].obj.cutValue || 0);
+    const nd = fr[Number(G.rng.weighted(w))];
+    return { obj: nd.obj, x: nd.x, z: nd.z, kind: nd.kind, y: nd.kind === 'street' ? 3.4 : 2.4 };
   }
 
   announce(G) {
@@ -139,7 +161,9 @@ export class Surges {
   // marker for the UI: where it comes from, and whether it is still a warning
   marker() {
     const s = this.cur; if (!s) return null;
-    return { x: s.ox + s.dx * s.front, z: s.oz + s.dz * s.front, warn: s.phase === 'warn', t: Math.max(0, DATA.surge.warn - s.t), tx: s.target.x, tz: s.target.z };
+    const G = this.G, o = s.target.obj, alive = !(o.lit === false || (o.kind === 'planted' && G && !G.lamps.includes(o)));
+    return { x: s.ox + s.dx * s.front, z: s.oz + s.dz * s.front, warn: s.phase === 'warn', t: Math.max(0, DATA.surge.warn - s.t), tx: s.target.x, tz: s.target.z,
+      targetKind: s.target.kind, targetAlive: alive, targetCut: o.cutValue || 0 };
   }
 
   sync(G) {
