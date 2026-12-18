@@ -10,7 +10,7 @@ import { spawnEnemy, clearEnemies } from './enemies.js';
 import { removeLamp, relightStreetLamp } from './lamps.js';
 import { applyMeta, tallyNight, dailySeed } from './meta.js';
 import { loseHouse } from './houses.js';
-import { makePlayer, glowRadii } from './player.js';
+import { makePlayer, glowRadii, KEEP } from './player.js';
 import { startTutorial, updateTutorial, tutorialHolds, endTutorial } from './guide.js';
 
 export function baseStats() {
@@ -37,20 +37,47 @@ export function computeStats(cardIds) {
   return s;
 }
 
+// Each player's stats: their own cards plus every shared-effect card anyone took (co-op; solo = computeStats(G.cards)).
+export function computeAllStats(G) {
+  const Ps = G.players;
+  for (const P of Ps) {
+    const ids = P.cards.slice();
+    for (const O of Ps) if (O !== P) for (const id of O.cards) { const c = DATA.cards.find((x) => x.id === id); if (c && c.shared) ids.push(id); }
+    P.stats0 = computeStats(ids);
+  }
+  G.stats0 = G.player.stats0;
+}
+
+// The players: solo = one; co-op = G.roster [{id, name, color, remote, replica, peer}] set up by net.js.
+// G.player / G.beam / G.stats0 / G.cards / G.unlockedLamps are the LOCAL player's (main.js swaps them to each player
+// in turn while the host simulates that player).
+function makePlayers(G) {
+  const roster = G.roster && G.coop ? G.roster : [{ id: 0 }];
+  const C = DATA.coop;
+  G.players = roster.map((r) => {
+    const P = makePlayer();
+    P.id = r.id; P.name = r.name || C.names[r.id % C.names.length]; P.color = r.color || C.colors[r.id % C.colors.length];
+    P.remote = !!r.remote; P.replica = !!r.replica; P.peer = r.peer;
+    P.cards = []; P.unlocked = ['lamp']; P.beam.P = P;
+    return P;
+  });
+  G.local = G.players.find((P) => P.id === (G.localId || 0)) || G.players[0];
+  G.player = G.local; G.beam = G.local.beam; G.cards = G.local.cards; G.unlockedLamps = G.local.unlocked;
+  G.coopScale = 1 + DATA.coop.scalePerExtraPlayer * (G.players.length - 1);
+}
+
 export function newRun(G, seed) {
   G.seed = seed;
-  // Ledger perks + Murk Pacts: DATA overrides, restored and re-applied every run (none in #test mode)
+  // Ledger perks + Murk Pacts: DATA overrides, restored and re-applied every run (none in #test mode or co-op)
   G.meta = applyMeta(G);
   G.daily = seed === dailySeed();
   G.runLog = { saved: [], lost: [] }; G.metaRecorded = false;
   G.rng = makeRng(hashSeed(seed, 'run'));
   G.night = 0;
-  G.cards = [];
-  G.unlockedLamps = ['lamp'];
-  G.stats0 = computeStats(G.cards);
+  makePlayers(G);
+  computeAllStats(G);
   G.stats = { saved: 0, lost: 0, kills: 0, bursts: 0, crits: 0, overheats: 0, lampsRelit: 0, lampsPlanted: 0, damageTaken: 0, time: 0,
     surges: 0, surgeSnuffed: 0, guttered: 0, reclaimedMax: 0 };
-  G.player = makePlayer();
   startNight(G, 0);
 }
 
@@ -71,13 +98,18 @@ export function startNight(G, idx) {
   G.chain = makeChain();
   G.pickups = []; G.hearthLampT = 0;
   G.surge.reset(N);
-  const P = G.player, H = G.world.hearth;
-  const keepType = P.lampType;
-  Object.assign(P, makePlayer());
-  P.x = H.x + 1.5; P.z = H.z + 4.2; P.yaw = Math.PI; // just north of the brazier, facing north into the district
-  P.lampType = G.unlockedLamps.includes(keepType) ? keepType : 'lamp';
-  P.oil = G.stats0.maxOil; P.lamps = G.stats0.maxLamps;
-  [P.glowR, P.litR] = glowRadii(P, G.stats0);
+  const H = G.world.hearth;
+  for (const P of G.players) {
+    const keepType = P.lampType, keep = {};
+    for (const k of KEEP) if (P[k] !== undefined) keep[k] = P[k];
+    Object.assign(P, makePlayer(), keep);
+    const off = G.players.length > 1 ? DATA.coop.spawn[P.id % DATA.coop.spawn.length] : [1.5, 4.2];
+    P.x = H.x + off[0]; P.z = H.z + off[1]; P.yaw = Math.PI; // just north of the brazier, facing north into the district
+    P.lampType = P.unlocked.includes(keepType) ? keepType : 'lamp';
+    P.oil = P.stats0.maxOil; P.lamps = P.stats0.maxLamps;
+    [P.glowR, P.litR] = glowRadii(P, P.stats0);
+  }
+  G.beam = G.player.beam;
   G.nightStats = { saved: 0, lost: 0, houses: G.world.houses.length, time: 0, reclaimed: 0 };
   G.spawnT = N.spawn.firstDelay; G.waveT = 0; G.phase = 'walk'; G.phaseT = 0; G.inStandRing = false;
   G.standBells = 0; G.beaconHinted = false; G.murkDebt = 0; G.murkT = 0;
@@ -91,6 +123,8 @@ export function startNight(G, idx) {
   G.audio.nightStart();
   startTutorial(G);
   if (!G.tut) G.ui.hint(DATA.hints.move, 'move');
+  // co-op: night 1 is never the taught street; a few short captions instead
+  if (G.coop && idx === 0) for (const c of DATA.coop.captions) G.ui.caption(c, null);
 }
 
 export function startStand(G) {
@@ -98,7 +132,7 @@ export function startStand(G) {
   G.phase = 'stand'; G.phaseT = 0;
   const b = G.world.beacon; b.progress = 0.001;
   G.world.glass.setAttr('aState', b.part, [4]);
-  G.player.lamps = Math.max(G.player.lamps, Math.min(G.stats0.maxLamps, G.player.lamps + 1));
+  for (const P of G.players) P.lamps = Math.max(P.lamps, Math.min(P.stats0.maxLamps, P.lamps + 1));
   G.waveT = 1.5;
   // every household a Snuffer took this night comes back as Murk at the stand
   G.murkDebt = G.nightStats.lost * DATA.houses.lostExtraEnemies; G.murkT = 3;
@@ -134,7 +168,7 @@ function finishStand(G) {
 
 // A dark, reachable spot at path distance [minD, maxD] from (x, z). opts.notReclaimed keeps it off your chain's ground.
 export function spotByPath(G, x, z, minD, maxD, opts = {}) {
-  const W = G.world, nav = W.nav, P = G.player;
+  const W = G.world, nav = W.nav, Ps = G.players || [G.player];
   const dist = fieldTo(nav, x, z, G.time, 0.5);
   const c0 = nearestWalkable(nav, x, z), i0 = c0 % nav.n, j0 = Math.floor(c0 / nav.n);
   let fallback = null;
@@ -144,7 +178,9 @@ export function spotByPath(G, x, z, minD, maxD, opts = {}) {
     const c = j * nav.n + i, d = dist[c];
     if (d === 65535 || d < minD || d > maxD) continue;
     const sx = cellX(nav, c), sz = cellZ(nav, c);
-    if (Math.hypot(sx - P.x, sz - P.z) < Math.max(opts.minFromPlayer || 0, P.glowR + 1.5)) continue;
+    let near = false;
+    for (const P of Ps) if (P.state !== 'out' && Math.hypot(sx - P.x, sz - P.z) < Math.max(opts.minFromPlayer || 0, P.glowR + 1.5)) { near = true; break; }
+    if (near) continue;
     if (worldLevelAt(G, sx, sz) !== DARK) continue;
     if (opts.notReclaimed && reclaimedAt(G, sx, sz)) { fallback = fallback || [sx, sz]; continue; }
     return [sx, sz];
@@ -154,24 +190,34 @@ export function spotByPath(G, x, z, minD, maxD, opts = {}) {
 
 function aliveCount(G) { let n = 0; for (const e of G.enemies) if (!e.dead && !e.surge) n++; return n; }
 const lerp = (a, b, t) => a + (b - a) * t;
-export function depthOf(G) {
-  const W = G.world, P = G.player;
+export function depthOf(G, P = G.player) {
+  const W = G.world;
   return Math.max(0, Math.min(1, Math.hypot(P.x - W.hearth.x, P.z - W.hearth.z) / (W.E * 0.85)));
 }
 
+// Murk spawn around one standing lamplighter (co-op: a random one each time; solo: you, no extra random draw)
+function spawnAnchor(G) {
+  const Ps = G.players;
+  if (!Ps || Ps.length < 2) return G.player;
+  const up = Ps.filter((P) => P.alive);
+  return up.length ? up[Math.floor(G.rng() * up.length)] : G.player;
+}
+
 export function updateRun(G, dt) {
-  const P = G.player, W = G.world, N = DATA.nights[G.night];
+  const W = G.world, N = DATA.nights[G.night], K = G.coopScale || 1;
+  let P = G.player;
   G.phaseT += dt;
   if (['walk', 'stand', 'boss', 'bossIntro'].includes(G.phase)) { G.stats.time += dt; G.nightStats.time += dt; }
 
   if (G.phase === 'walk') {
     // roaming Murk: more often, more at once and tougher the deeper you are; slower while you stand in connected light
-    const S = N.spawn, dp = depthOf(G);
     const held = tutorialHolds(G);
     if (!held) G.spawnT -= dt;
     if (G.spawnT <= 0) {
+      P = spawnAnchor(G);
+      const S = N.spawn, dp = depthOf(G, P);
       G.spawnT = lerp(S.interval[0], S.interval[1], dp) * (P.inMurk ? 1 : DATA.murk.connectedSlow) * G.rng.range(0.75, 1.25);
-      if (aliveCount(G) < Math.round(lerp(S.maxAlive[0], S.maxAlive[1], dp))) {
+      if (aliveCount(G) < Math.round(lerp(S.maxAlive[0], S.maxAlive[1], dp) * K)) {
         const w = {}; for (const k in S.weights[0]) w[k] = lerp(S.weights[0][k], S.weights[1][k], dp);
         let type = G.rng.weighted(w);
         // erosion has a ceiling: at most murk.maxSnuffers roaming Snuffers at once (the rest come as Wisps)
@@ -194,7 +240,7 @@ export function updateRun(G, dt) {
     // no soft-lock: while you carry no lamps and none is waiting at the Hearth, the Hearth kindles a spare (a pickup on its square)
     const H = W.hearth, HS = DATA.hearth;
     const waiting = G.pickups.some((p) => p.from === 'hearth');
-    if (P.lamps === 0 && !waiting) {
+    if (G.players.some((Q) => Q.lamps === 0) && !waiting) {
       G.hearthLampT = (G.hearthLampT || 0) + dt;
       if (G.hearthLampT >= HS.spareLampEvery) {
         G.hearthLampT = 0;
@@ -209,7 +255,7 @@ export function updateRun(G, dt) {
     G.spawnT -= dt;
     if (G.spawnT <= 0) {
       G.spawnT = S.interval * G.rng.range(0.75, 1.25);
-      if (aliveCount(G) < S.maxAlive) {
+      if (aliveCount(G) < Math.round(S.maxAlive * K)) {
         const spot = spotByPath(G, W.beacon.x, W.beacon.z, 13, 24);
         if (spot) {
           const type = G.rng.weighted(S.weights), pack = DATA.enemies[type].pack, n = pack ? G.rng.int(pack[0], pack[1]) : 1;
@@ -244,7 +290,9 @@ export function updateRun(G, dt) {
     }
     G.inStandRing = Math.hypot(P.x - b.x, P.z - b.z) < DATA.beacon.standRadius;
     G.beaconLinked = !!b.connected;
-    if (G.inStandRing && G.beaconLinked) b.progress = Math.min(1, b.progress + dt / N.stand.duration);
+    // co-op: any standing lamplighter inside the ring holds it
+    const held = G.players.length < 2 ? G.inStandRing : G.players.some((Q) => Q.alive && Math.hypot(Q.x - b.x, Q.z - b.z) < DATA.beacon.standRadius);
+    if (held && G.beaconLinked) b.progress = Math.min(1, b.progress + dt / N.stand.duration);
     const bells = Math.floor(b.progress * 6);
     if (bells > G.standBells) { G.standBells = bells; G.audio.beaconBell(bells); }
     if (b.progress >= 1) finishStand(G);
@@ -262,7 +310,9 @@ export function updateRun(G, dt) {
       G.ui.hint(DATA.hints.boss, 'boss', true);
       G.waveT = 6; G.bossLampT = 0;
       // the lit lighthouse hands you a full set of lamps: you'll need them for Blazing light
-      if (G.player.lamps < G.stats0.maxLamps) { G.player.lamps = G.stats0.maxLamps; G.ui.toast('The lighthouse refills your lamps', 'good'); }
+      let refilled = false;
+      for (const Q of G.players) if (Q.lamps < Q.stats0.maxLamps) { Q.lamps = Q.stats0.maxLamps; refilled = true; }
+      if (refilled) G.ui.toast('The lighthouse refills your lamps', 'good');
     }
   } else if (G.phase === 'boss') {
     const boss = G.enemies.find((e) => e.type === 'lampEater');
@@ -275,13 +325,15 @@ export function updateRun(G, dt) {
       G.bossLampT = (G.bossLampT || 0) + dt;
       if (G.bossLampT >= DATA.beacon.lighthouseLampEvery) {
         G.bossLampT = 0;
-        if (G.player.lamps < G.stats0.maxLamps) { G.player.lamps++; G.ui.toast('The lighthouse hands you a lamp', 'good'); }
+        let handed = false;
+        for (const Q of G.players) if (Q.lamps < Q.stats0.maxLamps) { Q.lamps++; handed = true; }
+        if (handed) G.ui.toast('The lighthouse hands you a lamp', 'good');
       }
       G.waveT -= dt;
       const A = N.bossAdds;
       if (A && G.waveT <= 0) {
         G.waveT = A.interval * G.rng.range(0.8, 1.2);
-        if (aliveCount(G) < A.maxAlive + 1) { const sp = spotByPath(G, W.beacon.x, W.beacon.z, 10, 20); if (sp) spawnEnemy(G, G.rng.weighted(A.weights), sp[0], sp[1]); }
+        if (aliveCount(G) < Math.round(A.maxAlive * K) + 1) { const sp = spotByPath(G, W.beacon.x, W.beacon.z, 10, 20); if (sp) spawnEnemy(G, G.rng.weighted(A.weights), sp[0], sp[1]); }
       }
     }
   } else if (G.phase === 'snuffed') {
@@ -308,16 +360,18 @@ export function draftSize(G) {
     allSaved: ns.houses > 0 && ns.saved >= ns.houses };
 }
 
-export function draftChoices(G) {
+// co-op: each player drafts from their own cards (same size for everyone); player 0's draws match solo
+export function draftChoices(G, P = G.player) {
   const D = DATA.dawn;
   const { share, n, allSaved } = draftSize(G);
+  const cards = P.cards || G.cards, unlocked = P.unlocked || G.unlockedLamps;
   const pool = DATA.cards.filter((c) => {
-    const taken = G.cards.filter((x) => x === c.id).length;
+    const taken = cards.filter((x) => x === c.id).length;
     if (taken >= (c.max || 1)) return false;
-    if (c.unlock && G.unlockedLamps.includes(c.unlock)) return false;
+    if (c.unlock && unlocked.includes(c.unlock)) return false;
     return true;
   });
-  const rng = makeRng(hashSeed(G.seed, 'draft', G.night, G.cards.length));
+  const rng = P.id ? makeRng(hashSeed(G.seed, 'draft', G.night, cards.length, P.id)) : makeRng(hashSeed(G.seed, 'draft', G.night, cards.length));
   const out = [];
   while (out.length < n && pool.length) {
     const w = {};
@@ -332,8 +386,8 @@ export function draftChoices(G) {
   return out;
 }
 
-export function takeCard(G, card) {
-  G.cards.push(card.id);
-  if (card.unlock && !G.unlockedLamps.includes(card.unlock)) { G.unlockedLamps.push(card.unlock); G.player.lampType = card.unlock; }
-  G.stats0 = computeStats(G.cards);
+export function takeCard(G, card, P = G.player) {
+  P.cards.push(card.id);
+  if (card.unlock && !P.unlocked.includes(card.unlock)) { P.unlocked.push(card.unlock); P.lampType = card.unlock; }
+  computeAllStats(G);
 }

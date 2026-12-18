@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { DATA } from './data.js';
 import { enemyMaterial } from './shaders.js';
-import { sample, beamReaches, BLAZING, DARK, DIM, LIT } from './light.js';
+import { sample, beamsReaching, BLAZING, DARK, DIM, LIT } from './light.js';
 import { clampWalkable } from './world.js';
 import { fieldTo, stepAlong, clearLine } from './nav.js';
 import { paint, merge, place, angleWrap } from './util.js';
@@ -74,6 +74,7 @@ export function spawnEnemy(G, type, x, z) {
     flash: 0, rise: 0, dead: false, deadT: 0, state: 'approach', t: 0, cd: 0, critCd: 0, beamed: false, beamedT: 0,
     slowT: 0, yaw: 0, scale: 1, target: null, snuffT: 0, retarget: 0, seed: G.rng(), lastHitSnd: 0,
   };
+  e.id = G.enemyUid = (G.enemyUid || 0) + 1; // co-op snapshots name enemies by id
   if (type === 'lampEater') { e.scale = 1; e.state = 'approach'; e.spawnT = D.spawnWispEvery; }
   G.enemies.push(e);
   G.fx.puff(x, 0.3, z, type === 'lampEater' ? 30 : 6, type === 'lampEater' ? 3 : 1.4, true, 1.2);
@@ -112,7 +113,8 @@ function killEnemy(G, e, source, lvl) {
   G.audio.enemyDie(e.type);
   // fling the corpse away from the lantern (it dissolves while drifting)
   if (source === 'beam' || source === 'burst') {
-    const ox = source === 'beam' ? G.beam.ox : (e.burstX ?? e.x), oz = source === 'beam' ? G.beam.oz : (e.burstZ ?? e.z);
+    const bm = e.lastBeam || G.beam;
+    const ox = source === 'beam' ? bm.ox : (e.burstX ?? e.x), oz = source === 'beam' ? bm.oz : (e.burstZ ?? e.z);
     const dx = e.x - ox, dz = e.z - oz, d = Math.hypot(dx, dz) || 1;
     e.px += dx / d * DATA.beam.killKnock / e.D.mass; e.pz += dz / d * DATA.beam.killKnock / e.D.mass;
   }
@@ -199,11 +201,22 @@ function snuffGoal(G, l) {
   G.ui.toast('The surge snuffed a lamp', 'bad');
 }
 
+// Who an enemy goes for: the nearest lamplighter still standing (co-op); solo: you.
+function targetOf(G, e) {
+  const Ps = G.players;
+  if (!Ps || Ps.length < 2) return G.player;
+  let best = null, bd = Infinity;
+  for (const P of Ps) { if (!P.alive) continue; const d = (P.x - e.x) ** 2 + (P.z - e.z) ** 2; if (d < bd) { bd = d; best = P; } }
+  return best || G.player;
+}
+
 export function updateEnemies(G, dt) {
-  const P = G.player, st = G.stats0, beam = G.beam;
+  const st0 = G.stats0;
   const list = G.enemies;
   for (let i = list.length - 1; i >= 0; i--) {
     const e = list[i];
+    const P = targetOf(G, e);
+    let st = st0, beam = G.beam;
     e.t += dt;
     if (e.dead) {
       e.deadT += dt;
@@ -218,14 +231,18 @@ export function updateEnemies(G, dt) {
     e.rise = Math.min(1, e.rise + dt / 0.7);
     const smp = sample(G, e.x, e.z, D.radius);
     e.lvl = smp.level;
-    e.beamed = e.rise >= 0.5 && beamReaches(G, e.x, e.z, D.radius * 0.8);
+    const bms = e.rise >= 0.5 ? beamsReaching(G, e.x, e.z, D.radius * 0.8) : [];
+    e.beamed = bms.length > 0;
+    let nb = bms.length;
     e.critCd -= dt; e.cd -= dt;
     e.gutter = Math.max(0, (e.gutter || 0) - dt);
     const guttering = e.gutter > 0;
 
     // ---- light effects
     let slow = 1;
-    if (e.beamed) {
+    // each beam on it sears it (co-op: two lanterns on one Murk = twice the sear); its owner's cards count
+    for (let bi = 0; bi < nb; bi++) {
+      beam = bms[bi]; st = (beam.P && beam.P.stats0) || st0; e.lastBeam = beam;
       e.beamedT = 0.4;
       const pre = e.lvl;
       if (pre === BLAZING && e.critCd <= 0) {
@@ -234,10 +251,10 @@ export function updateEnemies(G, dt) {
         G.audio.crit();
         G.stats.crits++;
         damageEnemy(G, e, DATA.beam.critPop, 'beam');
-        if (e.dead) continue;
+        if (e.dead) break;
       }
       damageEnemy(G, e, st.beamDps * dt, 'beam');
-      if (e.dead) continue;
+      if (e.dead) break;
       slow = e.type === 'lampEater' ? 0.8 : st.beamSlow;
       const dx = e.x - beam.ox, dz = e.z - beam.oz, d = Math.hypot(dx, dz) || 1;
       // focus: 0 at the cone's edge, 1 dead centre. A centred beam shoves much harder.
@@ -247,8 +264,11 @@ export function updateEnemies(G, dt) {
       const push = st.beamPush / D.mass * (e.type === 'lampEater' ? 0.3 : 1) * (DATA.beam.focusPushMin + (DATA.beam.focusPushMax - DATA.beam.focusPushMin) * focus);
       e.px += (dx / d) * push * dt * 4; e.pz += (dz / d) * push * dt * 4;
       if (G.fx.rng() < dt * 30) G.fx.ember(e.x + (G.fx.rng() - 0.5) * 0.5, e.y + 0.6 + G.fx.rng() * e.scale, e.z + (G.fx.rng() - 0.5) * 0.5, -dx / d * 1.5, 1.5, -dz / d * 1.5, 1.2, e.lvl === BLAZING);
-      if (e.type === 'snuffer') e.snuffT = Math.max(0, e.snuffT - dt * 3);
-    } else e.beamedT -= dt;
+      if (e.type === 'snuffer' && bi === 0) e.snuffT = Math.max(0, e.snuffT - dt * 3);
+    }
+    if (e.dead) continue;
+    if (!nb) e.beamedT -= dt;
+    beam = nb ? bms[0] : G.beam; st = st0;
     const mirrored = G.time - (e.mirrorHitT ?? -9) < 0.15; // caught by a mirror post's ray (lamps.js)
     if (mirrored) { slow = Math.min(slow, e.type === 'lampEater' ? 0.8 : st.beamSlow); e.beamedT = Math.max(e.beamedT, 0.2); }
     if (e.lvl === BLAZING) damageEnemy(G, e, DATA.light.blazingBurnDps * dt, 'burn');
@@ -305,11 +325,11 @@ export function updateEnemies(G, dt) {
         speed = D.lungeSpeed; tx = e.x + e.ldx * 10; tz = e.z + e.ldz * 10;
         e.vx = e.ldx * speed; e.vz = e.ldz * speed; // committed: no steering, no easing in
         if (touching) {
-          G.hurtPlayer(D.touchDamage, e.x, e.z, 'wisp');
+          G.hurtPlayer(D.touchDamage, e.x, e.z, 'wisp', P);
           e.cd = D.touchCooldown; e.state = 'retreat'; e.retreatUntil = e.t + D.retreatTime;
         } else if (e.t > e.lungeEnd) { e.state = 'retreat'; e.retreatUntil = e.t + D.retreatTime * 0.5; e.cd = D.touchCooldown * 0.6; }
       } else if (!bell && !guttering && touching && e.rise >= 1 && e.cd <= 0) {
-        G.hurtPlayer(D.touchDamage, e.x, e.z, 'wisp');
+        G.hurtPlayer(D.touchDamage, e.x, e.z, 'wisp', P);
         e.cd = D.touchCooldown; e.state = 'retreat'; e.retreatUntil = e.t + D.retreatTime;
       } else if (!bell && !guttering && dP < D.lungeRange && dP > 1.2 && e.rise >= 1 && e.cd <= 0) {
         e.state = 'tell'; e.tellEnd = e.t + D.tellTime;
@@ -348,7 +368,7 @@ export function updateEnemies(G, dt) {
           e.state = 'approach'; e.cd = D.attackCooldown; e.strikeT = 0.22;
           let ang = Math.atan2(dpx, dpz) - e.windYaw; ang = Math.atan2(Math.sin(ang), Math.cos(ang));
           const inWedge = dP < R + P.radius && (Math.abs(ang) < half + Math.atan2(P.radius, Math.max(0.3, dP)) || dP < 0.9);
-          if (inWedge) G.hurtPlayer(D.attackDamage, e.x, e.z, 'gloam');
+          if (inWedge) G.hurtPlayer(D.attackDamage, e.x, e.z, 'gloam', P);
           G.audio.slam(0.5);
           // the swipe itself: a spray of embers along the arc
           for (let i = 0; i < 12; i++) {
@@ -483,8 +503,8 @@ export function updateEnemies(G, dt) {
           G.fx.addShake(0.5); G.audio.slam(1);
           G.fx.puff(e.x, 0.2, e.z, 16, 2.5, true, 0.6);
           if (dP < D.slamRange * e.scale) {
-            G.hurtPlayer(D.slamDamage, e.x, e.z, 'boss');
-            P.kx += dpx / (dP || 1) * 9; P.kz += dpz / (dP || 1) * 9;
+            G.hurtPlayer(D.slamDamage, e.x, e.z, 'boss', P);
+            if (!P.remote) { P.kx += dpx / (dP || 1) * 9; P.kz += dpz / (dP || 1) * 9; }
           }
         }
       } else {
@@ -560,41 +580,48 @@ export function updateEnemies(G, dt) {
     e.yaw += angleWrap(yawT - e.yaw) * Math.min(1, dt * (e.type === 'gloam' && e.state === 'windup' ? 20 : 8));
     e.strikeT = Math.max(0, (e.strikeT || 0) - dt);
 
-    // ---- visuals
-    e.flash = Math.max(0, e.flash - dt * 4);
-    const m = e.mesh;
-    const riseY = (1 - e.rise) * -2.2;
-    let sy = 1, sxz = 1, tilt = 0, hot = 0, tellFlash = 0;
-    if (e.state === 'windup') {
-      const w = Math.min(1, Math.max(0, 1 - (e.windEnd - e.t) / D.windup));
-      sy = 1 + 0.18 * w; sxz = 1 - 0.06 * w;
-      if (e.type === 'gloam') {
-        tilt = -0.55 * Math.sin(w * Math.PI / 2);                 // rears back, torso and arms raised
-        hot = 0.5 + 3.5 * w * w + (w > 0.7 ? 1.2 * Math.max(0, Math.sin(G.time * 45)) : 0); // ember slashes flare
-      } else hot = 1.5 * w;
-    }
-    if (e.type === 'gloam' && e.strikeT > 0) { tilt = 0.45 * (e.strikeT / 0.22); hot = 2 * (e.strikeT / 0.22); } // the swing: lurches forward
-    if (e.type === 'wisp' && e.state === 'tell') {
-      const f = 1 - Math.max(0, e.tellEnd - e.t) / D.tellTime;
-      tellFlash = 0.35 + 0.5 * f; sxz = 1 + 0.35 * f; sy = 1 - 0.15 * f;       // swells and flares white
-    }
-    if (e.type === 'wisp' && e.state === 'lunge') { tellFlash = 0.4; sy = 1.5; sxz = 0.75; tilt = 1.1; }
-    if (e.type === 'lampEater') {
-      if (e.state === 'roar') { const f = Math.sin(G.time * 30) * 0.04; sy = 1.15 + f; sxz = 1.08 - f; tilt = -0.35; hot = 2.5; }
-      else if (e.state === 'lampTell') { const f = 1 - Math.max(0, e.tellEnd - e.t) / e.tellDur; tilt = -0.35 * f; sy = 1 + 0.12 * f; hot = 2 * f * (0.6 + 0.4 * Math.sin(G.time * 25)); }
-      else if (e.state === 'lampLunge') { tilt = 0.3; hot = 1; }
-      else if (e.state === 'drink') hot = e.phase2 ? 1.5 : 0.8;
-    }
-    m.position.set(e.x, (e.type === 'wisp' ? e.y : 0) + riseY, e.z);
-    m.rotation.set(tilt, e.yaw, 0);
-    m.scale.set(sxz * e.scale, sy * e.scale, sxz * e.scale);
-    e.mat.uniforms.uLvl.value = e.lvl;
-    e.mat.uniforms.uFlashE.value = e.rise < 1 ? 0 : Math.min(0.9, e.flash + tellFlash + (e.beamed || mirrored ? 0.08 + 0.06 * Math.sin(G.time * 40) : 0) + (guttering ? 0.2 * Math.max(0, Math.sin(G.time * 18)) : 0));
-    e.mat.uniforms.uHot.value = hot;
+    enemyVisual(G, e, dt, mirrored, guttering);
     if (e.beamed && G.time - e.lastHitSnd > 0.12) { e.lastHitSnd = G.time; G.audio.sizzle(e.lvl === BLAZING); }
   }
   // a lamp nobody is snuffing recovers
   for (const arr of [G.world.streetLamps, G.lamps]) for (const l of arr) {
     if (l.surgeSnuff > 0 && G.time - (l.surgeTouch || 0) > 0.3) l.surgeSnuff = Math.max(0, l.surgeSnuff - dt * 0.5);
   }
+}
+
+// the look of one enemy this frame (pose, squash, tell flashes, light level tint). Shared by the host's simulation and a
+// co-op client's replicas (net.js), so both screens show the same tells.
+export function enemyVisual(G, e, dt, mirrored, guttering) {
+  const D = e.D;
+  // ---- visuals
+  e.flash = Math.max(0, e.flash - dt * 4);
+  const m = e.mesh;
+  const riseY = (1 - e.rise) * -2.2;
+  let sy = 1, sxz = 1, tilt = 0, hot = 0, tellFlash = 0;
+  if (e.state === 'windup') {
+    const w = Math.min(1, Math.max(0, 1 - (e.windEnd - e.t) / D.windup));
+    sy = 1 + 0.18 * w; sxz = 1 - 0.06 * w;
+    if (e.type === 'gloam') {
+      tilt = -0.55 * Math.sin(w * Math.PI / 2);                 // rears back, torso and arms raised
+      hot = 0.5 + 3.5 * w * w + (w > 0.7 ? 1.2 * Math.max(0, Math.sin(G.time * 45)) : 0); // ember slashes flare
+    } else hot = 1.5 * w;
+  }
+  if (e.type === 'gloam' && e.strikeT > 0) { tilt = 0.45 * (e.strikeT / 0.22); hot = 2 * (e.strikeT / 0.22); } // the swing: lurches forward
+  if (e.type === 'wisp' && e.state === 'tell') {
+    const f = 1 - Math.max(0, e.tellEnd - e.t) / D.tellTime;
+    tellFlash = 0.35 + 0.5 * f; sxz = 1 + 0.35 * f; sy = 1 - 0.15 * f;       // swells and flares white
+  }
+  if (e.type === 'wisp' && e.state === 'lunge') { tellFlash = 0.4; sy = 1.5; sxz = 0.75; tilt = 1.1; }
+  if (e.type === 'lampEater') {
+    if (e.state === 'roar') { const f = Math.sin(G.time * 30) * 0.04; sy = 1.15 + f; sxz = 1.08 - f; tilt = -0.35; hot = 2.5; }
+    else if (e.state === 'lampTell') { const f = 1 - Math.max(0, e.tellEnd - e.t) / e.tellDur; tilt = -0.35 * f; sy = 1 + 0.12 * f; hot = 2 * f * (0.6 + 0.4 * Math.sin(G.time * 25)); }
+    else if (e.state === 'lampLunge') { tilt = 0.3; hot = 1; }
+    else if (e.state === 'drink') hot = e.phase2 ? 1.5 : 0.8;
+  }
+  m.position.set(e.x, (e.type === 'wisp' ? e.y : 0) + riseY, e.z);
+  m.rotation.set(tilt, e.yaw, 0);
+  m.scale.set(sxz * e.scale, sy * e.scale, sxz * e.scale);
+  e.mat.uniforms.uLvl.value = e.lvl;
+  e.mat.uniforms.uFlashE.value = e.rise < 1 ? 0 : Math.min(0.9, e.flash + tellFlash + (e.beamed || mirrored ? 0.08 + 0.06 * Math.sin(G.time * 40) : 0) + (guttering ? 0.2 * Math.max(0, Math.sin(G.time * 18)) : 0));
+  e.mat.uniforms.uHot.value = hot;
 }

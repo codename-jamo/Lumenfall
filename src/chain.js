@@ -100,12 +100,14 @@ function analyse(nodes, adj, edges, connected) {
   return { bridge, exposed, cutVal, rep };
 }
 
-export function updateChain(G, dt) {
+// view = a co-op client: who is connected, the anchors, gutter timers and the Hearth's size come from the host's
+// snapshots (net.js); this only rebuilds the links, loops, cascade juice and reclaimed ground for drawing.
+export function updateChain(G, dt, view = false) {
   const W = G.world, C = DATA.chain, ch = G.chain;
   if (!W) return;
   // the Hearth burns lower each minute after hearth.lowStart (so waiting there never brings dawn)
   const Hd = DATA.hearth, t = G.nightStats.time;
-  ch.hearthScale = Math.max(Hd.minScale, 1 - Hd.shrinkPerMin * Math.max(0, t - Hd.lowStart) / 60);
+  if (!view) ch.hearthScale = Math.max(Hd.minScale, 1 - Hd.shrinkPerMin * Math.max(0, t - Hd.lowStart) / 60);
   if (ch.hearthScale < 1 && !ch.lowNoted && ['walk', 'stand'].includes(G.phase)) { ch.lowNoted = true; G.ui.caption(DATA.guide.captions.hearthLow, 'cap:hearthLow'); }
 
   const nodes = collect(G);
@@ -120,14 +122,15 @@ export function updateChain(G, dt) {
   let conn = 0, cut = 0;
   const H = W.hearth, wasConn = [];
   for (let i = 0; i < n; i++) {
-    const nd = nodes[i], o = nd.obj, was = o.connected;
+    const nd = nodes[i], o = nd.obj, was = view ? o._vc : o.connected;
     wasConn.push(was === true);
-    o.connected = hop[i] >= 0;
+    if (view) { o.connected = nd.kind === 'hearth' ? true : o.connected === true; o._vc = o.connected; }
+    else o.connected = hop[i] >= 0;
     nd.connected = o.connected; nd.parent = parent[i];
     nd.depth = Math.hypot(nd.x - H.x, nd.z - H.z);
     if (nd.kind === 'beacon') continue;
     // a saved house the chain reaches becomes an anchor for the rest of the night
-    if (nd.kind === 'house' && o.connected && !o.anchor) {
+    if (!view && nd.kind === 'house' && o.connected && !o.anchor) {
       o.anchor = true; nd.root = true;
       if (['walk', 'stand'].includes(G.phase)) { G.ui.caption(DATA.guide.captions.anchor, 'cap:anchor'); G.ui.toast(`The ${o.name} house anchors your chain`, 'good'); }
     }
@@ -146,7 +149,7 @@ export function updateChain(G, dt) {
   cascade(G, nodes, adj, wasConn);
 
   // guttering: cut-off lamps shrink and die; reconnecting resets them (when the relink wave reaches them).
-  for (const nd of nodes) {
+  if (!view) for (const nd of nodes) {
     const o = nd.obj;
     if (nd.kind === 'street' || nd.kind === 'lamp') {
       if (o.connected) { if (!(o.waveAt > G.time)) o.gutterT = Math.max(0, (o.gutterT || 0) - dt * 3); }
@@ -257,7 +260,7 @@ function cascade(G, nodes, adj, wasConn) {
     }
     ch.lastRelink = { t: G.time, count: nR, hops: maxH, x: sx, z: sz };
     G.stats.relinks = (G.stats.relinks || 0) + 1;
-    if (playing) G.ui.toast(nR > 1 ? `Relinked: ${nR} lights back in the chain` : 'Relinked a light', 'good');
+    if (playing && G.netRole !== 'client') G.ui.toast(nR > 1 ? `Relinked: ${nR} lights back in the chain` : 'Relinked a light', 'good');
   }
   if (nX) {
     // starts: the cut lights nearest a light that is still connected (the break)

@@ -68,7 +68,7 @@ export function togglePact(id, on) {
 // Called by newRun. Returns { flags, pacts, level } for the run.
 export function applyMeta(G) {
   restore();
-  if (G.testMode) return { flags: {}, pacts: [], level: 0, perks: [] };
+  if (G.testMode || G.coop) return { flags: {}, pacts: [], level: 0, perks: [] }; // co-op: same rules on every screen
   const perks = earnedMilestones();
   const pacts = activePacts();
   const flags = {};
