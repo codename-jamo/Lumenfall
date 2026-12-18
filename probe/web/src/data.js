@@ -238,7 +238,43 @@ export const DATA = {
     rareWeightPerSavedShare: 1.4,     // ...plus this times the share saved
   },
 
+  // Online co-op (src/net.js, v7). Host-authoritative: the host's browser runs the whole night.
+  coop: {
+    maxPlayers: 4,
+    // Murk caps (roaming, stand, boss adds) and surge sizes are multiplied by 1 + this x (players - 1)
+    scalePerExtraPlayer: 0.6,
+    // GUTTERING (the co-op down state): at 0 oil you go down for downTime s as a dim cut-off light
+    downTime: 30,
+    downGlow: 2.2,                // Dim radius of a downed lamplighter's light (no Lit band: never a Blazing owner)
+    downCrawl: 0.3,               // move speed x this while down (drag yourself toward the light)
+    reviveHold: 2.0,              // s a teammate holds E on you
+    reviveRange: 2.6,
+    reviveCost: 20,               // oil the reviver gives up...
+    reviveOil: 35,                // ...and you wake with this much
+    reviveInLight: 12,            // s lying inside CONNECTED Lit light revives you on your own
+    colors: ['#ffcf7a', '#7ad8ff', '#ff94b8', '#a6ef8a'],
+    names: ['Lamplighter 1', 'Lamplighter 2', 'Lamplighter 3', 'Lamplighter 4'],
+    spawn: [[1.5, 4.2], [-1.5, 4.2], [3.2, 5.6], [-3.2, 5.6]], // offsets from the Hearth at night start
+    snapshotHz: 20,               // host -> clients
+    inputHz: 20,                  // client -> host
+    interpDelay: 0.1,             // s: clients draw Murk and teammates this far in the past (smooth)
+    fullStateEvery: 1.0,          // s: lamp / house strings are re-sent at least this often
+    maxClientSpeed: 1.6,          // host accepts a client's movement up to sprint speed x this (sanity clamp)
+    idPrefix: 'lamplighters-',
+    codeLength: 5,
+    codeAlphabet: 'CDFGHJKMNPQRTVWXY', // no vowels (no words), no B/8, I/1/L, O/0, S/5, Z/2
+    joinTimeout: 15,              // s before a join attempt gives up
+    silentDrop: 12,               // s of silence before a peer (or the host) counts as gone
+    // short captions at the start of a co-op night (night 1 is never the taught street in co-op)
+    captions: [
+      'CO-OP — you each carry your own lamps (tinted your colour). The chain is shared.',
+      'Two lanterns’ light overlapping makes BLAZING: stand together to burn hard, split up to reclaim fast.',
+      'At 0 oil you GUTTER: a teammate holds E on you (it costs them 20 oil), or lie in connected Lit light. 30 s, then you are out until dawn.',
+    ],
+  },
+
   // Cards. kind: 'lantern' | 'lamp' | 'household'. max = how many times it can be taken.
+  // shared (co-op): the effect is on the world (lamp / house radius), so it applies to everyone once, whoever took it.
   // mul: multiply a stat; add: add to a stat; unlock: lamp type. Stat names = keys of baseStats() in run.js
   cards: [
     { id: 'wide_glass',   kind: 'lantern', name: 'Wide Glass',      text: 'A bigger ring of light around you.', max: 2, mul: { glowMaxRadius: 1.2, glowMinRadius: 1.2 } },
@@ -253,9 +289,9 @@ export const DATA = {
     { id: 'lamp_mirror',  kind: 'lamp',    name: 'Mirror Post',     text: 'Beam it and your beam splits onto nearby Murk.', max: 1, unlock: 'mirror' },
     { id: 'furnace_lamp', kind: 'lamp',    name: 'Furnace Lamp',    text: 'A lamp that sets its ring on fire.', max: 1, rare: true, unlock: 'furnace' },
     { id: 'lamp_crate',   kind: 'lamp',    name: 'Lamp Crate',      text: 'Carry one more lamp each night.', max: 2, add: { maxLamps: 1 } },
-    { id: 'big_wicks',    kind: 'lamp',    name: 'Big Wicks',       text: 'Your lamps and street lamps light a wider area.', max: 2, mul: { lampRadius: 1.25 } },
+    { id: 'big_wicks',    kind: 'lamp',    name: 'Big Wicks',       text: 'Your lamps and street lamps light a wider area.', max: 2, shared: true, mul: { lampRadius: 1.25 } },
     { id: 'grateful',     kind: 'household', name: 'Grateful Households', text: 'Each saved house gives you an extra lamp.', max: 2, add: { houseLamps: 1 } },
-    { id: 'wardens',      kind: 'household', name: 'Window Wardens', text: 'Saved houses light much more of the street.', max: 1, rare: true, mul: { houseRadius: 2.0 } },
+    { id: 'wardens',      kind: 'household', name: 'Window Wardens', text: 'Saved houses light much more of the street.', max: 1, rare: true, shared: true, mul: { houseRadius: 2.0 } },
     { id: 'quick_hands',  kind: 'household', name: 'Quick Hands',    text: 'Relight and save faster, and sprint a little faster.', max: 2, mul: { interactSpeed: 1.45, sprintSpeed: 1.08 } },
   ],
 

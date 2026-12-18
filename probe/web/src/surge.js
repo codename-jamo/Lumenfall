@@ -118,14 +118,14 @@ export class Surges {
       if (d === 65535 || d < SD.originMin || d > SD.originMax) continue;
       const x = cellX(nav, c), z = cellZ(nav, c);
       if (reclaimedAt(G, x, z)) continue;
-      if (Math.hypot(x - G.player.x, z - G.player.z) < 14) continue;
+      if ((G.players || [G.player]).some((P) => Math.hypot(x - P.x, z - P.z) < 14)) continue;
       const score = ((x - tgt.x) * awayX + (z - tgt.z) * awayZ) / al / 40 + G.rng() * 0.6;
       if (score > bs) { bs = score; best = { x, z }; }
     }
     if (!best) { this.nextT = 20; return; }
     const dx = tgt.x - best.x, dz = tgt.z - best.z, len = Math.hypot(dx, dz) || 1;
     this.cur = { phase: 'warn', t: 0, ox: best.x, oz: best.z, dx: dx / len, dz: dz / len, len: Math.max(0, len - 7), front: 0, alpha: 0,
-      target: tgt, foes: [], n: this.night.surges.size + this.night.surges.grow * this.count };
+      target: tgt, foes: [], n: Math.round((this.night.surges.size + this.night.surges.grow * this.count) * (G.coopScale || 1)) };
     this.nextT = 1e9;
     this.group.visible = true;
     G.audio.surgeWarn && G.audio.surgeWarn();
@@ -156,6 +156,27 @@ export class Surges {
     this.nextT = ev[0] + G.rng() * (ev[1] - ev[0]);
     if (G.tut) G.tut.surgeDone = true;
     for (const e of s.foes) if (!e.dead) { e.surge = null; e.goal = null; }
+  }
+
+  // co-op client: the host's surge (net.js fills this.cur from snapshots); only the telegraph, smog puffs and intensity
+  viewUpdate(G, dt) {
+    this.G = G;
+    const s = this.cur;
+    if (s) {
+      const fx = s.ox + s.dx * s.front, fz = s.oz + s.dz * s.front;
+      if (G.fx.rng() < dt * 24 && s.alpha > 0.2) {
+        const lat = (G.fx.rng() - 0.5) * 16;
+        G.fx.puff(fx - s.dz * lat, G.fx.rng() * 3, fz + s.dx * lat, 1, 2.6, true, 0.6);
+      }
+      this.drawTarget(G, s);
+    }
+    let k = 0;
+    if (s) {
+      const fx = s.ox + s.dx * s.front, fz = s.oz + s.dz * s.front;
+      k = Math.max(0, 1 - Math.hypot(fx - G.player.x, fz - G.player.z) / 45) * s.alpha;
+      if (s.phase === 'warn') k = Math.max(k, 0.35 * s.alpha);
+    }
+    this.intensity += (k - this.intensity) * Math.min(1, dt * 2);
   }
 
   // marker for the UI: where it comes from, and whether it is still a warning

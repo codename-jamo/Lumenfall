@@ -39,7 +39,9 @@
   <div id="oilspent"></div>
   <div id="ctlstrip" class="hidden"></div>
   <div id="debug" class="hidden"></div>
+  <div id="team" class="hidden"></div>
 </div>
+<div id="downed" class="hidden"></div>
 <div id="lowoil"></div>
 <div id="surgewarn"></div>
 <div id="surgemark" class="hidden"><div class="arr">&#9650;</div><div class="lbl caps">SURGE</div></div>
@@ -66,7 +68,11 @@
     <span>Seed</span><span><input type="text" id="seed" maxlength="12"> <button class="btn ghost" id="reseed">New</button></span>
     <span>Kill rule</span><span class="seg" id="killrule"><button data-v="beam" class="on">Beam sears</button><button data-v="overlap">Overlap only</button></span>
   </div>
-  <button class="btn" id="start">Light the lantern</button>
+  <button class="btn" id="start">Play solo</button>
+  <div class="meta-row coop-row">
+    <button class="btn ghost" id="host-coop">Host co-op <small>get a code</small></button>
+    <button class="btn ghost" id="join-coop">Join co-op <small>enter a code</small></button>
+  </div>
   <div class="meta-row">
     <button class="btn ghost" id="daily">Today's street <small id="daily-seed"></small></button>
     <button class="btn ghost" id="open-ledger">The Ledger <small id="ledger-count"></small></button>
@@ -97,6 +103,7 @@
   </div>
   <div class="row"><button class="btn" id="resume">Resume</button>
   <button class="btn ghost" id="restart">Restart run</button>
+  <button class="btn ghost hidden" id="leave">Leave the game</button>
   <a class="btn ghost feedback" id="fb-pause" href="https://github.com/codename-jamo/Lumenfall/issues/new?labels=feedback" target="_blank" rel="noopener">Send feedback</a></div>
   <p id="pause-note" class="small"></p>
 </div>
@@ -123,6 +130,27 @@
     <button class="btn ghost" id="to-title">Title</button>
     <a class="btn ghost feedback" id="fb-end" href="https://github.com/codename-jamo/Lumenfall/issues/new?labels=feedback" target="_blank" rel="noopener">Send feedback</a>
   </div>
+</div>
+
+<div id="coop" class="screen hidden">
+  <h2 id="coop-title">CO-OP</h2>
+  <div class="sub caps">Online, 2 to 4 lamplighters</div>
+  <div id="coop-host" class="hidden">
+    <p class="small">Give your friend this code (or send the invite link). They open the game and pick <b>Join co-op</b>.</p>
+    <div id="coop-code" class="coop-code">&middot; &middot; &middot; &middot; &middot;</div>
+    <div><button class="btn ghost mini" id="coop-copy" type="button">Copy invite link</button> <span id="coop-copy-note" class="small"></span></div>
+  </div>
+  <div id="coop-join" class="hidden">
+    <p class="small">Type the 5-letter code from your friend&rsquo;s Host screen.</p>
+    <div><input type="text" id="coop-code-in" maxlength="5" placeholder="CODE" autocomplete="off" spellcheck="false"> <button class="btn" id="coop-join-go" type="button">Join</button></div>
+  </div>
+  <div id="coop-status" class="coop-status"></div>
+  <div id="coop-error" class="coop-error hidden"></div>
+  <div id="coop-players"></div>
+  <div><button class="btn hidden" id="coop-start" type="button">Start the night</button> <button class="btn ghost" id="coop-back" type="button">Back</button></div>
+  <p class="small coop-note">The host&rsquo;s browser runs the night; you connect to each other directly (peer-to-peer). Each of you carries your own lamps;
+    the chain is shared. At 0 oil you gutter: a teammate holds E on you to revive you. Some networks block direct connections:
+    if joining fails, try another network (a phone hotspot often works).</p>
 </div>
 
 <div id="ledger" class="screen hidden">

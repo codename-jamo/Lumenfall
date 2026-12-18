@@ -34,7 +34,7 @@ export class UI {
 
   show(id, on = true) { $(id).classList.toggle('hidden', !on); }
   screen(name) {
-    for (const s of ['title', 'pause', 'dawn', 'end', 'ledger']) this.show(s, s === name);
+    for (const s of ['title', 'pause', 'dawn', 'end', 'ledger', 'coop']) this.show(s, s === name);
     if (name === 'title') this.renderTitleMeta();
     if (name === 'pause') { renderFieldGuide(this.G); this.setMapRotate(this.mapRotate); }
     if (name === 'title' || name === 'pause' || name === 'end') refreshFeedbackLinks(this.G);
@@ -452,7 +452,10 @@ function drawMap(G, cv, big) {
     const ds = hot ? dot * 2.2 : dot;
     c.fillRect(X(l.x) - ds / 2, Y(l.z) - ds / 2, ds, ds);
   }
-  for (const l of G.lamps) { c.fillStyle = l.connected ? '#fff0c8' : '#5fd3c4'; c.beginPath(); c.arc(X(l.x), Y(l.z), dot * 1.1, 0, Math.PI * 2); c.fill(); }
+  for (const l of G.lamps) {
+    c.fillStyle = l.connected ? '#fff0c8' : '#5fd3c4'; c.beginPath(); c.arc(X(l.x), Y(l.z), dot * 1.1, 0, Math.PI * 2); c.fill();
+    if (G.coop) { c.strokeStyle = DATA.coop.colors[(l.owner || 0) % 4]; c.lineWidth = 1.5; c.stroke(); } // co-op: ringed in the planter's colour
+  }
   // surge target: a pulsing teal ring on the light it will hit (and its links), strongest during the warning
   const mk = G.surge && G.surge.marker();
   if (mk && mk.targetAlive && mk.targetKind !== 'hearth') {
@@ -511,6 +514,23 @@ function drawMap(G, cv, big) {
     const lim = S / 2 - 9, mx = Math.max(Math.abs(nx), Math.abs(ny)) || 1;
     c.font = `bold ${big ? 14 : 12}px Georgia`; c.fillStyle = '#ffcf7a';
     c.fillText('N', S / 2 + nx * lim / mx, S / 2 + ny * lim / mx);
+  }
+  // co-op teammates: an arrow in their colour; guttering = a pulsing teal ring with their seconds left
+  if (G.players && G.players.length > 1) for (const O of G.players) {
+    if (O === P || O.state === 'out') continue;
+    const [ox, oy] = proj(O.x, O.z);
+    if (O.state === 'down') {
+      const pu = 0.5 + 0.5 * Math.sin(t * 6);
+      c.strokeStyle = `rgba(95,240,225,${(0.5 + 0.5 * pu).toFixed(2)})`; c.lineWidth = 2.5;
+      c.beginPath(); c.arc(ox, oy, (big ? 9 : 7) + 3 * pu, 0, Math.PI * 2); c.stroke();
+      c.font = `bold ${big ? 13 : 11}px Georgia`; c.fillStyle = '#bff8f0'; c.fillText(String(Math.ceil(O.downT)), ox, oy);
+      continue;
+    }
+    const ofx = -Math.sin(O.yaw), ofz = -Math.cos(O.yaw), osz = big ? 8 : 6;
+    const bx2 = -ofx, by2 = -ofz, oax = ca * bx2 - sa * by2, oay = sa * bx2 + ca * by2;
+    c.fillStyle = O.color || '#7ad8ff'; c.strokeStyle = '#06100f'; c.lineWidth = 2;
+    c.beginPath(); c.moveTo(ox + oax * osz, oy + oay * osz); c.lineTo(ox - oax * osz * 0.6 - oay * osz * 0.55, oy - oay * osz * 0.6 + oax * osz * 0.55);
+    c.lineTo(ox - oax * osz * 0.6 + oay * osz * 0.55, oy - oay * osz * 0.6 - oax * osz * 0.55); c.closePath(); c.stroke(); c.fill();
   }
   // you
   const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), sz = big ? 9 : 7;

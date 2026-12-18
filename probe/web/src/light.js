@@ -1,10 +1,11 @@
 // Gameplay light field. The ground/wall shader (shaders.js, lightField) implements the SAME rule,
 // so what you see on the cobbles is exactly what the game uses.
 //
-// Sources: G.lights = [{x, z, lit, dim, player:bool, kind, ref}]. Index 0 is always the player's glow.
-// Beam:    G.beam = {on, ox, oz, dx, dz, range, cos} (a Lit cone owned by the player).
+// Sources: G.lights = [{x, z, lit, dim, player:bool, kind, ref}]. Index 0 is always the local player's glow.
+// Beams:   every player's P.beam = {on, ox, oz, dx, dz, range, cos} (a Lit cone owned by that player); G.beam = the local one.
 // Rule (BlazingRule.cs): highest band wins; Lit from 2+ different owners = Blazing.
-// The player's glow and beam share one owner. Each world light is its own owner.
+// A player's glow and beam share one owner (that player: co-op players are different owners, so two lanterns'
+// Lit light overlapping IS Blazing). Each world light is its own owner. A guttering (downed) player has no Lit band.
 
 export const DARK = 0, DIM = 1, LIT = 2, BLAZING = 3;
 export const LEVEL_NAMES = ['Dark', 'Dim', 'Lit', 'Blazing'];
@@ -67,8 +68,7 @@ export function segmentBlocked(world, x0, z0, x1, z1) {
 
 // The beam reaches (x, z): inside the cone and not behind a wall. pad = target radius; a wide target is
 // reached if its centre or either flank has a clear line.
-export function beamReaches(G, x, z, pad = 0) {
-  const B = G.beam;
+export function beamReaches(G, x, z, pad = 0, B = G.beam) {
   if (!inBeam(B, x, z, pad)) return false;
   const W = G.world;
   if (!W || !segmentBlocked(W, B.ox, B.oz, x, z)) return true;
@@ -79,10 +79,20 @@ export function beamReaches(G, x, z, pad = 0) {
   return false;
 }
 
+// Every player's beam that reaches (x, z) (co-op: two beams on one enemy both sear it).
+const _bms = [];
+export function beamsReaching(G, x, z, pad = 0) {
+  _bms.length = 0;
+  const Ps = G.players;
+  if (!Ps || Ps.length < 2) { if (beamReaches(G, x, z, pad, G.beam)) _bms.push(G.beam); return _bms; }
+  for (const P of Ps) if (P.beam.on && beamReaches(G, x, z, pad, P.beam)) _bms.push(P.beam);
+  return _bms;
+}
+
 // Returns {level, worldLit, playerLit, highest}. opts.pad widens beam test; opts.exclude skips one source ref.
 const _res = { level: 0, worldLit: 0, playerLit: false, highest: 0 };
 export function sample(G, x, z, pad = 0, exclude = null) {
-  let highest = DARK, worldLit = 0, playerLit = false;
+  let highest = DARK, worldLit = 0, mask = 0;
   const L = G.lights;
   for (let i = 0; i < L.length; i++) {
     const s = L[i];
@@ -91,13 +101,17 @@ export function sample(G, x, z, pad = 0, exclude = null) {
     const d2 = dx * dx + dz * dz;
     if (d2 <= s.lit * s.lit) {
       highest = LIT;
-      if (s.player) playerLit = true; else worldLit++;
+      if (s.player) mask |= 1 << (s.ref.id || 0); else worldLit++;
     } else if (d2 <= s.dim * s.dim) {
       if (highest < DIM) highest = DIM;
     }
   }
-  if (beamReaches(G, x, z, pad)) { highest = Math.max(highest, LIT); playerLit = true; }
-  const owners = worldLit + (playerLit ? 1 : 0);
+  const Ps = G.players;
+  if (!Ps || Ps.length < 2) { if (beamReaches(G, x, z, pad)) { highest = Math.max(highest, LIT); mask |= 1 << ((G.player && G.player.id) || 0); } }
+  else for (const P of Ps) if (P.beam.on && beamReaches(G, x, z, pad, P.beam)) { highest = Math.max(highest, LIT); mask |= 1 << P.id; }
+  let pOwners = 0; for (let m = mask; m; m &= m - 1) pOwners++;
+  const playerLit = pOwners > 0;
+  const owners = worldLit + pOwners;
   _res.level = highest >= LIT && owners >= 2 ? BLAZING : highest;
   _res.worldLit = worldLit; _res.playerLit = playerLit; _res.highest = highest;
   return _res;

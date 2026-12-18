@@ -37,18 +37,26 @@ function lampMesh(type) {
   return grp;
 }
 
-export function plantLamp(G, x, z, type = 'lamp') {
+// owner: the planting player's id (co-op: the post gets a band in their colour). opts.uid / opts.quiet: a co-op client's
+// replica of a lamp the host planted (no sound, no stats).
+const bandGeo = new THREE.CylinderGeometry(0.11, 0.11, 0.34, 8);
+export function plantLamp(G, x, z, type = 'lamp', owner = 0, opts = {}) {
   const T = DATA.lamps.types[type];
   const mesh = lampMesh(type);
   mesh.position.set(x, 0, z);
   mesh.scale.setScalar(0.01);
   G.scene.add(mesh);
+  if (G.coop) {
+    const col = DATA.coop.colors[owner % DATA.coop.colors.length];
+    const band = new THREE.Mesh(bandGeo, new THREE.MeshBasicMaterial({ color: col }));
+    band.position.y = 1.55; mesh.add(band); mesh.userData.band = band;
+  }
   const lamp = { kind: 'planted', type, x, z, lit: true, mesh, t: 0, zapT: 0.5, ringT: 0, hp: 1,
-    litR: T.litRadius, dimR: T.dimRadius };
+    litR: T.litRadius, dimR: T.dimRadius, owner };
+  lamp.uid = opts.uid !== undefined ? opts.uid : (G.lampUid = (G.lampUid || 0) + 1);
   G.lamps.push(lamp);
   G.fx.sparks(x, 2.4, z, 14, true, 3);
-  G.audio.plant();
-  G.stats.lampsPlanted++;
+  if (!opts.quiet) { G.audio.plant(); G.stats.lampsPlanted++; }
   return lamp;
 }
 
@@ -56,6 +64,7 @@ export function removeLamp(G, lamp, why = 'snuffed') {
   lamp.lit = false;
   G.scene.remove(lamp.mesh);
   lamp.mesh.userData.head.material.dispose();
+  if (lamp.mesh.userData.band) lamp.mesh.userData.band.material.dispose();
   G.lamps = G.lamps.filter((l) => l !== lamp);
   G.fx.puff(lamp.x, 2.4, lamp.z, 8, 1.2, true);
   if (why !== 'quiet') G.audio.snuff();
@@ -84,7 +93,8 @@ function gutterScale(G, o, seed) {
   return (1 - 0.55 * g * g) * (g > 0.3 ? flick : 1);
 }
 
-export function updateLamps(G, dt) {
+// view = a co-op client drawing the host's lamps: looks only (no zaps, burns or bells; the host's sounds arrive as events)
+export function updateLamps(G, dt, view = false) {
   const st = G.stats0; // derived stats
   for (const lamp of G.lamps.slice()) {
     lamp.t += dt;
@@ -99,6 +109,7 @@ export function updateLamps(G, dt) {
       if (lamp.gutter > 0) head.material.color.setRGB(0.55 + 0.45 * (1 - lamp.gutter), 0.85, 0.8 - 0.2 * (1 - lamp.gutter));
       else head.material.color.setHex(HEAD_COLORS[lamp.type]);
     }
+    if (view) continue;
     if (lamp.type === 'arc') {
       lamp.zapT -= dt;
       if (lamp.zapT <= 0) {
@@ -142,10 +153,13 @@ function updateMirror(G, lamp, T, dt) {
   const head = lamp.mesh.userData.head;
   lamp.lit2 = Math.max(0, (lamp.lit2 || 0) - dt * 4);
   head.rotation.y += dt * (0.6 + 6 * lamp.lit2);
-  if (!G.beam.on || lamp.t < 0.25 || !beamReaches(G, lamp.x, lamp.z, 0.45)) { head.material.color.setHex(HEAD_COLORS.mirror); return; }
+  // the first beam (any player's) that reaches the pane
+  let B = null;
+  for (const P of G.players || [G.player]) { const b = P.beam || G.beam; if (b.on && beamReaches(G, lamp.x, lamp.z, 0.45, b)) { B = b; break; } }
+  if (!B || lamp.t < 0.25) { head.material.color.setHex(HEAD_COLORS.mirror); return; }
   lamp.lit2 = 1;
   head.material.color.setRGB(1, 0.97, 0.85);
-  const st = G.stats0, R2 = T.reflectRange * T.reflectRange, hy = 2.42;
+  const st = (B.P && B.P.stats0) || G.stats0, R2 = T.reflectRange * T.reflectRange, hy = 2.42;
   const cand = [];
   for (const e of G.enemies) {
     if (e.dead || e.rise < 0.5) continue;
@@ -154,7 +168,6 @@ function updateMirror(G, lamp, T, dt) {
   }
   cand.sort((a, b) => a.d2 - b.d2);
   // incoming: the beam visibly strikes the pane
-  const B = G.beam;
   G.fx.ray(B.ox + B.dx * 0.8, 1.3, B.oz + B.dz * 0.8, lamp.x, hy, lamp.z, 0.6);
   for (let i = 0; i < Math.min(T.reflectTargets, cand.length); i++) {
     const e = cand[i].e, d = Math.sqrt(cand[i].d2) || 1;
@@ -175,7 +188,12 @@ function updateMirror(G, lamp, T, dt) {
 export function buildLights(G) {
   const P = G.player, st = G.stats0, H = DATA.houses, S = DATA.streetLamps, B = DATA.beacon, Hd = DATA.hearth;
   const L = G.lights; L.length = 0;
-  L.push({ x: P.x, z: P.z, lit: P.litR, dim: P.glowR, player: true, ref: P, connected: false });
+  L.push({ x: P.x, z: P.z, lit: P.litR, dim: P.glowR, player: true, ref: P, connected: false, down: P.state === 'down' });
+  // co-op: every other lamplighter's glow (its own owner). A guttering one is a dim cut-off light (no Lit band).
+  if (G.players && G.players.length > 1) for (const O of G.players) {
+    if (O === P || O.state === 'out' || O.gone) continue;
+    L.push({ x: O.x, z: O.z, lit: O.state === 'down' ? 0 : O.litR, dim: O.glowR, player: true, ref: O, connected: false, down: O.state === 'down' });
+  }
   const W = G.world;
   if (W) {
     const hs = (G.chain && G.chain.hearthScale) || 1, hf = 1 + 0.025 * Math.sin(G.time * 5.3) + 0.015 * Math.sin(G.time * 11.1);
@@ -205,13 +223,13 @@ export function buildLights(G) {
   if (others.length > MAXL - 1) others.sort((a, b) => a._d - b._d);
   const n = Math.min(MAXL, others.length + 1);
   const jitter = P.oil < 30 ? (Math.sin(G.time * 31) * 0.5 + Math.sin(G.time * 13.7) * 0.5) * 0.06 * (1 - P.oil / 30) : 0;
-  arr[0] = P.x; arr[1] = P.z; arr[2] = Math.max(0, P.litR + jitter); arr[3] = Math.max(0, P.glowR + jitter); con[0] = 0;
+  arr[0] = P.x; arr[1] = P.z; arr[2] = Math.max(0, P.litR + jitter); arr[3] = Math.max(0, P.glowR + jitter); con[0] = P.state === 'down' ? -1 : 0;
   const halo = DATA.chain.reclaimHalo;
   for (let i = 1; i < n; i++) {
     const s = others[i - 1], fl = s.ref && s.kind !== 'hearth' && s.kind !== 'beacon' ? flareOf(G, s.ref) : 1;
     arr[i * 4] = s.x; arr[i * 4 + 1] = s.z; arr[i * 4 + 2] = s.lit * fl; arr[i * 4 + 3] = s.dim * Math.min(1.15, fl);
     // connected: the reclaimed halo radius (> 0); cut off: -1
-    con[i] = s.connected ? s.dim * halo : -1;
+    con[i] = s.player ? (s.down ? -1 : 0) : s.connected ? s.dim * halo : -1;
   }
   U.uLN.value = n;
 }
@@ -268,23 +286,32 @@ export function collectHalos(G) {
 }
 
 // Pickups (dropped lamp charges): walk over one to collect it. Drawn as a bobbing glow + a small ground ring.
-export function updatePickups(G, dt) {
-  const P = G.player, list = G.pickups, R = DATA.pickups.radius;
+// Any standing lamplighter can take one (co-op: whoever walks over it). view: a co-op client only draws them.
+export function updatePickups(G, dt, view = false) {
+  const list = G.pickups, R = DATA.pickups.radius;
   if (!list || !list.length) return;
-  const cap = G.stats0.maxLamps + 1 + G.stats0.houseLamps;
+  const Ps = G.players || [G.player];
   for (let i = list.length - 1; i >= 0; i--) {
     const p = list[i];
     p.t += dt;
     const pulse = 0.5 + 0.5 * Math.sin(G.time * 4 + p.x);
     G.fx.groundArc(p.x, p.z, 0.7 + 0.1 * pulse, G.time * 0.8, Math.PI, 0.09, 1, 0.82, 0.42, 0.8, 6, 0.06);
-    if (!P.alive || Math.hypot(p.x - P.x, p.z - P.z) > R) continue;
-    if (P.lamps >= cap) { if (!p.fullNoted) { p.fullNoted = true; G.ui.toast('Your lamp pouch is full', ''); } continue; }
-    P.lamps++;
-    list.splice(i, 1);
-    G.fx.sparks(p.x, 0.8, p.z, 14, true, 3);
-    G.audio.plant && G.audio.click();
-    G.audio.relinkChime && G.audio.relinkChime(4);
-    G.ui.toast(p.from === 'hearth' ? 'You take the Hearth\u2019s spare lamp' : 'You pick up the lamp charge', 'good');
-    G.stats.pickups = (G.stats.pickups || 0) + 1;
+    if (view) continue;
+    for (const P of Ps) {
+      if (!P.alive || Math.hypot(p.x - P.x, p.z - P.z) > R) continue;
+      const take = () => {
+        const st = G.stats0, cap = st.maxLamps + 1 + st.houseLamps;
+        if (P.lamps >= cap) { if (!p.fullNoted) { p.fullNoted = true; G.ui.toast('Your lamp pouch is full', ''); } return false; }
+        P.lamps++;
+        list.splice(i, 1);
+        G.fx.sparks(p.x, 0.8, p.z, 14, true, 3);
+        G.audio.plant && G.audio.click();
+        G.audio.relinkChime && G.audio.relinkChime(4);
+        G.ui.toast(p.from === 'hearth' ? 'You take the Hearth\u2019s spare lamp' : 'You pick up the lamp charge', 'good');
+        G.stats.pickups = (G.stats.pickups || 0) + 1;
+        return true;
+      };
+      if (G.withCtx ? G.withCtx(P, take) : take()) break;
+    }
   }
 }

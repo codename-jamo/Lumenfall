@@ -4,7 +4,8 @@ A playable first-person probe of `docs/LAMPLIGHTERS.md`, built to answer one que
 **is the Reclaim loop fun?** Walk out of the last lit Hearth into a dark district, relight dead lamps into a
 chain of light, save households, carry the chain to the great beacon, and hold it while the Murk surges back.
 Rules: `docs/LAMPLIGHTERS.md` ("The rules (Reclaim core)"). Three.js r187 (vendored), plain ES modules, no build step,
-no network fetches, all sound synthesised. It is not the product; Unity stays the engine.
+no network fetches (except online co-op signaling, only when you pick co-op), all sound synthesised. It is not the
+product; Unity stays the engine.
 
 ## Run it locally
 
@@ -24,6 +25,8 @@ URL hash options (only `#name` hashes pass through the claude.ai artifact host):
 | `#overlap` | Starts with the "Overlap only" kill rule selected |
 | `#test` | QA mode: skips the title, seed 1, deterministic, no saved hint state, **no night 1 tutorial** (so bots play the normal night). `#test-seed-7` for another seed |
 | `#test-tutorial` | QA mode with the night 1 taught street switched on |
+| `#join-ABCDE` | Invite link: opens straight into joining co-op game `ABCDE` |
+| `#signal=host:port[/path][,secure]` | Co-op: use your own PeerJS signaling server instead of the public one (e.g. `#signal=127.0.0.1:9000`); combine with a join code as `#join-ABCDE&signal=...` |
 
 ## Controls
 
@@ -116,6 +119,48 @@ than bad luck, and makes the chain the visual star. Changes from v5 are marked *
 - **Dawn**: pick 1 of 2 cards; 3 if you saved 40% of the night's houses, 4 at 80%.
 - **Night 3**: the beacon is the harbour lighthouse; lighting it wakes the **Lamp-Eater**.
 
+## Online co-op (v7, 2 to 4 players)
+
+**How two friends play** (both need the GitHub Pages link; the claude.ai artifact page blocks outside connections
+and says so):
+1. Friend A opens the game, clicks **Host co-op**. A five-letter code appears (letters only, no look-alikes such as
+   O/0 or I/1). **Copy invite link** copies `...#join-CODE`.
+2. Friend B opens the invite link (joins straight away), or opens the game, clicks **Join co-op** and types the code.
+3. Both see each other in the list. Friend A (the host) clicks **Start the night**.
+4. If joining fails: "Code not found" means a typo or the host left the Host screen; "Could not connect directly"
+   means one of the networks blocks peer-to-peer (try a phone hotspot); there is no relay (TURN) server.
+
+**How it works**: WebRTC data channels through PeerJS 1.5.5 (vendored, `vendor/peerjs.min.js`, MIT,
+`vendor/PEERJS_LICENSE`; loaded only when co-op is picked). The public PeerJS cloud server only introduces the two
+browsers (Google STUN for addresses); game traffic goes browser to browser. The **host's browser runs the whole
+simulation**; clients own their own movement (sent 20 Hz, clamped by the host to 1.6x sprint speed) and send intents
+(beam, use, plant, cycle lamp type, card pick). The host sends 20 Hz JSON snapshots (players, enemies, lamps,
+street lamps/houses as change-only strings with a full refresh each second, chain flags, surge, beacon, pickups,
+sound/toast events; ~300 bytes each with a few enemies). Clients draw teammates and enemies 100 ms in the past,
+interpolated; the chain cascade, halos and sounds play locally from the replicated flags. Pings every second; a peer
+silent for 12 s counts as gone (`DATA.coop.silentDrop`).
+
+**Co-op rules** (all numbers in `DATA.coop`):
+- Each lamplighter has their own oil, lamp charges, lantern glow and beam. Planted lamps carry a band in the owner's
+  colour (also ringed on the minimap). The chain, households and the reclaimed share are shared.
+- Light: each player's glow and beam count as separate owners, so two lanterns overlapping (or a beam crossing a
+  teammate's glow) make **Blazing**.
+- The Murk targets the nearest standing player. Murk caps and surge sizes scale x(1 + 0.6 per extra player).
+- At 0 oil you **gutter** instead of dying: 30 s on the ground, crawling slowly, a dim teal glow. A teammate holds E
+  on you (2 s; costs them 20 oil, you get up with 35), or you get back up slowly in connected Lit light. If the timer
+  runs out you are **out until dawn** (back at the Hearth next night). The run is lost when nobody is standing.
+- **Dawn**: each player gets their own draft of the same size and picks their own card. Lantern cards are personal;
+  `big_wicks` and `wardens` are marked `shared` and apply to everyone. The night starts when all have picked.
+- Night 1 in co-op is never the taught street; three short captions instead. Ledger perks and pacts are off in co-op.
+- **Esc opens a menu but does not pause** in co-op (the menu says so). It has **Leave the game**.
+- The host leaving (or their tab dying) ends the game for everyone with a message; a client leaving lets the rest
+  play on.
+
+**Known limits**: no TURN relay, so strict NATs/corporate networks may not connect; a hidden host tab keeps
+simulating at a lower rate (browser timer throttling), so the host should keep the game in front; beam damage uses
+the beam owner's cards, but the Blazing crit multiplier and burst radius/damage use the host's cards; no reconnect after a drop (rejoin
+from the title next run); joining is only possible in the lobby, not mid-run.
+
 ## Minimap
 
 North-up by default (beacon side at the top). The map's x axis is mirrored on purpose (`X = S - x*k` in `drawMap`):
@@ -185,6 +230,9 @@ cut-off flicker without being told, whether they plant lamps to bridge gaps, and
 | `src/audio.js` | WebAudio synthesis (lantern, beam, bursts, bells, surge horn, Murk choir) |
 | `src/input.js` | Keyboard/mouse with pointer lock, touch stick and buttons |
 | `src/fx.js` | Particles, halos, ribbons (links, telegraphs), screen shake |
+| `src/net.js` | Co-op networking: PeerJS loading, codes, host/join, CSP and failure messages, heartbeats, host snapshots, client input, interpolation and replica drawing |
+| `src/avatars.js` | Teammate figures: coat, owner-coloured hat band and lantern, beam cone, name tag, guttering pose |
+| `vendor/peerjs.min.js` | PeerJS 1.5.5 (MIT, `vendor/PEERJS_LICENSE`), loaded on demand for co-op only |
 
 ## QA hooks
 
@@ -208,6 +256,12 @@ connected lights, indices into `nodes`), `bridges`, `looped`, `exposed`, `roots`
 `streetLampInfo()` adds `looped`/`exposed`; `houseInfo()` adds `anchor`. New: `oilCost()`, `pickups()`,
 `mapRotate(on)` (returns the current setting), `mapArrow()` (the minimap arrow: screen position, direction, and its
 position relative to the Hearth on the map, for orientation tests). `relight(i)` stays free (QA); the player pays.
+
+**v7 (co-op) additions**: `state.coop` ({role, players, localId, state, downT} or null), `state.enemies[].id`;
+`net()` (role, code, status, error, localId, rtt ms, peers [{id, name, rtt}], snapRate Hz, snapBytes, inGame),
+`players()` (id, name, x, z, yaw, oil, state 'up'|'down'|'out', downT, reviveP, lamps, beamOn, local, cards, colour),
+`hostGame()` (promise of the code), `joinGame(code)`, `coopStart(seed)` (host), `setPlayerOil(id, v)` (host; 0 makes
+that player gutter), `coopPick(i)`; `pickCard(i)` routes to `coopPick` in co-op.
 
 ## Balance (v6, bot runs)
 

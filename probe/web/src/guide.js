@@ -50,7 +50,7 @@ const TUT_COVERS = ['move', 'relight', 'beam', 'plant', 'blazing', 'house', 'bea
 
 export function startTutorial(G) {
   G.tut = null;
-  if (G.night !== 0) return;
+  if (G.night !== 0 || G.coop) return; // co-op never plays the taught street
   const want = G.testMode ? G.tutorialInTest : !G.ui.hintShown.has('tutorialDone');
   if (!want) return;
   G.tut = { i: 0, stepT: 0, t: 0, pressure: false, foeT: 0, surgeOk: false, surgeDone: false, cur: 'leave' };
