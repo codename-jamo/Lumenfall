@@ -73,6 +73,16 @@ Lamp-Eater (night 3 boss, only Blazing hurts its core).
 **Clarity rules (from the first friend playtest, see `PLAYTEST_NOTES.md`).** Every new thing is taught the first time it appears,
 in plain words, in the world. Every verb is visible from the start. Cards show real now → after numbers. The pause screen is a field guide.
 
+## Next: v8 part 2 (agreed 19 Dec, card list to be reviewed by the developer before building)
+Background: docs/REVIEW_2026-12-19.md. Part 1 (oil economy, stations, darkness, readable oil) is live.
+- **Upgrade bar (Vampire Survivors-style), filled by reclaiming, not kills.** One shared team bar. Lighting new ground, saving houses and beacon progress drop embers that drift a few metres into the dark; grabbing them fills the bar. Relights and kills give nothing. About 6 picks a run plus dawn (a tunable).
+- **Personal, exclusive cards.** When the bar fills, the host deals each player 3 different cards at once; a taken card leaves the pool ("claimed by Lamplighter 2"). Every card is tagged YOU or TEAM. Re-picking levels a card (1-3). Pick with 1/2/3 while standing in connected light; never pause in co-op (solo may pause). About 20 cards that bend chain/light/oil rules, replacing the stat cards.
+- **Ability cards** on two ability slots with cooldowns (e.g. Oil Flask, Flare, Shutter, Bell, Bridge Lamp).
+- **Oil cards (the medic role):** Lifeline (your light refills nearby teammates), Oil Flask (pour oil into a teammate), Wellspring (stations refill more and recover faster), Ember Oil (embers also give a little oil).
+- **Starting kits instead of fixed classes:** a small bonus plus a bias in which cards you're offered. Keeper (bigger tank; oil cards more likely and start a level higher), Lamplighter (extra lamp charge; chain cards), Arc-wright (stronger beam; combat cards).
+- **Pick up your own planted lamps:** hold E ~1.5 s, not with Murk within ~8 m; pulling a lamp that holds the chain cuts it.
+- Later: evolutions (two maxed cards combine), rerolls, banish.
+
 ## Planned (after the Reclaim core is fun)
 
 **Traps, powered by the chain.** Built on sockets at chokepoints, only working while inside connected light. Paid with
