@@ -70,18 +70,41 @@ export function removeLamp(G, lamp, why = 'snuffed') {
   if (why !== 'quiet') G.audio.snuff();
 }
 
+// the glass look of a street lamp: 4 lit, 5 dead, 7 dim-only (relit from embers), 8 embers
+export function streetGlass(G, l) {
+  G.world.glass.setAttr('aState', l.part, [l.lit ? (l.dimOnly ? 7 : 4) : l.ember ? 8 : 5]);
+}
 export function relightStreetLamp(G, l) {
-  l.lit = true; l.gutterT = 0; l.joined = false; l.connected = undefined;
-  G.world.glass.setAttr('aState', l.part, [4]);
+  l.lit = true; l.gutterT = 0; l.joined = false; l.connected = undefined; l.ember = false; l.dimOnly = false;
+  streetGlass(G, l);
   G.fx.sparks(l.x, 3.4, l.z, 18, true, 3);
   G.audio.relight();
   G.stats.lampsRelit++;
 }
-export function snuffStreetLamp(G, l) {
-  l.lit = false; l.gutterT = 0; l.joined = false; l.connected = undefined; l.cutValue = 0;
-  G.world.glass.setAttr('aState', l.part, [5]);
+// snuffed (Snuffer, surge, Lamp-Eater): dead, no embers. ember = true: a cut-off lamp that burned out keeps embers.
+export function snuffStreetLamp(G, l, ember = false) {
+  l.lit = false; l.gutterT = 0; l.joined = false; l.connected = undefined; l.cutValue = 0; l.dimOnly = false; l.ember = !!ember;
+  streetGlass(G, l);
   G.fx.puff(l.x, 3.5, l.z, 8, 1.2, true);
   G.audio.snuff();
+}
+// EMBERS (v8): the chain touched an ember lamp: the relink wave brings it back DIM-ONLY (links, no Lit core)
+export function emberRelight(G, l, at) {
+  l.lit = true; l.ember = false; l.dimOnly = true; l.gutterT = 0; l.joined = false; l.connected = undefined;
+  l.flareAt = at; l.waveAt = at; l.dipAt = undefined;
+  streetGlass(G, l);
+  G.fx.sparks(l.x, 3.4, l.z, 8, false, 2);
+  G.stats.embersRelit = (G.stats.embersRelit || 0) + 1;
+}
+// a player taps E on a dim-only lamp: full light again
+export function restoreStreetLamp(G, l) {
+  l.dimOnly = false;
+  streetGlass(G, l);
+  l.flareAt = G.time;
+  G.fx.sparks(l.x, 3.4, l.z, 16, true, 3);
+  G.audio.relight();
+  G.audio.relinkChime && G.audio.relinkChime(2);
+  G.stats.embersRestored = (G.stats.embersRestored || 0) + 1;
 }
 
 // gutter 0..1 for a source (cut off from the chain): drives shrink + flicker
@@ -201,7 +224,8 @@ export function buildLights(G) {
     for (const l of W.streetLamps) {
       if (!l.lit) continue;
       const k = st.lampRadius * gutterScale(G, l, l.id);
-      L.push({ x: l.x, z: l.z, lit: S.litRadius * k, dim: S.dimRadius * k, ref: l, kind: 'street', connected: !!l.connected });
+      // a dim-only lamp (relit from embers) has no Lit core until a player restores it
+      L.push({ x: l.x, z: l.z, lit: l.dimOnly ? 0 : S.litRadius * k, dim: S.dimRadius * k, ref: l, kind: 'street', connected: !!l.connected });
     }
     for (const h of W.houses) if (h.state === 'saved') {
       const k = st.houseRadius * (h.connected === false ? DATA.chain.houseCutOffScale : 1);
@@ -241,10 +265,17 @@ export function collectHalos(G) {
   if (!W) return out;
   const t = G.time;
   const H = W.hearth, hs = (G.chain && G.chain.hearthScale) || 1;
-  out.push({ x: H.x, y: 3.9, z: H.z, size: (6.5 + 0.4 * Math.sin(t * 5.3)) * (0.6 + 0.4 * hs), r: 1, g: 0.7, b: 0.32, a: 0.7 });
+  const hres = H.res === undefined ? 1 : Math.max(0, Math.min(1, H.res / DATA.stations.hearth.capacity));
+  out.push({ x: H.x, y: 3.9, z: H.z, size: (6.5 + 0.4 * Math.sin(t * 5.3)) * (0.6 + 0.4 * hs) * (0.55 + 0.45 * hres), r: 1, g: 0.62 + 0.08 * hres, b: 0.25 + 0.07 * hres, a: 0.5 + 0.2 * hres });
   for (const l of W.streetLamps) {
-    if (!l.lit) continue;
+    if (!l.lit) {
+      // embers: a small breathing red glow in the dead head until dawn
+      if (l.ember) { const br = 0.6 + 0.4 * Math.sin(t * 1.7 + l.id); out.push({ x: l.x, y: 3.3, z: l.z, size: 0.9 + 0.3 * br, r: 1, g: 0.3, b: 0.08, a: 0.55 * br }); }
+      continue;
+    }
     const g = gutterOf(l), k = (g > 0 ? gutterScale(G, l, l.id) : 1) * flareOf(G, l), hot = Math.max(0, k - 1);
+    // dim-only: a smaller, cooler halo
+    if (l.dimOnly) { out.push({ x: l.x, y: 3.45, z: l.z, size: (1.2 + 0.06 * Math.sin(t * 9 + l.id)) * k * (1 + hot), r: 0.55, g: 0.78 + 0.2 * hot, b: 0.95, a: Math.min(1, 0.45 * k) }); continue; }
     out.push({ x: l.x, y: 3.45, z: l.z, size: (2.2 + 0.08 * Math.sin(t * 7 + l.id)) * k * (1 + hot), r: 1 - 0.55 * g, g: 0.72 + 0.15 * g + 0.25 * hot, b: 0.35 + 0.45 * g + 0.5 * hot, a: Math.min(1, 0.55 * k) });
   }
   for (const h of W.houses) {
@@ -253,7 +284,8 @@ export function collectHalos(G) {
       const fl = 1 + 0.06 * Math.sin(t * 5.3 + h.id) + 0.04 * Math.sin(t * 11.1 + h.id);
       out.push({ x: h.lanternX, y: 2.45, z: h.lanternZ, size: 2.6 * fl * flareOf(G, h), r: 1, g: 0.72, b: 0.32, a: 0.8 });
       const ox = h.lightX - h.lanternX, oz = h.lightZ - h.lanternZ, ol = Math.hypot(ox, oz) || 1;
-      out.push({ x: h.lanternX + ox / ol * 1.6, y: 0.9, z: h.lanternZ + oz / ol * 1.6, size: 3.4 * fl, r: 1, g: 0.55, b: 0.18, a: 0.6 });
+      const hr = h.res === undefined ? 1 : Math.max(0, Math.min(1, h.res / DATA.stations.house.capacity));
+      out.push({ x: h.lanternX + ox / ol * 1.6, y: 0.9, z: h.lanternZ + oz / ol * 1.6, size: 3.4 * fl * (0.45 + 0.55 * hr), r: 1, g: 0.55, b: 0.18, a: 0.35 + 0.25 * hr });
     } else if (h.state === 'saved') out.push({ x: h.lanternX, y: 2.45, z: h.lanternZ, size: h.connected === false ? 1.0 : 1.8, r: 1, g: 0.7, b: 0.3, a: h.connected === false ? 0.35 : 0.65 });
     else if (h.state === 'dark') {
       // inviting ember in the door lantern, readable from ~25 m, plus a slow glint behind one window

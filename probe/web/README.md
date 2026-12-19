@@ -47,7 +47,67 @@ If mouse capture is refused (sandboxed host, or Chrome's short re-lock cooldown 
 plain mouse movement plus **edge turning** (hold the cursor in the outer 10% of the screen) and the left/right arrows,
 and asks for capture again on your next click. The game pauses when the window loses focus or the tab is hidden.
 
+## v8: the dark bites back (changes on top of the v6/v7 rules below)
+
+Why: a co-op playtest won easily. Light refilled oil all the time, so there was no reason to fear the dark; nobody
+could read how hurt they were; redoing burned-out lamps was a chore; and two lanterns side by side made Blazing
+everywhere. v8 fixes those. Every number is in `src/data.js`.
+
+- **Light holds oil, it doesn't heal** (`src/player.js`, `DATA.player`). Connected Dim holds your oil. Connected Lit or
+  Blazing trickles it back at 1.5/s (`oilTrickleLit` / `oilTrickleBlazing`), but **only up to half** (`oilTrickleCap`
+  0.5). Outside your chain it still drains 2.25/s (1.2/s in cut-off light). Hits still cost oil.
+- **Refill stations** (`src/stations.js`, `DATA.stations`): the **Hearth** and every **anchored house** (a saved house
+  your chain has reached). Stand in the station's inner ring (Hearth 3.6 m, doorstep 2.1 m) and you refill 12/s from
+  the station's own **reservoir** (Hearth 150, house 100; recovers 1.5/s and 1.0/s while nobody draws on it). The
+  ring on the ground is the reservoir: a bright amber arc that empties clockwise; dry = a teal ring. The Hearth's
+  flame and an anchor's doorstep glow burn lower as their reservoir empties. Stations are ringed on the minimap with
+  the same arc. In co-op the reservoirs are shared (the host owns them; snapshots carry them).
+  **The lit beacon is a station during the stand** (at its hold spot, 2.6 m ring, reservoir 120, recovers 2/s,
+  only while the chain reaches it): without it the stand drained bots to death far from any other station.
+- **Saving a house gives +50 oil** (`houses.oilRefill`; was full), +1 lamp, and once reached, a station.
+- **Dawn** refills everyone fully (a new night is a fresh start).
+- **Relighting costs 20 oil** (`streetLamps.relightCost`; was 15).
+- **Anti-drag** (`DATA.surge.drag*`): a night that runs past 12 min (`dragAfter`) grows its surges a step every 2 min
+  (`dragEvery`): each step +35% surge size and 30% shorter gaps (never under 35 s), at most 6 steps (`dragMax`; without
+  a cap a 40-minute bot night had 300+ Murk alive). The first step shows a caption.
+- **Blazing needs a placed light** (`src/light.js` `sample()`, the shader's `lightField`): Lit light from two or more
+  owners **with at least one that is not a lantern** (a planted lamp, street lamp, saved house, beacon, the Hearth).
+  Two lanterns alone, or your beam across a teammate's glow, are just Lit. Solo play is unchanged (your glow never
+  made Blazing on its own). Captions, field guide and the co-op caption say so.
+- **Readable oil**: a slim curved gauge hugs the lantern on the viewmodel (bottom = empty), with ticks at one relight's
+  cost and at half (where the trickle stops). It shows while draining, refilling or below 60%, and fades out when full
+  and steady; it pulses hot red below 25 oil, cools teal while draining, and a bright band climbs it while refilling.
+  From half oil down the lantern **sputters**: the flame catches and dips with a wet pop (`audio.sputter`), more often
+  and harder toward empty. **Co-op**: a teammate's oil is an arc over their head in their colour (same ticks and modes),
+  and a fill ring round their arrow on the minimap (red when low). When a teammate goes down you hear a two-note alarm
+  and get a banner at the top ("NAME is guttering · go to them") on top of the existing edge arrow + Guttering marker.
+- **Embers** (`src/chain.js`, `src/lamps.js`): a cut-off **street lamp** that burns out keeps **embers** (red coals in
+  the glass, a faint red halo) until dawn. When the chain reaches it again, the relink wave relights it **Dim-only**
+  (`emberHop` 0.08 s per lamp): it links into the chain but has no Lit core (no trickle, no Lit/Blazing). It reads as a
+  smaller, cooler, paler flame and a pale-blue dot on the minimap. Hold E on it for 0.3 s and 5 oil
+  (`restoreHold`, `restoreCost`) to restore its full light. Planted lamps still burn out and drop their charge.
+- **The dark is dark** (`src/shaders.js` `murkFog`, `DATA.fog.dark*`): per-pixel fog by that pixel's light level. On
+  Dark ground (not reclaimed) the fog starts 3.5 m out and closes in fast (most things are gone by ~12 m) in a cooler,
+  darker tone (`palette.fogDark`); Dim ground gets 55% of that; reclaimed / connected ground gets only the old thin fog.
+  Telegraph ribbons (Gloam / Lamp-Eater wind-ups, surge marks) draw over the fog; enemy glows are fogged lightly and
+  their bodies stay as silhouettes. **Watchers** (`DATA.watchers`): up to 3 roaming Wisps/Gloams that spawn while you
+  are in the Murk (50%) hang just outside your light ring as glowing eyes instead of charging, creep in as your ring
+  shrinks, scatter when beamed, and commit to an attack after 11-24 s (sooner when your oil is low). They are real
+  enemies. Unseen Murk in the dark make positional skitters and breaths (`DATA.ambience`, rate-limited).
+- **Surge staging** (`src/surge.js`): 3.5 s before the horn the ambience cuts out (`hush`); during the 5 s warning the
+  lights flicker in a wave along the chain toward the target (the target ring stays); after a surge is spent there is
+  a 20 s quiet window (`quiet`) with no roaming spawns, with a caption the first time.
+- **Small fixes**: a volume slider on the title screen and the co-op menu (one shared setting with the pause slider,
+  remembered in this browser; not read in `#test` mode). Danger telemetry in the end screen and the Send feedback
+  report: time below 25 oil (% of the run), downs / revives, station refills taken and oil drawn, cut-offs, embers
+  made / relit / restored, time in Blazing.
+- **Taught night 1**: "Light HOLDS your oil" and a new step that sends you into the Hearth's station ring.
+- **For later (part 2)**: `G.on('reclaim', fn)` fires `{ gained, reclaimed, night }` whenever this night's best
+  reclaimed share grows (host only) — the hook an upgrade bar fed by new ground would use.
+
 ## The rules as built (v6, Reclaim core)
+
+(Superseded where the v8 section above says so: oil refill, relight cost, house refill, Blazing.)
 
 v6 keeps the Reclaim direction. It makes laying the chain a decision, makes collapse the price of a thin line rather
 than bad luck, and makes the chain the visual star. Changes from v5 are marked **(v6)**.
@@ -74,11 +134,11 @@ than bad luck, and makes the chain the visual star. Changes from v5 are marked *
   reads as an anchor: a deep orange double ring on its doorstep with embers rising, a big warm glow at the door lantern,
   and a warm disc + ring on the map. A saved house the chain hasn't reached yet is just a light (it never dies; its ring
   is 55% while unreached).
-- **Relighting costs oil (v6)**: holding E on a dead street lamp costs `streetLamps.relightCost` (15) oil, paid when
+- **Relighting costs oil (v6)**: holding E on a dead street lamp costs `streetLamps.relightCost` (v8: 20; was 15) oil, paid when
   the relight completes. You need more than the cost to start (it can never snuff you). The prompt shows the cost
-  ("Relight the street lamp · 15 oil"), warns when the lamp won't touch the chain ("won't touch the chain (starts cut
-  off)"), and when you can't afford it says "Relighting needs 15 oil · you have 9" (teal ring, a denied buzz, no
-  progress). A "−15 oil" tick shows by the light chip.
+  ("Relight the street lamp · 20 oil"), warns when the lamp won't touch the chain ("won't touch the chain (starts cut
+  off)"), and when you can't afford it says "Relighting needs 20 oil · you have 9" (teal ring, a denied buzz, no
+  progress). A "−20 oil" tick shows by the light chip.
 - **Lamp charges (v6)**: start with 3 (max 3). Saving a house gives full oil, +1 charge. A planted lamp that burns out
   cut off **drops its charge as a pickup** where it stood (a bobbing glow + ring; + on the map): walk over it.
   **No soft-lock**: the v5 "wait 15 s at the Hearth" is gone. Instead, while you carry no charges and none is waiting,
@@ -93,14 +153,14 @@ than bad luck, and makes the chain the visual star. Changes from v5 are marked *
 - **Reclaimed ground**: nav cells within 1.35x the Dim radius of connected sources. The ground there turns warm brown;
   the Murk's ground is teal smog. The minimap shows it per cell and per block; the HUD shows "District reclaimed N%".
 - **Light levels** Dark, Dim, Lit, Blazing, unchanged. **Blazing = Lit light from two or more different owners
-  overlapping.** Your glow and your beam share one owner (you).
+  overlapping, at least one of them a placed light (v8).** Your glow and your beam share one owner (you).
 - **Oil = health = your glow ring = your leash.** It drains 2.25/s outside connected light, 1.2/s in cut-off light,
   holds in connected Dim, refills 7/s in connected Lit and 10/s in connected Blazing. Hits cost oil. In the boss fight
   the lit lighthouse holds your oil.
 - **The light chip (v6)** answers two questions only: **▲ Refilling / ▼ Draining / ■ Holding / ● Full** (amber vs teal
   tint, with a short reason: connected light, outside your chain, cut-off light) and, only while you stand in Blazing,
   a bright **BURST ZONE** tag (beam x3, kills burst). The Dark/Dim/Lit/Blazing names live in the pause field guide.
-- **Street lamps**: hold E for 1 s to relight (15 oil). Lit 4.8 m, Dim 7 m.
+- **Street lamps**: hold E for 1 s to relight (20 oil, v8). Lit 4.8 m, Dim 7 m.
 - **The Hearth** is safe but burns lower: after 150 s it shrinks 10% a minute down to 55%. Camping never wins a night.
 - **Roaming Murk** spawn in the dark (never on reclaimed ground) 12-26 m from you along the streets, more often, more at
   once and tougher the deeper you are; slower while you stand in connected light.
@@ -143,8 +203,9 @@ silent for 12 s counts as gone (`DATA.coop.silentDrop`).
 **Co-op rules** (all numbers in `DATA.coop`):
 - Each lamplighter has their own oil, lamp charges, lantern glow and beam. Planted lamps carry a band in the owner's
   colour (also ringed on the minimap). The chain, households and the reclaimed share are shared.
-- Light: each player's glow and beam count as separate owners, so two lanterns overlapping (or a beam crossing a
-  teammate's glow) make **Blazing**.
+- Light: each player's glow and beam count as separate owners, but **(v8) Blazing needs a placed light too**: two
+  lanterns overlapping are Lit; a lantern next to a lamp, street lamp, house, beacon or the Hearth is Blazing.
+- **(v8)** Station reservoirs are shared: if your friend drains the Hearth, it is dry for you too.
 - The Murk targets the nearest standing player. Murk caps and surge sizes scale x(1 + 0.6 per extra player).
 - At 0 oil you **gutter** instead of dying: 30 s on the ground, crawling slowly, a dim teal glow. A teammate holds E
   on you (2 s; costs them 20 oil, you get up with 35), or you get back up slowly in connected Lit light. If the timer
@@ -174,8 +235,10 @@ with the turning map on, W moves you up and D right relative to the map in 6 dif
 ## Onboarding (night 1 taught district, first run per browser)
 
 All in `src/guide.js`; every word in `DATA.guide` / `DATA.hints` (`src/data.js`). One lesson at a time on the hint line:
-leave the Hearth -> oil is your leash -> relight a lamp that touches the chain (costs 15 oil) -> beam the first Murk ->
-plant a lamp that joins the chain -> **(v6) grow: relight a line until 4 lights are linked -> the taught cut: a single
+leave the Hearth -> oil is your leash -> relight a lamp that touches the chain (costs 20 oil) -> beam the first Murk ->
+plant a lamp that joins the chain -> **(v6) grow: relight a line until 4 lights are linked -> (v8) station: "Light HOLDS your
+oil but only trickles it back to half. To refill, stand inside the ring round the HEARTH" (done at the first refill or
+30 s) -> the taught cut: a single
 Snuffer rises beside the middle lamp whose loss cuts off the most (it can't be hurt until it lands) and snuffs it;
 caption "Your chain broke — the lights past the break have 20 s. Relight the gap or build a loop." (done when the cut
 section is relinked or has burned out) -> loops: "LOOPS PROTECT ..." (done at 4 looped lights or 30 s)** -> save a house
@@ -217,6 +280,7 @@ cut-off flicker without being told, whether they plant lamps to bridge gaps, and
 | `src/world.js` | Seeded district generation (grid, alleys, plaza, canal, harbour), merged meshes, walkable space |
 | `src/nav.js` | 1 m nav grid, BFS distance fields, steering, reachability check |
 | `src/chain.js` | The chain of light: roots (Hearth + anchors), links, connected/cut off, Tarjan bridges / loops / cut values, guttering + dropped charges, relink cascade and blackout wave, frontier, reclaimed ground, link drawing |
+| `src/stations.js` | (v8) Refill stations: Hearth + anchored houses, reservoirs, refilling, the rings and sparks |
 | `src/surge.js` | Surges: schedule, target (weighted by cut value), announce, target telegraph, release, smog swell |
 | `src/light.js` | Gameplay light field (Dark/Dim/Lit/Blazing) |
 | `src/shaders.js` | Quantised light shader (reclaimed vs Murk ground, cut-off rings), enemies, smog, particles, beam |
@@ -262,6 +326,50 @@ position relative to the Hearth on the map, for orientation tests). `relight(i)`
 `players()` (id, name, x, z, yaw, oil, state 'up'|'down'|'out', downT, reviveP, lamps, beamOn, local, cards, colour),
 `hostGame()` (promise of the code), `joinGame(code)`, `coopStart(seed)` (host), `setPlayerOil(id, v)` (host; 0 makes
 that player gutter), `coopPick(i)`; `pickCard(i)` routes to `coopPick` in co-op.
+
+**v8 additions**: `state.oilGauge` {alpha, fill, mode 'steady'|'refill'|'drain'|'low', visible, ticks [relight, half]},
+`state.station` ({kind 'hearth'|'house', dry, refilling} or null), `state.oilCap`, `state.atCap`, `state.watchers`
+(count), `state.embers` {embers, dimOnly}, `state.surgeStage` {hush, quiet, drag, flicker}, `state.stats` adds
+`playerT`, `lowOilT`, `blazingT`, `stationRefills`, `stationOil`, `downs`, `revives`, `cuts`, `embersMade`,
+`embersRelit`, `embersRestored`, `watchers`, `watcherCommits`. Helpers: `stations()` ([{kind, id, x, z, r, res, cap,
+busy}]), `setReservoir(kind, id, v)`, `embers()` (street lamps with embers or dim-only), `snuff(i, ember)` (puts a
+street lamp out, optionally leaving embers), `watchers()`, `watcherCount()`, `watch(type, x, z)` (spawns a watcher),
+`oilGauge()`, `partnerArcs()` (co-op: the arcs over teammates as drawn), `events('reclaim')` (counts reclaim events),
+`volume(v)`.
+
+## Balance (v8, bot runs)
+
+The v6 bot (below), adapted to v8: it refills at **stations** (committing to one per trip), retreats to connected light
+when low in the Murk, waits in connected Lit light for the trickle when every station is far (> 40 m), restores
+dim-only lamps it passes (careful), refills at the lit beacon during the stand, and (after a first batch where 5 of 16
+careful runs walked dry on night 1) checks its oil budget before any trip: oil for the walk out and back plus the
+relight, or it refills first. Seeds 101-118 careful, 101-108 rush, 101-103 camp, 40 min sim cap, shipped data:
+
+| Policy | Seeds | Won | Lost night 1 / 2 / 3 | Stuck (40 min cap) | Time below 25 oil (median) |
+| --- | --- | --- | --- | --- | --- |
+| Careful | 18 | 3 (17%) | 2 / 2 / 3 | 8 | 1.1% (0.3-2.0) |
+| Rush | 8 | 0 | 4 / 0 / 0 | 4 | 2.3% |
+| Camp | 3 | 0 (never reaches dawn) | - | 3 (12 min on night 1) | - |
+
+Careful: median night **11.3 min** (night 1 11.6, night 2 10.6, night 3 wins 8.7 + a 2.4 min Lamp-Eater fight), 8 of
+25 nights over 12 min (where the anti-drag surges start), ~39% of houses saved, ~27% reclaimed at dawn, ~61 station
+refills per run. Before the budget check the same bot had 0/16 wins and spent ~4% of the run below 25 oil; with it,
+it hugs the stations (~1%). **Targets missed**: careful 45-65% wins, median night 5-9 min, 5-15% of the run below 25
+oil. Rush <= careful and camp never wins hold.
+
+What the runs say: v8 nights are long because **the walk to a station** is now the pace-setter: a relight costs 20,
+light only trickles you back to 50, so every 3-4 relights is a round trip to the Hearth or an anchor. Station numbers
+barely move it: trickle 2.2/s, refill 16-20/s, bigger reservoirs (Hearth 250, house 140-160) and +60 oil per house all
+landed within noise of the shipped data on 4-8 seeds (night medians 9.6-12.6 min, wins 0-12%). Even relight
+cost 15 (v7's) stayed in that range on 4 seeds (11.2 min, more cut-offs). The "stuck" runs are the old bot
+weakness (one fixed route, re-trying a frontier it can't extend) made worse by the long trips; a player branches out,
+saves more houses (= closer stations) and takes risks the bot won't. Treat these as a pessimistic floor and check the
+pace in a human playtest first. Knobs to try first, after watching a human play: `stations.house` (ring and reservoir: anchors are the stations
+near the frontier), `player.oilTrickleCap` (0.5 -> 0.6), `streetLamps.relightCost`, `surge.dragAfter`.
+
+Bot gotcha fixed on the way: `meta.js` restores every key a pact touches on each new run, so patching
+`stations.refillRate` / `player.oilTrickle*` (touched by the `no_heal` pact) before `start()` silently did nothing; the
+v6 note "`oilRegenLit` 9 changed nothing measurable" was the same bug. Patch after `start()`.
 
 ## Balance (v6, bot runs)
 

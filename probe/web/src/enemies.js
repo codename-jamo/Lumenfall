@@ -201,6 +201,68 @@ function snuffGoal(G, l) {
   G.ui.toast('The surge snuffed a lamp', 'bad');
 }
 
+// ---- WATCHERS (v8): unaggroed Murk that hang just outside your light ring (mostly glowing eyes), creep in as your ring
+// shrinks, scatter when beamed, and commit to an attack after a while (sooner when you're low). Real enemies.
+export function watcherCount(G) { let n = 0; for (const e of G.enemies) if (!e.dead && (e.state === 'watch' || e.state === 'scatter')) n++; return n; }
+export function startWatch(G, e, P) {
+  const W = DATA.watchers;
+  e.state = 'watch'; e.watchT = 0; e.commitAt = G.rng.range(W.commit[0], W.commit[1]);
+  e.watchAng = Math.atan2(e.x - P.x, e.z - P.z); e.posed = false;
+  G.stats.watchers = (G.stats.watchers || 0) + 1;
+}
+// inside a CONNECTED light's ring (the chain's ground): watchers won't step into it
+function inConnectedLight(G, x, z) {
+  for (const s of G.lights) { if (s.player || !s.connected) continue; if ((x - s.x) ** 2 + (z - s.z) ** 2 <= s.dim * s.dim) return true; }
+  return false;
+}
+// reclaimed ground under (x, z)? (fog on the enemy's body follows the ground's)
+function reclaimedUnder(G, x, z) {
+  const R = G.chain && G.chain.reclaimedCells, nav = G.world && G.world.nav;
+  if (!R || !nav) return 0;
+  const i = Math.floor(x), j = Math.floor(z);
+  return i >= 0 && j >= 0 && i < nav.n && j < nav.n && R[j * nav.n + i] ? 1 : 0;
+}
+// behaviour while watching / scattering: sets the steering target. Returns { tx, tz, speed, want }.
+function watchStep(G, e, P, dt, dpx, dpz, dP) {
+  const Wt = DATA.watchers, D = e.D, st = P.stats0 || G.stats0;
+  const oilF = Math.max(0, Math.min(1, P.oil / st.maxOil));
+  if (e.beamed && e.state === 'watch') {
+    e.state = 'scatter'; e.scatterEnd = e.t + Wt.scatterTime;
+    // a scattered watcher comes back sooner, and nearer to its attack
+    e.commitAt = Math.min(e.commitAt, e.watchT + 3 + 5 * e.seed);
+    sfx(G, 'watcherScatter', e.x, e.z);
+  }
+  if (e.state === 'scatter') {
+    if (e.t > e.scatterEnd) e.state = 'watch';
+    return { tx: e.x + dpx * -2, tz: e.z + dpz * -2, speed: D.speed * 1.15, want: true };
+  }
+  e.watchT += dt * (P.inMurk ? 1 : 0.3);
+  if (!P.alive || e.watchT > e.commitAt * (0.35 + 0.65 * oilF)) {
+    e.state = 'approach';
+    G.stats.watcherCommits = (G.stats.watcherCommits || 0) + 1;
+    sfx(G, 'watcherCommit', e.x, e.z);
+    return null;
+  }
+  // hang just outside the ring, keeping roughly its bearing from you (it follows as you walk) with a slow drift
+  const gap = Wt.gap[0] + (Wt.gap[1] - Wt.gap[0]) * (1 - oilF), R = Math.max(2.5, (P.glowR || 0) + gap);
+  const cur = Math.atan2(e.x - P.x, e.z - P.z);
+  let da = cur - e.watchAng; da = Math.atan2(Math.sin(da), Math.cos(da));
+  e.watchAng += da * Math.min(1, dt * 0.8) + dt * 0.22 * Math.sin(e.t * 0.37 + e.seed * 9);
+  let tx = P.x + Math.sin(e.watchAng) * R, tz = P.z + Math.cos(e.watchAng) * R;
+  let want = true;
+  if (inConnectedLight(G, tx, tz)) {
+    // the spot is inside your chain's light: wait where it is if that is still dark, else back off
+    if (inConnectedLight(G, e.x, e.z)) { tx = e.x + (e.x - P.x); tz = e.z + (e.z - P.z); } else want = false;
+  }
+  const dT = Math.hypot(tx - e.x, tz - e.z);
+  if (dT < 0.5) want = false;
+  if (!e.posed && dT < 1.6 && dP < R + 3) {
+    e.posed = true;
+    if (dP < 16) { sfx(G, 'watcherCue', e.x, e.z); if (!G.tut) G.ui.caption(DATA.hints.watcher, 'cap:watcher'); }
+  }
+  return { tx, tz, speed: D.speed * Wt.speed * (dT > 4 ? 1.6 : 1), want };
+}
+
 // Who an enemy goes for: the nearest lamplighter still standing (co-op); solo: you.
 function targetOf(G, e) {
   const Ps = G.players;
@@ -306,7 +368,12 @@ export function updateEnemies(G, dt) {
         if (f >= 1) { snuffGoal(G, l); e.goal = null; } // one lamp per surge: then they hunt you
       }
     }
-    if (surging) { /* steering below */ } else if (e.type === 'wisp') {
+    let watching = false;
+    if (!surging && (e.state === 'watch' || e.state === 'scatter')) {
+      const w = watchStep(G, e, P, dt, dpx, dpz, dP);
+      if (w) { watching = true; tx = w.tx; tz = w.tz; speed = w.speed; want = w.want; if (e.type === 'wisp') e.y = 0.95 + Math.sin(e.t * 2 + e.seed * 9) * 0.12; }
+    }
+    if (surging || watching) { /* steering below */ } else if (e.type === 'wisp') {
       const bell = dP > 3 ? findBell(G, e) : null;
       if (bell) { tx = bell.x + Math.cos(e.t * 2 + e.seed * 6) * 1.5; tz = bell.z + Math.sin(e.t * 2 + e.seed * 6) * 1.5; }
       const touching = dP < D.radius + P.radius + 0.35;
@@ -622,6 +689,11 @@ export function enemyVisual(G, e, dt, mirrored, guttering) {
   m.rotation.set(tilt, e.yaw, 0);
   m.scale.set(sxz * e.scale, sy * e.scale, sxz * e.scale);
   e.mat.uniforms.uLvl.value = e.lvl;
+  // watchers: mostly eyes (the body sinks further into the dark), with a slow blink
+  const eye = e.state === 'watch' || e.state === 'scatter' ? 1 : 0;
+  e.mat.uniforms.uEye.value = eye;
+  if (eye && Math.sin(e.t * 1.3 + e.seed * 20) > 0.965) hot = -1.5;
+  if (G.world) e.mat.uniforms.uRecl.value = reclaimedUnder(G, e.x, e.z);
   e.mat.uniforms.uFlashE.value = e.rise < 1 ? 0 : Math.min(0.9, e.flash + tellFlash + (e.beamed || mirrored ? 0.08 + 0.06 * Math.sin(G.time * 40) : 0) + (guttering ? 0.2 * Math.max(0, Math.sin(G.time * 18)) : 0));
   e.mat.uniforms.uHot.value = hot;
 }

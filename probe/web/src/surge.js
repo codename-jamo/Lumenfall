@@ -34,7 +34,14 @@ export class Surges {
     this.count = 0;
     this.intensity = 0;       // 0..1 for sound + fog
     this.group.visible = false;
+    this.hush = false;        // v8 staging: the silence before the horn (audio reads it)
+    this.quietUntil = -1;     // v8: no roaming spawns until G.time passes this (after a surge is spent)
+    this.drag = 0;            // v8 anti-drag step (0 = none): surges grow the longer the night runs
+    this.flickT = 0;
   }
+  // v8 anti-drag: the step for a night time (0 before DATA.surge.dragAfter)
+  dragStep(t) { const SD = DATA.surge; return t < SD.dragAfter ? 0 : Math.min(SD.dragMax, 1 + Math.floor((t - SD.dragAfter) / SD.dragEvery)); }
+  quiet(G) { return G.time < this.quietUntil; }
   // QA + tutorial: announce one now
   force(G) { if (!this.cur) this.nextT = Math.min(this.nextT, DATA.surge.warn); void G; }
 
@@ -42,10 +49,20 @@ export class Surges {
     this.G = G;
     if (!this.night) return;
     const SD = DATA.surge;
+    // anti-drag: a night that runs long grows its surges a step every dragEvery s (caption the first time)
+    const dg = this.dragStep(G.nightStats.time || 0);
+    if (dg > this.drag) {
+      if (this.drag === 0 && G.phase === 'walk') { G.ui.caption(DATA.hints.drag, 'cap:drag'); G.ui.toast('The night drags on: the surges grow', 'bad'); }
+      this.drag = dg;
+      if (!this.cur && this.nextT < 1e8) this.nextT = Math.min(this.nextT, Math.max(SD.warn + SD.hush + 1, this.gap(G) * 0.5));
+    }
+    this.hush = false;
     if (G.phase === 'walk' && !this.cur) {
       const held = G.tut && !G.tut.surgeOk;
       if (!held) this.nextT -= dt;
       else this.nextT = Math.max(this.nextT, SD.warn + 0.5);
+      // the hush: ambience cuts out a few seconds before the horn
+      this.hush = this.nextT <= SD.warn + SD.hush && !held;
       if (this.nextT <= SD.warn) this.announce(G);
     }
     const s = this.cur;
@@ -66,6 +83,7 @@ export class Surges {
       const want = s.phase === 'warn' ? Math.min(1, s.t / 2) : s.front >= s.len - 0.5 || s.t > SD.warn + 14 ? 0 : 1;
       s.alpha += (want - s.alpha) * Math.min(1, dt * 1.5);
       this.drawTarget(G, s);
+      if (s.phase === 'warn') this.flicker(G, s, dt);
     }
     // intensity: how close the current surge is to you (choir, fog)
     let k = 0;
@@ -93,6 +111,31 @@ export class Surges {
       if (!L[2] || (L[0].obj !== o && L[1].obj !== o)) continue;
       fx.dashLine(L[0].x, 0.065, L[0].z, L[1].x, 0.065, L[1].z, 0.28, 0.37, 0.95, 0.88, a * 0.9, 0.3, G.time * 3, true);
     }
+  }
+
+  // v8 staging: during the warning the lights flicker in a wave along the chain from its root toward the target lamp
+  // (each light dips as the wave passes: chain.js flareOf reads dipAt). Host and co-op client both run it (the client has
+  // the chain's BFS parents too).
+  flicker(G, s, dt) {
+    this.flickT -= dt;
+    if (this.flickT > 0) return;
+    const SD = DATA.surge;
+    this.flickT = SD.flickerEvery;
+    const o = s.target.obj, nodes = G.chain.nodes;
+    let nd = nodes.find((n) => n.obj === o);
+    if (!nd) return;
+    const path = [];
+    for (let k = 0; nd && k < 200; k++) { path.push(nd); if (nd.root || nd.parent < 0) break; nd = nodes[nd.parent]; }
+    path.reverse();
+    path.forEach((n, i) => { if (n.kind !== 'hearth' && n.kind !== 'beacon') n.obj.dipAt = G.time + i * SD.flickerHop; });
+    G.surge.lastFlicker = { t: G.time, n: path.length };
+  }
+
+  // the gap until the next surge, shrunk by the anti-drag step
+  gap(G) {
+    const SD = DATA.surge, ev = this.night.surges.every;
+    const base = ev[0] + G.rng() * (ev[1] - ev[0]);
+    return this.drag ? Math.max(SD.dragMinGap, base / (1 + SD.dragFreq * this.drag)) : base;
   }
 
   pickTarget(G) {
@@ -125,7 +168,8 @@ export class Surges {
     if (!best) { this.nextT = 20; return; }
     const dx = tgt.x - best.x, dz = tgt.z - best.z, len = Math.hypot(dx, dz) || 1;
     this.cur = { phase: 'warn', t: 0, ox: best.x, oz: best.z, dx: dx / len, dz: dz / len, len: Math.max(0, len - 7), front: 0, alpha: 0,
-      target: tgt, foes: [], n: Math.round((this.night.surges.size + this.night.surges.grow * this.count) * (G.coopScale || 1)) };
+      target: tgt, foes: [], n: Math.round((this.night.surges.size + this.night.surges.grow * this.count) * (G.coopScale || 1) * (1 + SD.dragSize * this.drag)) };
+    this.flickT = 0.4;
     this.nextT = 1e9;
     this.group.visible = true;
     G.audio.surgeWarn && G.audio.surgeWarn();
@@ -152,8 +196,10 @@ export class Surges {
 
   finish(G, s) {
     this.cur = null; this.count++;
-    const ev = this.night.surges.every;
-    this.nextT = ev[0] + G.rng() * (ev[1] - ev[0]);
+    this.nextT = this.gap(G);
+    // the valley after the peak: no roaming spawns for a while
+    this.quietUntil = G.time + DATA.surge.quiet;
+    if (G.phase === 'walk') { G.ui.caption(DATA.hints.surgeQuiet, 'cap:surgeQuiet'); G.audio.surgeSpent && G.audio.surgeSpent(); }
     if (G.tut) G.tut.surgeDone = true;
     for (const e of s.foes) if (!e.dead) { e.surge = null; e.goal = null; }
   }
@@ -162,6 +208,7 @@ export class Surges {
   viewUpdate(G, dt) {
     this.G = G;
     const s = this.cur;
+    if (s && s.phase === 'warn') this.flicker(G, s, dt);
     if (s) {
       const fx = s.ox + s.dx * s.front, fz = s.oz + s.dz * s.front;
       if (G.fx.rng() < dt * 24 && s.alpha > 0.2) {

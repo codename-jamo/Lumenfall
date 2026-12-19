@@ -2,6 +2,7 @@
 // surge marker, screens.
 import { DATA } from './data.js';
 import { LEVEL_NAMES } from './light.js';
+import { stationList } from './stations.js';
 import * as Meta from './meta.js';
 import { chipInfo, cardDelta, draftWhy, KIND_LABEL, renderFieldGuide, refreshFeedbackLinks } from './guide.js';
 
@@ -129,7 +130,7 @@ export class UI {
       this.show('interact', true);
       $('intring').setAttribute('stroke-dasharray', `${(I.progress * 2 * Math.PI * 44).toFixed(1)} 300`);
       $('intlbl').textContent = I.target.label;
-      $('interact').classList.toggle('denied', I.target.kind === 'street' && !I.target.afford);
+      $('interact').classList.toggle('denied', I.target.afford === false);
       $('intkey').textContent = G.input.isTouch ? 'USE' : 'E';
     } else this.show('interact', false);
 
@@ -300,6 +301,8 @@ export class UI {
       ['Street lamps relit', S.lampsRelit], ['Murk burned', S.kills], ['Blazing bursts', S.bursts],
       ['Time', `${mins}:${String(secs).padStart(2, '0')}`], ['Pact level', lvl ? `${lvl}` : 'None'],
     ];
+    { const S = G.stats; rows.push(['Low on oil', `${S.playerT ? Math.round(100 * (S.lowOilT || 0) / S.playerT) : 0}% of the run`], ['Station refills', `${S.stationRefills || 0} · ${Math.round(S.stationOil || 0)} oil`]);
+      if (G.coop) rows.push(['Guttered / revived', `${S.downs || 0} / ${S.revives || 0}`]); }
     if (G.killRule !== 'beam') rows.push(['Kill rule', 'Overlap only']);
     $('end-stats').innerHTML = rows.map(([a, b]) => `<span>${a}</span><span>${b}</span>`).join('');
     $('end-seed').textContent = G.daily ? `Today's street \u00B7 ${Meta.dailyLabel()} \u00B7 seed ${G.seed}` : `Seed ${G.seed}`;
@@ -448,7 +451,7 @@ function drawMap(G, cv, big) {
   const dot = big ? 2.4 : 1.8;
   for (const l of W.streetLamps) {
     const hot = l.lit && l.flareAt !== undefined && t - l.flareAt >= 0 && t - l.flareAt < 0.6;
-    c.fillStyle = hot ? '#ffffff' : l.lit ? (l.connected ? '#ffd98a' : '#5fd3c4') : 'rgba(255,240,200,0.28)';
+    c.fillStyle = hot ? '#ffffff' : l.lit ? (l.dimOnly ? '#b9d8e6' : l.connected ? '#ffd98a' : '#5fd3c4') : l.ember ? 'rgba(230,90,40,0.85)' : 'rgba(255,240,200,0.28)';
     const ds = hot ? dot * 2.2 : dot;
     c.fillRect(X(l.x) - ds / 2, Y(l.z) - ds / 2, ds, ds);
   }
@@ -481,6 +484,14 @@ function drawMap(G, cv, big) {
   }
   // ---- everything from here is drawn in screen space (upright glyphs)
   screen();
+  // v8 refill stations: a ring whose bright arc is the reservoir left (teal when dry)
+  for (const st of stationList(G)) {
+    const [sx, sy] = proj(st.x, st.z), f = Math.max(0, Math.min(1, st.res / st.cap)), rr = (big ? 8 : 6) + (st.kind === 'hearth' ? 2 : 0);
+    c.lineWidth = big ? 3 : 2.2;
+    c.strokeStyle = 'rgba(20,12,4,0.85)'; c.beginPath(); c.arc(sx, sy, rr, 0, Math.PI * 2); c.stroke();
+    c.strokeStyle = st.res < DATA.stations.minToUse ? 'rgba(95,211,196,0.9)' : '#ffb347';
+    c.beginPath(); c.arc(sx, sy, rr, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (st.res < DATA.stations.minToUse ? 1 : f)); c.stroke();
+  }
   // dropped lamp charges
   for (const p of G.pickups || []) {
     const [sx, sy] = proj(p.x, p.z);
@@ -531,6 +542,11 @@ function drawMap(G, cv, big) {
     c.fillStyle = O.color || '#7ad8ff'; c.strokeStyle = '#06100f'; c.lineWidth = 2;
     c.beginPath(); c.moveTo(ox + oax * osz, oy + oay * osz); c.lineTo(ox - oax * osz * 0.6 - oay * osz * 0.55, oy - oay * osz * 0.6 + oax * osz * 0.55);
     c.lineTo(ox - oax * osz * 0.6 + oay * osz * 0.55, oy - oay * osz * 0.6 - oax * osz * 0.55); c.closePath(); c.stroke(); c.fill();
+    // v8: their oil, a fill ring around their arrow (red when low)
+    const of = Math.max(0, Math.min(1, (O.oil || 0) / ((O.stats0 || G.stats0).maxOil)));
+    c.lineWidth = 2; c.strokeStyle = 'rgba(0,0,0,0.6)'; c.beginPath(); c.arc(ox, oy, osz + 3, 0, Math.PI * 2); c.stroke();
+    c.strokeStyle = (O.oil || 0) < DATA.player.lowOil ? '#ff6a3a' : O.color || '#7ad8ff';
+    c.beginPath(); c.arc(ox, oy, osz + 3, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * of); c.stroke();
   }
   // you
   const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), sz = big ? 9 : 7;

@@ -2,12 +2,13 @@
 // and the lantern held in the off hand (its glass brightness and flicker show oil).
 import * as THREE from 'three';
 import { DATA } from './data.js';
-import { beamMaterial } from './shaders.js';
-import { DARK, DIM, LIT, BLAZING } from './light.js';
+import { beamMaterial, gaugeMaterial, arcGeometry } from './shaders.js';
+import { DARK, DIM, LIT, BLAZING, levelAt } from './light.js';
 import { clampWalkable } from './world.js';
 import { clamp, radialTexture, lerp } from './util.js';
-import { plantLamp, relightStreetLamp } from './lamps.js';
+import { plantLamp, relightStreetLamp, restoreStreetLamp } from './lamps.js';
 import { saveHouse } from './houses.js';
+import { drawStation } from './stations.js';
 
 // state: 'up' | 'down' (co-op: guttering, revivable) | 'out' (co-op: until dawn). alive = state === 'up' (solo: false once snuffed).
 // Each player owns its beam (a Lit cone; G.beam is the local player's) and, in co-op, its cards and lamp types.
@@ -36,7 +37,16 @@ function interactCandidates(G) {
   const P = G.player, W = G.world, out = [];
   const R = DATA.player.interactRange;
   for (const l of W.streetLamps) {
-    if (l.lit) continue;
+    if (l.lit) {
+      // a dim-only lamp (relit from embers): a quick, cheap tap restores its full light
+      if (!l.dimOnly) continue;
+      const d = Math.hypot(l.x - P.x, l.z - P.z);
+      if (d >= R) continue;
+      const S = DATA.streetLamps, cost = S.restoreCost, afford = P.oil > cost + 0.5 || G.god;
+      out.push({ kind: 'restore', obj: l, d, hold: S.restoreHold, afford, cost,
+        label: afford ? `Restore the lamp \u00B7 ${cost} oil` : `Restoring needs ${cost} oil \u00B7 you have ${Math.floor(P.oil)}` });
+      continue;
+    }
     const d = Math.hypot(l.x - P.x, l.z - P.z);
     if (d >= R) continue;
     // RELIGHTING COSTS OIL: you need more than the cost (it can't snuff you), paid when the relight completes
@@ -134,19 +144,26 @@ export function updatePlayer(G, dt, input) {
   if (!P.remote) movePlayer(G, P, dt, input);
   const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), rx = Math.cos(P.yaw), rz = -Math.sin(P.yaw);
 
-  // ---- oil: your leash. Drains outside CONNECTED light (your own glow never counts), refills inside it.
+  // ---- oil: your leash. Drains outside CONNECTED light (your own glow never counts). v8: light stops the drain, it
+  // doesn't heal: connected Dim holds, connected Lit/Blazing trickles back only up to oilTrickleCap. Stations refill.
   const cl = connectedLevel(G, P.x, P.z);
   P.worldLevel = cl.any; P.connLevel = cl.level; P.inCut = cl.cut;
   P.inMurk = cl.level === DARK;
   let doil;
-  if (cl.level === BLAZING) doil = D.oilRegenBlazing;
-  else if (cl.level === LIT) doil = D.oilRegenLit;
-  else if (cl.level === DIM) doil = D.oilRegenDim;
-  else doil = cl.cut ? -st.oilDrainCutOff : -st.oilDrainDark;
+  const cap = st.maxOil * D.oilTrickleCap;
+  if (cl.level >= LIT) { doil = P.oil < cap ? (cl.level === BLAZING ? D.oilTrickleBlazing : D.oilTrickleLit) : 0; P.atCap = P.oil >= cap - 0.05; }
+  else { doil = cl.level === DIM ? 0 : cl.cut ? -st.oilDrainCutOff : -st.oilDrainDark; P.atCap = false; }
   if (G.phase === 'bossIntro' || G.phase === 'boss') doil = Math.max(doil, 0); // the lit lighthouse holds the harbour
   if (G.god) doil = Math.max(doil, 0);
+  if (doil > 0) doil = Math.min(doil, Math.max(0, cap - P.oil) / dt);
+  const fromStation = drawStation(G, P, dt, st.maxOil) / dt;
+  if (fromStation > 0) doil = Math.max(0, doil) + fromStation;
   P.oil = clamp(P.oil + doil * dt, 0, st.maxOil);
   P.oilRate = doil;
+  // danger telemetry: time spent below DATA.player.lowOil
+  G.stats.playerT = (G.stats.playerT || 0) + dt;
+  if (P.oil < D.lowOil) G.stats.lowOilT = (G.stats.lowOilT || 0) + dt;
+  if (levelAt(G, P.x, P.z) === BLAZING) G.stats.blazingT = (G.stats.blazingT || 0) + dt;
   [P.glowR, P.litR] = glowRadii(P, st);
   if (P.oil <= 0 && !G.god) { G.onSnuffed(P); return; }
 
@@ -196,7 +213,7 @@ export function updatePlayer(G, dt, input) {
   if (cand) {
     if (!I.target || I.target.obj !== cand.obj) I.progress = 0;
     I.target = cand;
-    const blocked = (cand.kind === 'street' || cand.kind === 'revive') && !cand.afford;
+    const blocked = (cand.kind === 'street' || cand.kind === 'revive' || cand.kind === 'restore') && !cand.afford;
     if (input.use && blocked) {
       I.progress = Math.max(0, I.progress - dt * 3);
       if (!I.deniedT || G.time - I.deniedT > 1.2) { I.deniedT = G.time; G.audio.denied(); }
@@ -204,7 +221,7 @@ export function updatePlayer(G, dt, input) {
       I.progress += dt * st.interactSpeed / cand.hold;
       if (G.fx.rng() < dt * 20) {
         const o = cand.obj; const ox = o.lanternX ?? o.x, oz = o.lanternZ ?? o.z;
-        G.fx.ember(ox, cand.kind === 'street' ? 3.4 : cand.kind === 'revive' ? 0.6 : 2.4, oz, 0, 0.5, 0, 0.6, true);
+        G.fx.ember(ox, cand.kind === 'street' || cand.kind === 'restore' ? 3.4 : cand.kind === 'revive' ? 0.6 : 2.4, oz, 0, 0.5, 0, 0.6, true);
       }
       if (I.progress >= 1) {
         I.progress = 0;
@@ -216,6 +233,15 @@ export function updatePlayer(G, dt, input) {
             relightStreetLamp(G, cand.obj);
             G.ui.oilSpent && G.ui.oilSpent(cost);
           } else G.audio.denied();
+        }
+        else if (cand.kind === 'restore') {
+          const cost = DATA.streetLamps.restoreCost;
+          if (cand.obj.lit && cand.obj.dimOnly && (P.oil > cost + 0.5 || G.god)) {
+            if (!G.god) P.oil -= cost;
+            G.stats.oilSpent = (G.stats.oilSpent || 0) + cost;
+            restoreStreetLamp(G, cand.obj);
+            G.ui.oilSpent && G.ui.oilSpent(cost);
+          }
         }
         else if (cand.kind === 'house') saveHouse(G, cand.obj);
         else if (cand.kind === 'revive') {
@@ -349,6 +375,15 @@ export class Viewmodel {
     this.halo = new THREE.Sprite(this.haloMat); this.halo.position.y = -0.18; this.halo.scale.setScalar(0.5); L.add(this.halo);
     this.L = L;
     this.root = g;
+    // v8 READABLE OIL: a slim curved gauge hugging the lantern's glass (left side, bottom = empty, top = full), with ticks
+    // at one relight's cost and at half (where light stops trickling oil back). Shows while draining, refilling or below
+    // 60%; fades out when full and steady. It always faces the camera.
+    this.gaugeMat = gaugeMaterial(0xffc35a);
+    this.gauge = new THREE.Mesh(arcGeometry(0.11, 0.142, Math.PI * 1.2, Math.PI * 0.58, 48), this.gaugeMat);
+    this.gauge.position.set(0.005, -0.215, 0); this.gauge.renderOrder = 30; this.gauge.frustumCulled = false;
+    g.add(this.gauge);
+    this.gaugeState = { alpha: 0, fill: 1, mode: 'steady', visible: false, ticks: [0, 0] };
+    this.steadyT = 0; this.sputT = 0; this.sputNext = 0;
     this.scene.add(g);
     g.scale.setScalar(0.6);
     this.base = new THREE.Vector3(0.22, -0.04, -0.62);
@@ -387,9 +422,21 @@ export class Viewmodel {
     const P = G.player, st = G.stats0;
     this.t += dt;
     const oilF = clamp(P.oil / DATA.player.maxOil, 0, 1.3);
+    // v8 sputter: from half oil the flame catches and gutters (and the lantern pops), more often and harder toward empty
+    const spk = P.alive && G.phase !== 'title' && oilF < 0.5 ? (0.5 - oilF) / 0.5 : 0;
+    this.sputT = Math.max(0, this.sputT - dt);
+    if (spk > 0 && dt > 0) {
+      this.sputNext -= dt;
+      if (this.sputNext <= 0) {
+        this.sputT = 0.12 + 0.22 * spk; this.sputK = spk;
+        this.sputNext = (2.6 - 2.15 * spk) * (0.6 + 0.8 * Math.random());
+        G.audio.sputter && G.audio.sputter(spk);
+      }
+    } else this.sputNext = 0.4;
+    const sputDip = this.sputT > 0 ? (0.35 + 0.5 * (this.sputK || 0)) * (0.6 + 0.4 * Math.sin(this.t * 60)) : 0;
     // flicker grows as oil falls
     const n = Math.sin(this.t * 23) * 0.5 + Math.sin(this.t * 37.7 + 1) * 0.3 + Math.sin(this.t * 7.3) * 0.2;
-    const fl = 1 - Math.max(0, n) * (1 - Math.min(1, oilF)) * 0.9 - (oilF < 0.25 && Math.sin(this.t * 3.1) > 0.85 ? 0.5 : 0);
+    const fl = 1 - Math.max(0, n) * (1 - Math.min(1, oilF)) * 0.9 - (oilF < 0.25 && Math.sin(this.t * 3.1) > 0.85 ? 0.5 : 0) - sputDip;
     const b = clamp((0.25 + 0.75 * Math.min(1, oilF)) * fl, 0.05, 1.2);
     const hot = P.lock > 0 ? 1 : P.heat;
     const c = this.glassMat.color;
@@ -403,6 +450,8 @@ export class Viewmodel {
     this.halo.scale.setScalar((P.alive ? 0.12 + 0.55 * b : 0) * (P.beamOn ? 1.3 : 1));
     this.haloMat.opacity = 0.5 + 0.4 * b;
     this.needle.rotation.z = lerp(1.2, -1.2, hot) + (P.lock > 0 ? Math.sin(this.t * 50) * 0.08 : 0);
+    if (this.sputT > 0) this.flame.scale.multiplyScalar(0.55);
+    this.updateGauge(G, P, dt);
 
     // sway + bob + raise when beaming
     this.swayX += (input.lookX * 3 - this.swayX) * Math.min(1, dt * 10);
@@ -429,5 +478,21 @@ export class Viewmodel {
     const im = this.beamInner.material.uniforms;
     im.uOn.value = this.beamMat.uniforms.uOn.value; im.uHeat.value = P.heat;
     this.beam.visible = this.beamMat.uniforms.uOn.value > 0.01;
+    this.gauge.quaternion.copy(this.root.quaternion).invert();
+  }
+  updateGauge(G, P, dt) {
+    const max = (P.stats0 || G.stats0).maxOil, f = clamp(P.oil / max, 0, 1), r = P.oilRate || 0;
+    const playing = ['walk', 'stand', 'boss', 'bossIntro'].includes(G.phase) && P.alive;
+    const mode = P.oil < DATA.player.lowOil ? 'low' : r > 0.05 ? 'refill' : r < -0.05 ? 'drain' : 'steady';
+    const want = playing && (mode !== 'steady' || f < 0.6);
+    this.steadyT = want ? 0 : this.steadyT + dt;
+    const target = want ? 1 : this.steadyT > 1.2 ? 0 : this.gaugeState.alpha;
+    const a = this.gaugeState.alpha + (target - this.gaugeState.alpha) * Math.min(1, dt * (target > this.gaugeState.alpha ? 6 : 1.8));
+    const U2 = this.gaugeMat.uniforms;
+    U2.uFill.value = f; U2.uAlpha.value = a;
+    U2.uTick.value.set(clamp(DATA.streetLamps.relightCost / max, 0, 1), DATA.player.oilTrickleCap);
+    U2.uMode.value = mode === 'low' ? 3 : mode === 'drain' ? 2 : mode === 'refill' ? 1 : 0;
+    this.gauge.visible = a > 0.01;
+    Object.assign(this.gaugeState, { alpha: +a.toFixed(3), fill: +f.toFixed(3), mode, visible: a > 0.05, ticks: [+U2.uTick.value.x.toFixed(3), +U2.uTick.value.y.toFixed(3)] });
   }
 }

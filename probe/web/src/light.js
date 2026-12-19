@@ -3,9 +3,11 @@
 //
 // Sources: G.lights = [{x, z, lit, dim, player:bool, kind, ref}]. Index 0 is always the local player's glow.
 // Beams:   every player's P.beam = {on, ox, oz, dx, dz, range, cos} (a Lit cone owned by that player); G.beam = the local one.
-// Rule (BlazingRule.cs): highest band wins; Lit from 2+ different owners = Blazing.
-// A player's glow and beam share one owner (that player: co-op players are different owners, so two lanterns'
-// Lit light overlapping IS Blazing). Each world light is its own owner. A guttering (downed) player has no Lit band.
+// Rule (BlazingRule.cs, v8): highest band wins; Lit from 2+ different owners = Blazing, but at least one of those owners
+// must be a placed light (planted lamp, street lamp, house, beacon, Hearth), not a lantern.
+// A player's glow and beam share one owner (that player). Co-op players are different owners, but two lanterns' Lit light
+// overlapping with no placed light in it is just Lit (v7 made it Blazing: two players were a walking burst zone).
+// Each world light is its own owner. A guttering (downed) player has no Lit band. Solo play is unchanged.
 
 export const DARK = 0, DIM = 1, LIT = 2, BLAZING = 3;
 export const LEVEL_NAMES = ['Dark', 'Dim', 'Lit', 'Blazing'];
@@ -112,7 +114,7 @@ export function sample(G, x, z, pad = 0, exclude = null) {
   let pOwners = 0; for (let m = mask; m; m &= m - 1) pOwners++;
   const playerLit = pOwners > 0;
   const owners = worldLit + pOwners;
-  _res.level = highest >= LIT && owners >= 2 ? BLAZING : highest;
+  _res.level = highest >= LIT && owners >= 2 && worldLit >= 1 ? BLAZING : highest;
   _res.worldLit = worldLit; _res.playerLit = playerLit; _res.highest = highest;
   return _res;
 }
