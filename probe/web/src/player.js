@@ -486,7 +486,9 @@ export class Viewmodel {
     const mode = P.oil < DATA.player.lowOil ? 'low' : r > 0.05 ? 'refill' : r < -0.05 ? 'drain' : 'steady';
     const want = playing && (mode !== 'steady' || f < 0.6);
     this.steadyT = want ? 0 : this.steadyT + dt;
-    const target = want ? 1 : this.steadyT > 1.2 ? 0 : this.gaugeState.alpha;
+    // testers wanted the gauge on screen all the time: when full and steady it dims instead of fading out
+    const rest = playing ? DATA.player.gaugeRestAlpha : 0;
+    const target = want ? 1 : this.steadyT > 1.2 ? rest : Math.max(rest, this.gaugeState.alpha);
     const a = this.gaugeState.alpha + (target - this.gaugeState.alpha) * Math.min(1, dt * (target > this.gaugeState.alpha ? 6 : 1.8));
     const U2 = this.gaugeMat.uniforms;
     U2.uFill.value = f; U2.uAlpha.value = a;

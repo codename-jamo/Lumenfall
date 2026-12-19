@@ -1,6 +1,6 @@
 // DOM overlay: banner, district map (corner + pause), hints (one line at a time), interact ring, lamps, heat arc,
 // surge marker, screens.
-import { DATA } from './data.js';
+import { DATA, VERSION } from './data.js';
 import { LEVEL_NAMES } from './light.js';
 import { stationList } from './stations.js';
 import * as Meta from './meta.js';
@@ -11,6 +11,7 @@ const ICONS = { lantern: '\u2742', lamp: '\u2735', household: '\u2302' };
 
 export class UI {
   constructor(G) {
+    for (const id of ['version-title', 'version-pause']) { const el = document.getElementById(id); if (el) el.textContent = VERSION; }
     this.G = G;
     this.hintQ = []; this.hintShown = new Set(); this.hintT = 0; this.hintCur = null;
     this.hurtA = 0; this.flashA = 0; this.debug = false; this.sticky = null; this.hudMode = 0; this.chipKey = '';

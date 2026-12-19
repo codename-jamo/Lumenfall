@@ -5,7 +5,7 @@
 //  - Card "now -> after" lines from the real stats, the dawn "why this many cards" line
 //  - Pause-screen field guide, and the "Send feedback" GitHub issue link
 // All player-facing words live in DATA.guide (src/data.js).
-import { DATA } from './data.js';
+import { DATA, VERSION } from './data.js';
 import { levelAt, DIM, LIT, BLAZING } from './light.js';
 import { computeStats } from './run.js';
 import { relightCost } from './player.js';
@@ -247,6 +247,7 @@ export function runStats(G) {
   const dmg = Object.entries(S.dmgBy || {}).map(([k, v]) => `${k} ${Math.round(v)}`).join(', ') || 'none';
   const cards = (G.cards || []).map((id) => (DATA.cards.find((c) => c.id === id) || { name: id }).name).join(', ') || 'none';
   const lines = [
+    `Version: ${VERSION}`,
     `Seed: ${G.seed}${G.daily ? ' (today\u2019s street)' : ''}`,
     `Kill rule: ${G.killRule === 'beam' ? 'Beam sears' : 'Overlap only'}`,
     `Screen: ${G.phase}, night ${G.night + 1} of 3${G.phase === 'win' ? ' (won)' : G.phase === 'lose' ? ' (snuffed)' : ''}`,
