@@ -9,6 +9,9 @@
 // (glows or beams) overlapping with no placed light = just Lit.
 // =====================================================================================
 
+// Shown on the title screen, in the pause screen and in feedback reports. Bump on every deploy.
+export const VERSION = 'v8.1';
+
 export const DATA = {
   // Design A/B toggle (also on the title screen):
   //  'beam'    = Beam sears: the beam can kill on its own, Blazing crits and bursts (default)
@@ -42,6 +45,7 @@ export const DATA = {
     oilDrainCutOff: 1.2,          // oil/s inside the light of a cut-off (guttering) source: slower, no trickle
     oilTrickleLit: 1.5,           // oil/s in the Lit band of connected light, only while below the cap
     oilTrickleBlazing: 1.5,       // oil/s in connected Blazing (same cap)
+    gaugeRestAlpha: 0.45,         // oil gauge opacity when full and steady (it never fades out while playing)
     oilTrickleCap: 0.5,           // share of max oil the light trickle stops at
     lowOil: 25,                   // telemetry: "time below this much oil" (run stats + feedback report)
     hurtShake: 0.35,
@@ -105,7 +109,7 @@ export const DATA = {
   // inner ring to refill fast from that station's own reservoir; the reservoir recovers slowly. Shared in co-op.
   stations: {
     refillRate: 12,               // oil/s into you while you stand in the ring (from the reservoir)
-    hearth: { ring: 3.6, capacity: 150, recover: 1.5 },   // ring: m from the brazier's centre
+    hearth: { ring: 6.0, capacity: 150, recover: 1.5 },   // ring: m from the brazier's centre
     house: { ring: 2.1, capacity: 100, recover: 1.0 },    // ring: m from the doorstep (where the anchor rings are drawn)
     beacon: { ring: 2.6, capacity: 120, recover: 2.0 },   // the lit beacon during the stand (while connected), at its hold spot
     minToUse: 1,                  // a reservoir below this is "dry"
