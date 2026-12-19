@@ -8,7 +8,7 @@
 // poweredAt(G, x, z) is the one question a trap needs ("am I inside connected light?").
 import { DATA } from './data.js';
 import { cellX, cellZ } from './nav.js';
-import { snuffStreetLamp, removeLamp } from './lamps.js';
+import { snuffStreetLamp, removeLamp, emberRelight } from './lamps.js';
 import { spawnEnemy } from './enemies.js';
 import { clampWalkable } from './world.js';
 
@@ -143,6 +143,7 @@ export function updateChain(G, dt, view = false) {
     }
   }
   ch.nodes = nodes; ch.edges = edges; ch.connectedCount = conn; ch.cutCount = cut;
+  if (!view) relightEmbers(G, nodes);
   ch.roots = nodes.filter((nd) => nd.root);
 
   // ---- relink cascade + blackout wave (juice; gameplay already happened above)
@@ -158,7 +159,12 @@ export function updateChain(G, dt, view = false) {
         if (G.fx.rng() < dt * (1 + 6 * o.gutterT / C.gutterTime)) G.fx.puff(o.x, nd.kind === 'street' ? 3.4 : 2.4, o.z, 1, 0.7, true, 0.5);
         if (o.gutterT >= C.gutterTime) {
           o.gutterT = 0; o.joined = false;
-          if (nd.kind === 'street') { snuffStreetLamp(G, o); G.ui.toast('A cut-off street lamp burned out', 'bad'); }
+          if (nd.kind === 'street') {
+            // EMBERS (v8): it keeps embers until dawn; reconnect the chain to it and it comes back dim-only
+            snuffStreetLamp(G, o, true); G.stats.embersMade = (G.stats.embersMade || 0) + 1;
+            G.ui.toast('A cut-off street lamp burned down to embers', 'bad');
+            G.ui.caption(DATA.guide.captions.ember, 'cap:ember');
+          }
           else {
             removeLamp(G, o);
             // its charge drops where it stood: walk over it to pick it up
@@ -222,6 +228,27 @@ export function updateChain(G, dt, view = false) {
   if (ch.reclaimT <= 0) { ch.reclaimT = 0.5; computeReclaimed(G); }
 }
 
+// EMBERS (v8): an ember lamp whose ring a connected light touches relights DIM-ONLY, one hop (streetLamps.emberHop s)
+// after the light that touched it, so a burned-out line comes back as a rolling wave from the gap you mended.
+function relightEmbers(G, nodes) {
+  const W = G.world, S = DATA.streetLamps, slack = DATA.chain.touchSlack, r = S.dimRadius * G.stats0.lampRadius;
+  if (!['walk', 'stand', 'boss', 'bossIntro'].includes(G.phase)) return;
+  for (const l of W.streetLamps) {
+    if (l.lit || !l.ember) continue;
+    for (const nd of nodes) {
+      if (!nd.connected || nd.kind === 'beacon' || (nd.obj.waveAt !== undefined && nd.obj.waveAt > G.time)) continue;
+      const R = r + nd.r + slack;
+      if ((nd.x - l.x) ** 2 + (nd.z - l.z) ** 2 > R * R) continue;
+      const hop = (nd.obj.emberHopN || 0) + 1;
+      emberRelight(G, l, G.time + S.emberHop);
+      l.emberHopN = nd.obj.dimOnly ? hop : 1;
+      if (Math.hypot(l.x - G.player.x, l.z - G.player.z) < 70) G.audio.relinkChime && G.audio.relinkChime(l.emberHopN - 1);
+      G.ui.hint(DATA.hints.dimOnly, 'dimOnly');
+      break;
+    }
+  }
+}
+
 // When a cut-off section reconnects, its lights re-ignite in a rolling wave outward from the link that joined it
 // (cascadeHop s per hop), each with a rising chime and a flare. When a section is cut, a descending tone and the
 // lights dim in a wave outward from the break.
@@ -279,6 +306,7 @@ function cascade(G, nodes, adj, wasConn) {
       ch.events.push({ t: at, kind: 'cut', obj: o, x: nodes[i].x, z: nodes[i].z, y: nodes[i].kind === 'street' ? 3.4 : 2.4, hop: hh });
     }
     ch.lastCut = { t: G.time, count: nX };
+    if (playing && G.netRole !== 'client') G.stats.cuts = (G.stats.cuts || 0) + 1;
     if (playing) G.audio.cutTone && G.audio.cutTone(nX);
   }
 }
@@ -352,7 +380,10 @@ function computeReclaimed(G) {
   const was = ch.reclaimed;
   ch.reclaimed = W.walkTotal ? total / W.walkTotal : 0;
   G.stats.reclaimedMax = Math.max(G.stats.reclaimedMax || 0, ch.reclaimed);
-  G.nightStats.reclaimed = Math.max(G.nightStats.reclaimed || 0, ch.reclaimed);
+  // v8 hook for later systems (an upgrade bar fed by new ground): 'reclaim' fires when this night's best reclaimed share grows
+  const best = G.nightStats.reclaimed || 0;
+  if (ch.reclaimed > best + 1e-6 && G.emit && G.netRole !== 'client') G.emit('reclaim', { gained: ch.reclaimed - best, reclaimed: ch.reclaimed, night: G.night });
+  G.nightStats.reclaimed = Math.max(best, ch.reclaimed);
   if (ch.reclaimed > 0.06 && was <= 0.06) G.ui.caption(DATA.guide.captions.reclaimed, 'cap:reclaimed');
 }
 

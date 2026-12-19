@@ -8,7 +8,7 @@ import { Input } from './input.js';
 import { UI } from './ui.js';
 import { Audio } from './audio.js';
 import { levelAt } from './light.js';
-import { buildLights, updateLamps, collectHalos, plantLamp, relightStreetLamp, updatePickups } from './lamps.js';
+import { buildLights, updateLamps, collectHalos, plantLamp, relightStreetLamp, snuffStreetLamp, updatePickups } from './lamps.js';
 import { saveHouse } from './houses.js';
 import { updateEnemies, damageEnemy, doBurst, spawnEnemy } from './enemies.js';
 import { updatePlayer, hurtPlayer, Viewmodel, makePlayer, relightCost, movePlayer, plantPreview } from './player.js';
@@ -19,6 +19,8 @@ import { newRun, startNight, startStand, updateRun, draftChoices, takeCard, comp
 import { clampWalkable } from './world.js';
 import { Net, cleanCode } from './net.js';
 import { Avatars } from './avatars.js';
+import { updateStations, drawStations, stationInfo } from './stations.js';
+import { watcherCount, startWatch } from './enemies.js';
 
 // ------------------------------------------------------------------ renderer / scene
 const canvas = document.getElementById('c');
@@ -120,6 +122,10 @@ const G = window.G = {
   nightStats: { saved: 0, lost: 0, houses: 0, time: 0 },
   lightLevelAtPlayer: 0, forceInput: null,
 };
+// v8: a tiny event hook for later systems (part 2's upgrade bar): G.on('reclaim', fn) -> fn({ gained, reclaimed, night })
+G.listeners = {};
+G.on = (name, fn) => { (G.listeners[name] || (G.listeners[name] = [])).push(fn); return () => { G.listeners[name] = G.listeners[name].filter((f) => f !== fn); }; };
+G.emit = (name, data) => { for (const fn of G.listeners[name] || []) { try { fn(data); } catch (e) { console.warn('event', name, e); } } };
 G.players = [G.player]; G.local = G.player; G.player.beam.P = G.player; G.beam = G.player.beam;
 G.player.cards = G.cards; G.player.unlocked = G.unlockedLamps; G.player.stats0 = G.stats0;
 G.fx = new FX(scene);
@@ -139,6 +145,7 @@ G.startStand = () => { if (G.ctxP && G.players.length > 1) G.wantStand = true; e
 G.onSnuffed = (P = G.player) => {
   if (G.coop) { downPlayer(P); return; }
   if (!P.alive || !['walk', 'stand', 'boss', 'bossIntro'].includes(G.phase)) return;
+  G.stats.downs = (G.stats.downs || 0) + 1;
   P.alive = false; P.oil = 0; P.glowR = 0; P.litR = 0; P.beamOn = false;
   G.phase = 'snuffed'; G.phaseT = 0;
   G.audio.snuffedOut();
@@ -209,9 +216,11 @@ function simStep(dt, first) {
     updateLamps(G, dt);
     updatePickups(G, dt);
     updateCascade(G);
+    updateStations(G, dt);
     if (G.phase === 'walk' || G.phase === 'stand') G.surge.update(G, dt);
     updateRun(G, dt);
     drawLinks(G);
+    drawStations(G);
     if (['walk', 'stand', 'boss', 'bossIntro'].includes(G.phase)) updateGuide(G, dt);
     for (const b of G.pendingBursts) b.t -= dt;
     const ready = G.pendingBursts.filter((b) => b.t <= 0);
@@ -240,6 +249,7 @@ function clientStep(dt, inp) {
     updateCascade(G);
     G.surge.viewUpdate(G, dt);
     drawLinks(G);
+    drawStations(G);
     if (ACT.includes(G.phase)) updateGuide(G, dt);
   }
   G.fx.update(dt);
@@ -404,7 +414,18 @@ document.getElementById('restart').addEventListener('click', () => { if (G.netRo
 document.getElementById('leave').addEventListener('click', () => { net.close('left'); location.hash = ''; location.reload(); });
 document.getElementById('btn-pause').addEventListener('pointerdown', () => pause());
 document.getElementById('sens').addEventListener('input', (e) => { G.input.sens = Number(e.target.value); });
-document.getElementById('vol').addEventListener('input', (e) => G.audio.setVolume(Number(e.target.value)));
+// v8: one volume, three sliders (title, co-op menu, pause), remembered between visits (not read in #test runs)
+const VOL_KEY = 'lamplighters.vol';
+function setVolume(v, save = true) {
+  v = Math.max(0, Math.min(1, Number(v)));
+  if (!Number.isFinite(v)) return;
+  realAudio.setVolume(v);
+  document.querySelectorAll('input.vol').forEach((el) => { if (Number(el.value) !== v) el.value = String(v); });
+  if (save && !G.testMode) { try { localStorage.setItem(VOL_KEY, String(v)); } catch (e) { /* private mode */ } }
+}
+G.setVolume = setVolume;
+document.querySelectorAll('input.vol').forEach((el) => el.addEventListener('input', (e) => setVolume(e.target.value)));
+if (!hashOpts.test) { try { const v = localStorage.getItem(VOL_KEY); if (v !== null) setVolume(v, false); } catch (e) { /* ignore */ } }
 document.querySelectorAll('#maprot button').forEach((b) => b.addEventListener('click', () => G.ui.setMapRotate(b.dataset.v === 'on')));
 
 function pause() {
@@ -440,7 +461,8 @@ if (isCoarse) G.input.setTouch(true);
 // ------------------------------------------------------------------ online co-op (v7, src/net.js)
 // Sounds every client should hear when the host's world makes them (the rest are one player's own: denied, hurt, ...).
 const BROADCAST = new Set(['relight', 'plant', 'snuff', 'houseSaved', 'houseLost', 'burst', 'crit', 'sizzle', 'zap', 'bellLamp', 'enemyDie',
-  'growl', 'telegraph', 'mirror', 'phase', 'slam', 'gulp', 'snufferHiss', 'beaconStart', 'beaconBell', 'dawn', 'surgeWarn', 'win', 'ledger']);
+  'growl', 'telegraph', 'mirror', 'phase', 'slam', 'gulp', 'snufferHiss', 'beaconStart', 'beaconBell', 'dawn', 'surgeWarn', 'win', 'ledger',
+  'watcherCue', 'watcherScatter', 'watcherCommit', 'surgeSpent']);
 const UI_EVENTS = ['toast', 'hint', 'caption', 'hurt', 'flash', 'pulseOil', 'oilSpent', 'banner', 'fade', 'clearHints'];
 const $ = (id) => document.getElementById(id);
 const net = new Net(G, {
@@ -503,6 +525,7 @@ function downPlayer(P) {
   const C = DATA.coop;
   P.alive = false; P.state = 'down'; P.downT = C.downTime; P.reviveP = 0; P.oil = 0; P.glowR = C.downGlow; P.litR = 0;
   P.beamOn = false; P.beam.on = false; P.downAt = G.time; P.interact = { target: null, progress: 0 }; P.plantPreview = null;
+  G.stats.downs = (G.stats.downs || 0) + 1;
   teamNews(`${P.name} is guttering! Hold E on them to revive`, 'bad', P);
   tellPlayer(P, ['u', 'banner', 'GUTTERING', `${C.downTime} s \u00B7 a teammate can revive you, or crawl into connected light`, 4]);
   tellPlayer(P, ['a', 'snuffedOut']);
@@ -510,6 +533,7 @@ function downPlayer(P) {
 }
 G.onPlayerOut = (P) => { teamNews(`${P.name}\u2019s light went out: back at dawn`, 'bad', P); tellPlayer(P, ['u', 'banner', 'OUT UNTIL DAWN', 'Your teammates carry the night', 1e9]); checkTeam(); };
 G.onRevived = (P) => {
+  G.stats.revives = (G.stats.revives || 0) + 1;
   teamNews(`${P.name} is back on their feet`, 'good', P);
   tellPlayer(P, ['u', 'banner', 'REVIVED', 'Back to the light', 2.5]);
   tellPlayer(P, ['a', 'relight']);
@@ -705,7 +729,7 @@ $('again').addEventListener('click', (e) => { if (G.netRole === 'host') { e.stop
 $('same').addEventListener('click', (e) => { if (G.netRole === 'host') { e.stopImmediatePropagation(); coopStart(G.seed); } }, true);
 
 // ---- co-op HUD: teammates (name, oil, guttering timer), your own guttering overlay, edge markers for downed teammates
-const mateEls = new Map();
+const mateEls = new Map(), mateState = new Map(), mateDownAt = new Map();
 function updateCoopHud() {
   const on = G.coop && G.world && ACT.concat(['snuffed']).includes(G.phase) && !$('hud').classList.contains('hidden');
   $('team').classList.toggle('hidden', !on);
@@ -717,7 +741,18 @@ function updateCoopHud() {
       : `<b class="caps">Guttering \u00B7 ${Math.ceil(me.downT)} s</b><small>A teammate can hold E on you \u00B7 or crawl into connected Lit light</small><div class="bar"><div class="fill" style="width:${Math.round((me.reviveP || 0) * 100)}%"></div></div>`;
     if ($('downed').dataset.h !== html) { $('downed').dataset.h = html; $('downed').innerHTML = html; }
   }
-  if (!on) { for (const [, el] of mateEls) el.classList.add('hidden'); return; }
+  if (!on) { for (const [, el] of mateEls) el.classList.add('hidden'); $('mate-alert').classList.add('hidden'); return; }
+  // v8: a teammate just went down: a sound and a brief alert (seen on host and client alike, from the synced state)
+  let alert = '';
+  for (const P of G.players) {
+    if (P === me) continue;
+    const was = mateState.get(P.id);
+    if (P.state === 'down' && was && was !== 'down') { mateDownAt.set(P.id, performance.now()); try { realAudio.partnerDown(); } catch (e) { /* ignore */ } }
+    mateState.set(P.id, P.state);
+    if (P.state === 'down' && performance.now() - (mateDownAt.get(P.id) || -1e9) < 4500) alert = `${P.name} is guttering · go to them`;
+  }
+  if ($('mate-alert').textContent !== alert) $('mate-alert').textContent = alert;
+  $('mate-alert').classList.toggle('hidden', !alert);
   let rows = '';
   for (const P of G.players) {
     if (P === me) continue;
@@ -772,6 +807,13 @@ window.__game = {
       lightAtPlayer: G.lightLevelAtPlayer, cards: G.cards.slice(), draft: (G.draft || []).map((c) => c.id),
       stats: { ...G.stats }, nightTime: G.nightStats.time, fps: G.fps, time: G.time, drawCalls: renderer.info.render.calls, pixelRatio,
       coop: G.coop ? { role: G.netRole, players: G.players.length, localId: G.local.id, state: P.state, downT: P.downT } : null,
+      // v8
+      oilGauge: G.vm.gaugeState ? { ...G.vm.gaugeState } : null,
+      station: P.station ? { kind: P.station, dry: !!P.stationDry, refilling: !!P.refilling } : null,
+      oilCap: DATA.player.maxOil * DATA.player.oilTrickleCap, atCap: !!P.atCap,
+      watchers: G.enemies.filter((e) => !e.dead && (e.state === 'watch' || e.state === 'scatter')).length,
+      embers: W ? { embers: W.streetLamps.filter((l) => !l.lit && l.ember).length, dimOnly: W.streetLamps.filter((l) => l.lit && l.dimOnly).length } : null,
+      surgeStage: { hush: !!G.surge.hush, quiet: !!(G.surge.quiet && G.surge.quiet(G)), drag: G.surge.drag || 0, flicker: G.surge.lastFlicker || 0 },
     };
   },
   start(seed = 1, killRule) { if (killRule) setKillRule(killRule); startRun(seed); G.input.exitLock(); },
@@ -852,6 +894,20 @@ window.__game = {
   setPlayerOil(id, v) { const P = G.players.find((Q) => Q.id === id); if (P) { P.oil = v; if (v <= 0 && P.alive) G.onSnuffed(P); } return P ? P.state : null; },
   coopPick(i = 0) { const P = G.local; if (G.netRole === 'client') { const c = G.draft && G.draft[i]; if (c) { net.send({ k: 'pick', id: c.id }); markPicked(c.id); } } else if (P.draft && P.draft[i] && !P.pick) { P.pick = P.draft[i]; markPicked(P.pick.id); afterPick(); } },
   noRender(b = true) { G.qaNoRender = !!b; },
+  // ---- v8
+  stations() { return stationInfo(G); },
+  embers() { return G.world.streetLamps.filter((l) => l.ember || l.dimOnly).map((l) => ({ id: l.id, x: l.x, z: l.z, lit: !!l.lit, ember: !!l.ember, dimOnly: !!(l.lit && l.dimOnly), connected: !!l.connected })); },
+  watchers() { return G.enemies.filter((e) => !e.dead && (e.state === 'watch' || e.state === 'scatter')).map((e) => ({ id: e.id, type: e.type, state: e.state, x: +e.x.toFixed(2), z: +e.z.toFixed(2), watchT: +(e.watchT || 0).toFixed(1), commitAt: e.commitAt })); },
+  watcherCount() { return watcherCount(G); },
+  watch(type, x, z) { const e = spawnEnemy(G, type, x, z); e.rise = 1; startWatch(G, e, G.player); return e.id; },
+  oilGauge() { return G.vm.gaugeState ? { ...G.vm.gaugeState } : null; },
+  partnerArcs() { return G.avatars.info(); },
+  events(name = 'reclaim') { if (!G.qaEvents) { G.qaEvents = { reclaim: { n: 0, gained: 0 } }; G.on('reclaim', (d) => { G.qaEvents.reclaim.n++; G.qaEvents.reclaim.gained += d.gained; }); } return G.qaEvents[name]; },
+  snuff(i, ember = true) { const l = G.world.streetLamps[i]; l.cutValue = 0; l.gutterT = 0; snuffStreetLamp(G, l, ember); return { lit: l.lit, ember: !!l.ember }; },
+  setReservoir(kind, id, v) { const o = kind === 'hearth' ? G.world.hearth : G.world.houses.find((h) => h.id === id); if (o) o.res = v; return !!o; },
+  teleportPlayer(id, x, z) { const P = G.players.find((Q) => Q.id === id); if (P) { P.x = x; P.z = z; if (P.net) P.net.t = undefined; } return !!P; },
+  levelAt(x, z) { return levelAt(G, x, z); },
+  volume(v) { if (v !== undefined) setVolume(v); return realAudio.vol; },
 };
 
 // ------------------------------------------------------------------ boot

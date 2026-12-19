@@ -2,10 +2,11 @@
 // The Lamplighters design probe: ALL TUNING NUMBERS LIVE HERE.
 // Designers: change values in this file only. Units: metres, seconds, oil points.
 // Light levels: 0 Dark, 1 Dim, 2 Lit, 3 Blazing.
-// Rule (mirrors Unity BlazingRule.cs): a point is Blazing where Lit light from 2+ different
-// OWNERS overlaps. Your glow and your beam share one owner (you). Every lamp / street lamp /
-// house / beacon is its own owner. So: glow+lamp, lamp+lamp, lamp ring+beam = Blazing;
-// glow+beam alone = just Lit.
+// Rule (mirrors Unity BlazingRule.cs, v8): a point is Blazing where Lit light from 2+ different
+// OWNERS overlaps AND at least one of them is a placed light (planted lamp, street lamp, house, beacon,
+// Hearth), not a lantern. Your glow and your beam share one owner (you). Every placed light is its own owner.
+// So: glow+lamp, lamp+lamp, lamp ring+beam = Blazing; glow+beam alone = just Lit; and in co-op two lanterns
+// (glows or beams) overlapping with no placed light = just Lit.
 // =====================================================================================
 
 export const DATA = {
@@ -33,13 +34,16 @@ export const DATA = {
     glowMinRadius: 1.5,           // ring radius at a sliver of oil
     glowMaxRadius: 7.0,           // ring radius at full oil (outer, Dim edge)
     litShare: 0.55,               // inner share of the ring that is Lit
-    // OIL IS YOUR LEASH (Reclaim): it drains while you stand outside CONNECTED light (the Murk's ground),
-    // and refills inside it. Your own glow never counts. 100 oil / 2.5 per s = 40 s in the dark with no fights.
+    // OIL IS YOUR LEASH (Reclaim): it drains while you stand outside CONNECTED light (the Murk's ground).
+    // v8: LIGHT STOPS THE DRAIN, IT DOESN'T HEAL. Connected Dim holds your oil; connected Lit/Blazing trickles it back,
+    // but only up to oilTrickleCap of max. Real refills come from STATIONS (the Hearth, anchored houses: DATA.stations).
+    // Your own glow never counts.
     oilDrainDark: 2.25,            // oil/s outside connected light
-    oilDrainCutOff: 1.2,          // oil/s inside the light of a cut-off (guttering) source: slower, but no refill
-    oilRegenLit: 7,               // oil/s inside the Lit band of connected light
-    oilRegenDim: 0,               // oil/s in the Dim band of connected light (0 = it just stops the drain)
-    oilRegenBlazing: 10,          // oil/s in Blazing (two connected lights overlapping)
+    oilDrainCutOff: 1.2,          // oil/s inside the light of a cut-off (guttering) source: slower, no trickle
+    oilTrickleLit: 1.5,           // oil/s in the Lit band of connected light, only while below the cap
+    oilTrickleBlazing: 1.5,       // oil/s in connected Blazing (same cap)
+    oilTrickleCap: 0.5,           // share of max oil the light trickle stops at
+    lowOil: 25,                   // telemetry: "time below this much oil" (run stats + feedback report)
     hurtShake: 0.35,
     invulnAfterHit: 0.6,
     interactRange: 2.6,
@@ -97,6 +101,16 @@ export const DATA = {
     beaconLinkRadius: 4.5,        // the beacon counts as a source of at least this radius for linking
   },
 
+  // REFILL STATIONS (v8): the Hearth and every anchored house (a saved house your chain reached). Stand inside a station's
+  // inner ring to refill fast from that station's own reservoir; the reservoir recovers slowly. Shared in co-op.
+  stations: {
+    refillRate: 12,               // oil/s into you while you stand in the ring (from the reservoir)
+    hearth: { ring: 3.6, capacity: 150, recover: 1.5 },   // ring: m from the brazier's centre
+    house: { ring: 2.1, capacity: 100, recover: 1.0 },    // ring: m from the doorstep (where the anchor rings are drawn)
+    beacon: { ring: 2.6, capacity: 120, recover: 2.0 },   // the lit beacon during the stand (while connected), at its hold spot
+    minToUse: 1,                  // a reservoir below this is "dry"
+  },
+
   // The Hearth: the root of your light, at the near edge of the district. It burns lower each minute (so you can't
   // just wait there: dawn only comes from the beacon), but never below minScale.
   // No soft-lock: while you carry no lamp charges and none is waiting at the Hearth, the Hearth kindles a spare lamp
@@ -123,7 +137,11 @@ export const DATA = {
   },
 
   // RELIGHTING COSTS OIL: you pay relightCost oil when the relight completes (you need more than that to start).
-  streetLamps: { litRadius: 4.8, dimRadius: 7.0, holdTime: 1.0, relightCost: 15 },
+  streetLamps: { litRadius: 4.8, dimRadius: 7.0, holdTime: 1.0, relightCost: 20,
+    // EMBERS (v8): a cut-off street lamp that burns out keeps embers until dawn. When the chain touches it again, the
+    // relink wave relights it DIM-ONLY: it links normally but has no Lit core (no trickle, no Lit/Blazing bonus) until a
+    // player taps E on it (restoreHold s, restoreCost oil) to restore it fully.
+    restoreHold: 0.3, restoreCost: 5, emberHop: 0.08 },
 
   // Pickups: a planted lamp that burns out (cut off too long) drops its charge where it stood; walk over it to collect.
   pickups: { radius: 1.3, bob: 0.25 },
@@ -131,7 +149,7 @@ export const DATA = {
   houses: {
     count: [11, 12, 13],          // saveable houses per night (nights 1-3)
     holdTime: 1.8,
-    oilRefill: 100,               // instant oil on save (100 = full)
+    oilRefill: 50,                // instant oil on save (v8: +50, was a full refill; the house becomes a station once anchored)
     lampCharges: 1,               // +lamp charges on save
     lightLitRadius: 5.0,          // a saved house is a strong light source in your chain
     lightDimRadius: 7.0,
@@ -169,7 +187,29 @@ export const DATA = {
     originMin: 34, originMax: 48, // path distance from the target lamp
     // target: one of the targetPool furthest connected lamps, weighted 1 + cutWeight x (lights its loss would cut off)
     targetPool: 4, cutWeight: 1.5,
+    // STAGING (v8): hush s of silence before the horn (ambience cuts out); during the warning the lights flicker in a wave
+    // along the chain toward the target (flickerEvery s per wave, flickerHop s per light); after a surge is spent, quiet s
+    // with no roaming spawns.
+    hush: 3.5, flickerEvery: 1.1, flickerHop: 0.09, quiet: 20,
+    // ANTI-DRAG: a night that runs past dragAfter s grows its surges a step every dragEvery s: size x(1 + dragSize x step),
+    // the gap between surges x 1/(1 + dragFreq x step) (never under dragMinGap s).
+    dragAfter: 720, dragEvery: 120, dragSize: 0.35, dragFreq: 0.3, dragMinGap: 35, dragMax: 6,  // at most 6 steps (x3.1 surge size): keeps the Murk count sane
   },
+
+  // WATCHERS (v8): some roaming Wisps and Gloams that spawn while you are on the Murk's ground don't attack at once. They
+  // hang just outside your light ring (mostly glowing eyes), creep in as your ring shrinks, scatter when beamed, and some
+  // commit to an attack after a while. Real enemies: they can be burned, and they count toward the Murk cap.
+  watchers: {
+    share: 0.5,                   // chance a roaming Wisp/Gloam spawned while you are in the dark becomes a watcher
+    max: 3,                       // watchers at once
+    gap: [3.2, 1.0],              // m outside your ring at full oil .. at empty oil
+    commit: [11, 24],             // s of watching before it attacks (x(0.35 + 0.65 x oil share): sooner when you're low)
+    scatterTime: 2.2,             // s it flees after being beamed
+    speed: 0.7,                   // x its normal speed while watching
+    cueEvery: 9,                  // s at least between spooky sound cues (eyes taking position, skitters)
+  },
+  // AMBIENCE (v8): skitters and breathing from Murk you can't see (in the dark, within range), panned; rate-limited
+  ambience: { range: 15, every: 2.6 },
 
   enemies: {
     wisp:    { hp: 20, speed: 5.4, radius: 0.35, touchDamage: 8, pack: [1, 3], touchCooldown: 1.1, retreatTime: 1.0,
@@ -242,6 +282,7 @@ export const DATA = {
   coop: {
     maxPlayers: 4,
     // Murk caps (roaming, stand, boss adds) and surge sizes are multiplied by 1 + this x (players - 1)
+    // (v8: two players' glows no longer make Blazing, so co-op is harder without touching this)
     scalePerExtraPlayer: 0.6,
     // GUTTERING (the co-op down state): at 0 oil you go down for downTime s as a dim cut-off light
     downTime: 30,
@@ -268,7 +309,7 @@ export const DATA = {
     // short captions at the start of a co-op night (night 1 is never the taught street in co-op)
     captions: [
       'CO-OP — you each carry your own lamps (tinted your colour). The chain is shared.',
-      'Two lanterns’ light overlapping makes BLAZING: stand together to burn hard, split up to reclaim fast.',
+      'Two lanterns alone don’t make BLAZING: you need a lamp, street lamp or house in the overlap. Oil comes back at the Hearth and anchored houses (shared reservoirs).',
       'At 0 oil you GUTTER: a teammate holds E on you (it costs them 20 oil), or lie in connected Lit light. 30 s, then you are out until dawn.',
     ],
   },
@@ -299,14 +340,14 @@ export const DATA = {
   hints: {
     move: 'WASD to walk, mouse to look. Leave the Hearth and push the light out.',
     moveTouch: 'Left thumb to walk, drag right side to look.',
-    relight: 'Hold E at the dead street lamp to relight it (costs 15 oil). If its light touches the chain, it joins it.',
-    relightTouch: 'Hold USE at the dead street lamp to relight it (costs 15 oil). If its light touches the chain, it joins it.',
+    relight: 'Hold E at the dead street lamp to relight it (costs 20 oil). If its light touches the chain, it joins it.',
+    relightTouch: 'Hold USE at the dead street lamp to relight it (costs 20 oil). If its light touches the chain, it joins it.',
     beam: 'Hold left mouse to burn them with your beam.',
     beamTouch: 'Hold BEAM to burn them.',
-    hurt: 'Your ring is your oil. Hits shrink it; the dark drains it. Connected light refills it.',
+    hurt: 'Your ring is your oil (the gauge by your lantern). Hits shrink it; the dark drains it. Light only holds it: refill at the Hearth or an anchored house.',
     house: 'Dark windows: hold E at the door lantern to save the household.',
     houseTouch: 'Dark windows: hold USE at the door lantern to save them.',
-    houseSaved: 'Saved! Full oil, +1 lamp. Once your chain reaches it, the house ANCHORS the chain like the Hearth.',
+    houseSaved: 'Saved! +50 oil, +1 lamp. Once your chain reaches it, the house ANCHORS the chain and becomes a refill STATION.',
     plant: 'Right click or Q plants a lamp. Plant where its ring touches the chain to bridge a gap.',
     plantTouch: 'LAMP plants a lamp. Plant where its ring touches the chain to bridge a gap.',
     blazing: 'Beam an enemy standing in Blazing light: it bursts.',
@@ -315,33 +356,45 @@ export const DATA = {
     snuffer: 'A Snuffer is cutting your chain! Burn it.',
     beaconNear: 'The beacon. It only lights while your chain reaches it. Hold E, then hold its ring.',
     beaconNearTouch: 'The beacon. It only lights while your chain reaches it. Hold USE, then hold its ring.',
-    stand: 'Stay inside the beacon ring and keep it connected. They come from every side.',
+    stand: 'Stay inside the beacon ring and keep it connected. They come from every side. The beacon is a station now: refill at its foot.',
     boss: 'The Lamp-Eater! Only BLAZING light hurts its core.',
     noLamps: 'No lamps left: save a house, pick up a burned-out lamp\u2019s charge, or fetch the Hearth\u2019s spare',
+    station: 'A STATION: stand in the ring to refill your oil from its reservoir (the ring shows how much it holds).',
+    stationDry: 'This station is DRY: its reservoir refills slowly while nobody draws on it. Try another station (rings on the map) or come back.',
+    dimOnly: 'This lamp came back from embers DIM-ONLY: hold E for a moment (5 oil) to restore its full light.',
+    dimOnlyTouch: 'This lamp came back from embers DIM-ONLY: hold USE for a moment (5 oil) to restore its full light.',
+    drag: 'THE NIGHT DRAGS ON \u2014 the Murk grows restless: surges come bigger and more often until you light the beacon.',
+    watcher: 'Eyes at the edge of your light. They wait for your ring to shrink. Burn them, or get back to the light.',
+    surgeQuiet: 'The surge is spent. A short quiet before the dark stirs again.',
   },
 
   // Onboarding words (src/guide.js). Plain language; numbers come from the stats above.
   guide: {
     tutorialMaxHold: 120,          // night 1: normal spawns wait for relight+beam+plant, or this many s
-    tutCut: 'Your chain broke \u2014 the lights past the break have 20 s. Relight the gap or build a loop.',
+    tutCut: 'Your chain broke \u2014 the lights past the break have 20 s. Relight the gap or build a loop. Burned-out street lamps keep embers: they come back dim when the chain touches them.',
     captions: {
-      lit: 'LIT \u2014 the bright inner part of a light. Murk here take +25% damage and stop healing.',
+      lit: 'LIT \u2014 the bright inner part of a light. Murk here take +25% damage and stop healing. Connected Lit light trickles your oil back, but only to half.',
       dim: 'DIM \u2014 the faint outer edge of a light (past the dashed ring). Connected Dim holds your oil; Murk barely heal here.',
-      blazing: 'BLAZING \u2014 two different lights overlap here. Your beam does triple damage and kills burst.',
-      murk: 'THE MURK\u2019S GROUND \u2014 outside your chain of light your oil drains (watch your ring shrink). Get back to connected light to refill.',
-      connected: 'CONNECTED \u2014 this light touches the chain back to the Hearth (gold lines on the ground). It burns steady and refills your oil.',
+      blazing: 'BLAZING \u2014 a placed light overlaps another light here. Your beam does triple damage and kills burst. (Two lanterns alone don\u2019t do it.)',
+      murk: 'THE MURK\u2019S GROUND \u2014 outside your chain of light your oil drains (watch the gauge by your lantern). Light only stops the drain: refill at the Hearth or an anchored house.',
+      connected: 'CONNECTED \u2014 this light touches the chain back to the Hearth (gold lines on the ground). It burns steady and holds your oil.',
       cutoff: 'CUT OFF \u2014 a light that no longer touches the chain flickers teal and dies in 20 s. Relight the gap or plant a lamp to reconnect it.',
       loop: 'LOOPS PROTECT \u2014 a light with two ways home can\u2019t be cut off by one break. Solid bright links are looped; thin flickering ones are a single thread.',
-      anchor: 'ANCHOR \u2014 a saved house your chain reaches becomes a second Hearth for tonight: everything linked to it stays connected even if the chain behind it breaks.',
+      anchor: 'ANCHOR \u2014 a saved house your chain reaches becomes a second Hearth for tonight: everything linked to it stays connected even if the chain behind it breaks. Its doorstep is a refill station.',
+      station: 'STATION \u2014 stand in the ring to refill your oil fast. Each station has its own reservoir (the ring around it); it refills slowly when nobody draws on it.',
+      ember: 'EMBERS \u2014 a cut-off street lamp burned out but keeps embers until dawn. Reconnect the chain to it and it comes back dim; tap E on it to restore it.',
       surge: 'SURGE \u2014 a wave of Murk rolls out of the dark at your furthest lamps (teal marker at the screen edge). Burn them before they snuff the light, or relight what they take.',
       reclaimed: 'RECLAIMED \u2014 ground inside your chain\u2019s light is yours again. Watch the map turn from teal to amber.',
       hearthLow: 'THE HEARTH BURNS LOW \u2014 it shrinks a little every minute. Waiting won\u2019t bring dawn: only the lit beacon does.',
     },
     // the live light chip answers two questions only: is my oil refilling or draining, and am I in a burst zone?
     chip: {
-      up: 'Connected light',
-      upFast: 'Two connected lights overlap: fast',
-      full: 'Connected light',
+      up: 'Connected light: trickles back to half',
+      upFast: 'Connected light: trickles back to half',
+      station: 'Station: refilling from its reservoir',
+      dry: 'Station reservoir is dry: wait or try another',
+      cap: 'Light only refills to half: find a station',
+      full: 'Light holds it \u00B7 stations refill it',
       hold: 'Edge of connected light',
       down: 'Outside your chain',
       cut: 'Cut-off light: relink it',
@@ -350,26 +403,28 @@ export const DATA = {
     tiers: {
       dark: 'No light. Murk heal. Outside your chain your oil drains.',
       dim: 'The faint outer edge of a light (past the dashed ring). Connected Dim holds your oil. Murk barely heal, no extra damage.',
-      lit: 'The bright inner part. Murk take +25% and stop healing. Connected Lit light refills your oil.',
-      blazing: 'Two different lights overlapping. Beam x3, beam kills burst, Murk burn, oil refills faster.',
+      lit: 'The bright inner part. Murk take +25% and stop healing. Connected Lit light trickles your oil back to half.',
+      blazing: 'A placed light overlapping another light (a lamp, a lantern, a beam). Beam x3, beam kills burst, Murk burn. Two lanterns alone don\u2019t make it.',
     },
     chainRules: [
       ['The chain', 'A light is CONNECTED when its ring touches a root (the Hearth or an anchored house) or another connected light.'],
-      ['Relighting', 'Costs 15 oil. Connected light refills it, so spend it where the chain needs it.'],
+      ['Relighting', 'Costs 20 oil, and light only gives oil back to half: spend it where the chain needs it.'],
+      ['Stations', 'The Hearth and every anchored house refill your oil fast from a reservoir (the ring around them, also on the map). Saving a house gives +50.'],
+      ['Embers', 'A cut-off street lamp that burns out keeps embers until dawn. Reconnect to it and it relights DIM (no Lit core); tap E (5 oil) to restore it.'],
       ['Loops', 'Two ways home: one break can\u2019t cut it off. Solid bright links are looped; thin flickering amber ones are bridges: lose one and all past it is cut off.'],
       ['Cut off', 'Flickers teal and dies in 20 s. Relight or plant across the gap and the section catches again in a wave.'],
       ['Anchors', 'A saved house your chain reaches becomes a second root tonight (warm ring at its door).'],
       ['Lamps', 'A planted lamp that burns out drops its charge where it stood. Out of lamps? The Hearth kindles a spare every 40 s.'],
-      ['Surges', 'Every ~2 min a wave hits one of your furthest lamps (ringed in teal during the warning). Burn it, or relight after.'],
+      ['Surges', 'Every ~2 min a wave hits one of your furthest lamps (ringed in teal; the chain flickers toward it). Burn it, or relight after. A quiet spell follows. Nights that drag on get bigger surges.'],
       ['Snuffers', 'Go for the lamp whose loss cuts off the most (teal tether). Loops leave them little to cut.'],
       ['The Hearth', 'Safe, but burns lower every minute. Only the beacon brings dawn.'],
     ],
-    blazingRule: 'Your ring and your beam count as ONE light, so they never make Blazing alone. Add a lamp, a street lamp, a saved house or the beacon.',
+    blazingRule: 'Your ring and your beam count as ONE light, so they never make Blazing alone. Add a lamp, a street lamp, a saved house or the beacon. In co-op two lanterns need a placed light too.',
     goal: 'Goal: push your chain of light from the Hearth to the beacon (\u2737 at the top of the map). Hold E/USE to light it: it fills only while connected, and you hold its ring ~30 s. Three nights, then the harbour.',
-    houses: 'Houses (\u25C7 on the map): hold E/USE at the door lantern to save one: full oil, +1 lamp, and once your chain reaches it the house ANCHORS the chain (warm disc on the map). More saved = more cards at dawn. Snuffers can put out a dark house (\u2715): each one comes back as an extra Murk at the beacon.',
-    oil: 'Oil is your health and the size of your ring.',
+    houses: 'Houses (\u25C7 on the map): hold E/USE at the door lantern to save one: +50 oil, +1 lamp, and once your chain reaches it the house ANCHORS the chain and becomes a refill station (warm disc on the map). More saved = more cards at dawn. Snuffers can put out a dark house (\u2715): each one comes back as an extra Murk at the beacon.',
+    oil: 'Oil is your health and the size of your ring. The gauge by your lantern shows it (ticks: one relight, and half).',
     enemies: {
-      wisp: ['Wisp', 'Fast, in packs. It freezes and glows, then darts at you: sidestep or beam it first.'],
+      wisp: ['Wisp', 'Fast, in packs. It freezes and glows, then darts at you: sidestep or beam it first. Some watch from the edge of your light first.'],
       gloam: ['Gloam', 'Big and slow. Its swipe hits the dashed arc in front of it: step out, then burn it.'],
       snuffer: ['Snuffer', 'Ignores you and puts out the lamp that would cut off the most of your chain. Burn it first, or build loops.'],
       lampEater: ['Lamp-Eater', 'Night 3 boss. Drinks your lamps to heal. Only Blazing light hurts it.'],
@@ -395,7 +450,7 @@ export const DATA = {
     { id: 'surge_fast',  level: 2, name: 'Surges come sooner',        text: 'Surges come 25% more often and bring 2 more Murk.', ops: { 'nights.*.surges.every.*': ['mul', 0.75], 'nights.*.surges.size': ['add', 2] } },
     { id: 'thin_lamps',  level: 2, name: 'Lamps hold 1 fewer charge', text: 'You carry one fewer lamp charge.', ops: { 'lamps.maxCharges': ['add', -1] } },
     { id: 'gloam_pairs', level: 1, name: 'Gloams come in pairs',      text: 'Every Gloam arrives with a twin.', ops: { 'enemies.gloam.pack': ['set', [2, 2]] } },
-    { id: 'no_heal',     level: 2, name: 'Thin oil',                  text: 'Connected light refills oil at half speed.', ops: { 'player.oilRegenLit': ['mul', 0.5], 'player.oilRegenBlazing': ['mul', 0.5] } },
+    { id: 'no_heal',     level: 2, name: 'Thin oil',                  text: 'Stations refill at half speed and light trickles at half speed.', ops: { 'stations.refillRate': ['mul', 0.5], 'player.oilTrickleLit': ['mul', 0.5], 'player.oilTrickleBlazing': ['mul', 0.5] } },
     { id: 'long_dark',   level: 1, name: 'The long dark',             text: 'Your oil drains 20% faster outside your chain.', ops: { 'player.oilDrainDark': ['mul', 1.2] } },
   ],
 
@@ -406,8 +461,13 @@ export const DATA = {
     ring: '#ffbf5c', ringBlaze: '#7a3d0c',
     wall: '#0f1c20', roof: '#16282b', wallDim: '#2a2419', wallLit: '#6a4823', wallBlazing: '#9a7038',
     fog: '#132b2d', fogTide: '#030809', reclaimed: '#211a12', cutRing: '#5fd3c4',
+    fogDark: '#050e10',           // v8: the short-sight fog over Dark ground (cooler, darker)
     windowLit: '#ffc35a',
   },
   // fog: thinner on reclaimed ground, thicker on the Murk's ground and inside a surge's smog
-  fog: { density: 0.026, murkDensity: 0.04, surgeDensity: 0.07 },
+  fog: { density: 0.026, murkDensity: 0.032, surgeDensity: 0.07,
+    // v8 THE DARK IS DARK: per pixel, by that pixel's light level. Dark ground (not reclaimed): fog starts darkStart m from
+    // the camera and closes in fast (darkDensity), up to darkMax opacity, in palette.fogDark. Dim ground (not reclaimed)
+    // gets dimShare of that. Reclaimed / connected ground: only the light base fog above.
+    darkStart: 3.5, darkDensity: 0.17, darkMax: 0.97, dimShare: 0.55 },
 };

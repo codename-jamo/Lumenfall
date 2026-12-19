@@ -19,6 +19,9 @@ export const U = {
   uFogCol: { value: hexVec3(P.fog) },
   uFogDen: { value: DATA.fog.density },
   uOilLow: { value: 0 },
+  // v8 short-sight fog over Dark ground: x start m, y density, z max opacity, w Dim share
+  uFogK: { value: new THREE.Vector4(DATA.fog.darkStart, DATA.fog.darkDensity, DATA.fog.darkMax, DATA.fog.dimShare) },
+  uFogDark: { value: hexVec3(P.fogDark) },
   cDark0: { value: hexVec3(P.dark0) }, cDark1: { value: hexVec3(P.dark1) }, cDeep: { value: hexVec3(P.deep) },
   cDim: { value: hexVec3(P.dim) }, cLit: { value: hexVec3(P.lit) }, cBlaze: { value: hexVec3(P.blazing) },
   cRing: { value: hexVec3(P.ring) }, cRingB: { value: hexVec3(P.ringBlaze) },
@@ -42,6 +45,8 @@ uniform vec3 uCam;
 uniform vec3 uFogCol;
 uniform float uFogDen;
 uniform float uOilLow;
+uniform vec4 uFogK;
+uniform vec3 uFogDark;
 uniform vec3 cDark0, cDark1, cDeep, cDim, cLit, cBlaze, cRing, cRingB;
 uniform vec3 cWall, cRoof, cWallDim, cWallLit, cWallBlaze, cWin, cRecl, cCut;
 
@@ -70,9 +75,10 @@ float lightField(vec2 p, float h, bool rings, float aa, out float ring, out floa
     vec2 dp = p - L.xy;
     float d = length(dp);
     if (h > 0.0) d = sqrt(d*d + h*h);
-    if (d <= L.z){ highest = 2.0; if (i == 0) playerLit = true; else worldLit++; }
-    else if (d <= L.w){ highest = max(highest, 1.0); }
     float lc = uLC[i];
+    // lc == 0: a lantern (any player's glow); > 0 connected placed light; -1 cut-off placed light (or a downed player)
+    if (d <= L.z){ highest = 2.0; if (i == 0 || lc == 0.0) playerLit = true; else worldLit++; }
+    else if (d <= L.w){ highest = max(highest, 1.0); }
     if (lc > 0.0 && d <= lc) recl = 1.0;
     if (rings){
       float e1 = abs(d - L.z), e2 = abs(d - L.w);
@@ -92,17 +98,27 @@ float lightField(vec2 p, float h, bool rings, float aa, out float ring, out floa
     }
   }
   if (inBeamG(p)) { highest = max(highest, 2.0); playerLit = true; }
+  // v8: Blazing needs at least one placed light (lanterns are one owner here: the GPU only knows the local beam)
   float owners = float(worldLit) + (playerLit ? 1.0 : 0.0);
-  return (highest >= 2.0 && owners >= 2.0) ? 3.0 : highest;
+  return (highest >= 2.0 && owners >= 2.0 && worldLit >= 1) ? 3.0 : highest;
 }
 
-
-vec3 applyFog(vec3 col, vec3 wp, float lvl){
+// v8 THE DARK IS DARK: fog by the pixel's own light level. Reclaimed / connected / Lit ground keeps the light base fog;
+// Dim ground (not reclaimed) gets some short-sight fog, Dark ground (not reclaimed) a lot, in a cooler, darker tone.
+float murkFog(vec3 wp, float lvl, float recl){
+  float d = length(wp - uCam);
+  float murk = (lvl < 0.5 ? 1.0 : (lvl < 1.5 ? uFogK.w : 0.0)) * (1.0 - recl);
+  float dd = max(0.0, d - uFogK.x) * uFogK.y;
+  return murk * uFogK.z * (1.0 - exp(-dd * dd));
+}
+vec3 applyFogR(vec3 col, vec3 wp, float lvl, float recl){
   float d = length(wp - uCam);
   float den = uFogDen * (lvl >= 2.0 ? 0.55 : 1.0);
   float f = 1.0 - exp(-d * d * den * den);
-  return mix(col, uFogCol, clamp(f, 0.0, 1.0));
+  col = mix(col, uFogCol, clamp(f, 0.0, 1.0));
+  return mix(col, uFogDark, clamp(murkFog(wp, lvl, recl), 0.0, 1.0));
 }
+vec3 applyFog(vec3 col, vec3 wp, float lvl){ return applyFogR(col, wp, lvl, 0.0); }
 `;
 
 const WORLD_VERT = /* glsl */`
@@ -174,7 +190,7 @@ void main(){
     col = mix(col, vec3(1.0, 0.97, 0.85), F.w * max(disc * 0.7, edge));
   }
 
-  col = applyFog(col, vW, lvl);
+  col = applyFogR(col, vW, lvl, recl);
   gl_FragColor = vec4(col, 1.0);
 }`;
 
@@ -192,7 +208,9 @@ void main(){
   if (lvl > 0.5 && vN.y > 0.5) col = mix(col, base, 0.5);
   // walls on the Murk's ground sink into the smog; reclaimed walls warm a touch
   if (lvl < 0.5) col = mix(col, recl > 0.5 ? cRecl * 1.3 : cDeep, recl > 0.5 ? 0.25 : 0.35);
-  col = applyFog(col, vW, lvl);
+  col = applyFogR(col, vW, lvl, recl);
+  // silhouettes in the dark fog: roofs and upper walls keep a faint cold edge against the sky
+  if (recl < 0.5 && lvl < 1.5) col += vec3(0.010, 0.026, 0.028) * smoothstep(3.0, 9.0, vW.y) * murkFog(vW, lvl, recl);
   gl_FragColor = vec4(col, 1.0);
 }`;
 
@@ -204,7 +222,8 @@ void main(){
   vW = w.xyz; vUv = uv; vState = aState; vSeed = aSeed;
   gl_Position = projectionMatrix * viewMatrix * w;
 }`;
-// states: 0 dark (savable), 1 lit (saved), 2 lost, 3 boarded/background, 4 lamp lit, 5 lamp dead, 6 door
+// states: 0 dark (savable), 1 lit (saved), 2 lost, 3 boarded/background, 4 lamp lit, 5 lamp dead, 6 door,
+// 7 street lamp DIM-ONLY (relit from embers: a small cool flame), 8 street lamp EMBERS (burned out, glowing coals)
 const GLASS_FRAG = COMMON + /* glsl */`
 varying vec3 vW; varying vec2 vUv; varying float vState; varying float vSeed;
 void main(){
@@ -236,14 +255,26 @@ void main(){
   } else if (s < 5.5){
     col = mix(vec3(0.05, 0.09, 0.1), vec3(0.1, 0.17, 0.18), u.y);
     col = mix(col, vec3(0.02), frame);
+  } else if (s > 7.5){ // embers: dark glass, a low red glow of coals in the bottom that breathes
+    float br = 0.6 + 0.4 * sin(uTime * (1.6 + vSeed) + vSeed * 30.0);
+    col = mix(vec3(0.05, 0.07, 0.075), vec3(0.08, 0.1, 0.1), u.y);
+    col = mix(col, vec3(0.85, 0.22, 0.05) * br, smoothstep(0.45, 0.0, u.y) * 0.85);
+    col = mix(col, vec3(0.02), frame);
+    glow = 0.6;
+  } else if (s > 6.5){ // dim-only: a small, cool, pale flame (no Lit core)
+    float fl = 0.85 + 0.15 * sin(uTime * 9.0 + vSeed * 20.0);
+    col = mix(vec3(0.12, 0.2, 0.24), vec3(0.62, 0.82, 0.92) * fl, smoothstep(0.42, 0.0, length((u - vec2(0.5, 0.38)) * vec2(1.6, 1.0))));
+    col = mix(col, vec3(0.05, 0.07, 0.08), frame * 0.8);
+    glow = 1.0;
   } else {
     col = vec3(0.07, 0.045, 0.03) * (0.8 + 0.3 * step(0.5, fract(u.x * 3.0)));
     float ring, ringP, recl, ringCut;
     float lvl = lightField(vW.xz, max(0.0, vW.y - 0.4), false, 0.0, ring, ringP, recl, ringCut);
     if (lvl > 0.5) col *= 1.0 + lvl * 0.9;
   }
+  // lit glass reads through the fog (landmarks); a savable dark window keeps a cold glint at half fog
   float lvlFog = glow > 0.5 ? 2.5 : 0.0;
-  col = applyFog(col, vW, lvlFog);
+  col = applyFogR(col, vW, lvlFog, s < 0.5 ? 0.5 : 0.0);
   gl_FragColor = vec4(col, 1.0);
 }`;
 
@@ -256,20 +287,24 @@ void main(){
   gl_Position = projectionMatrix * viewMatrix * w;
 }`;
 const ENEMY_FRAG = COMMON + /* glsl */`
-uniform vec3 uGlowCol; uniform float uFlashE; uniform float uLvl; uniform float uAlpha; uniform float uHot;
+uniform vec3 uGlowCol; uniform float uFlashE; uniform float uLvl; uniform float uAlpha; uniform float uHot; uniform float uRecl; uniform float uEye;
 varying vec3 vW; varying vec3 vC; varying float vG; varying vec3 vN;
 void main(){
-  vec3 body = vC * (0.6 + 0.3 * uLvl);
+  vec3 body = vC * (0.6 + 0.3 * uLvl) * (1.0 - 0.75 * uEye);
   // amber rim when standing in light: flat cut-out look
   float rim = 1.0 - abs(dot(vN, normalize(uCam - vW)));
   if (uLvl > 1.5) body = mix(body, cLit * 0.7, step(0.62, rim) * 0.8);
   if (uLvl > 2.5) body = mix(body, cBlaze, step(0.55, rim));
   // cold teal rim in Dark/Dim so silhouettes read against the smog
-  if (uLvl < 1.5) body = mix(body, vec3(0.184, 0.431, 0.4), step(0.7, rim) * 0.6);
-  vec3 col = mix(body, uGlowCol * (1.0 + uHot), vG);
+  if (uLvl < 1.5) body = mix(body, vec3(0.184, 0.431, 0.4), step(0.7, rim) * 0.6 * (1.0 - uEye));
+  // v8: the body sinks into the fog like the ground; glowing parts (eyes, weak points, wind-up slashes) and attack
+  // tells (the hit/tell flash) are drawn over it, so telegraphs always read
+  body = mix(body, applyFogR(body, vW, uLvl, uRecl), 0.92);
+  vec3 glowC = uGlowCol * (1.0 + uHot + uEye * 0.6);
+  glowC = mix(glowC, applyFog(glowC, vW, uLvl), 0.12);
+  vec3 col = mix(body, glowC, vG);
   // hit flash only on the rim and glow parts: the body stays a dark cut-out
   col = mix(col, vec3(1.0, 0.95, 0.8), uFlashE * max(step(0.55, rim), vG));
-  col = mix(col, applyFog(col, vW, uLvl), vG > 0.5 ? 0.15 : 0.45);
   if (uAlpha < 1.0 && hash12(gl_FragCoord.xy) > uAlpha) discard;
   gl_FragColor = vec4(col, 1.0);
 }`;
@@ -362,6 +397,7 @@ export function glassMaterial() {
 export function enemyMaterial(glowHex) {
   const own = {
     uGlowCol: { value: new THREE.Color(glowHex) }, uFlashE: { value: 0 }, uLvl: { value: 0 }, uAlpha: { value: 1 }, uHot: { value: 0 },
+    uRecl: { value: 0 }, uEye: { value: 0 },
   };
   return new THREE.ShaderMaterial({ uniforms: { ...U, ...own }, vertexShader: ENEMY_VERT, fragmentShader: ENEMY_FRAG, vertexColors: true });
 }
@@ -384,4 +420,57 @@ export function beamMaterial() {
     vertexShader: BEAM_VERT, fragmentShader: BEAM_FRAG, transparent: true, depthWrite: false,
     blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
   });
+}
+
+// v8 READABLE OIL: a slim curved gauge (the viewmodel lantern's, and the arc over a teammate's head). A flat ring sector
+// in the mesh's xy plane; uv.x runs along the arc (0 = empty end .. 1 = full end), uv.y across it.
+// uFill: oil share; uTick: two tick positions (relight cost, light-refill cap); uMode: 0 steady, 1 refilling, 2 draining,
+// 3 low; uAlpha: fade; uCol: fill colour.
+const GAUGE_VERT = /* glsl */`
+varying vec2 vUv;
+void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+const GAUGE_FRAG = /* glsl */`
+uniform float uFill; uniform vec2 uTick; uniform float uMode; uniform float uAlpha; uniform vec3 uCol; uniform float uT;
+varying vec2 vUv;
+void main(){
+  float x = vUv.x, y = vUv.y;
+  float edge = smoothstep(0.0, 0.1, y) * smoothstep(1.0, 0.9, y);
+  float rim = 1.0 - smoothstep(0.0, 0.22, min(y, 1.0 - y));          // a dark outline so it reads on bright ground
+  vec3 track = vec3(0.05, 0.035, 0.02);
+  float on = step(x, uFill);
+  vec3 c = uCol * 1.25 + vec3(0.08, 0.05, 0.0);
+  if (uMode > 2.5) c = mix(vec3(1.0, 0.25, 0.08), vec3(1.0, 0.7, 0.4), 0.5 + 0.5 * sin(uT * 10.0));   // low: hot, pulsing
+  else if (uMode > 1.5) c = mix(c, vec3(0.6, 0.95, 0.88), 0.2 + 0.12 * sin(uT * 6.0));              // draining: cooled
+  // refilling: a bright band climbing toward the fill line
+  float band = uMode > 0.5 && uMode < 1.5 ? smoothstep(0.08, 0.0, abs(fract(x * 3.0 - uT * 1.2) - 0.5) - 0.38) : 0.0;
+  c += vec3(0.5, 0.4, 0.25) * band * on;
+  float lead = smoothstep(0.025, 0.0, abs(x - uFill)) * (uMode > 1.5 ? 1.0 : 0.6);
+  vec3 col = mix(track, c, on);
+  col = mix(col, vec3(1.0, 0.97, 0.88), lead * 0.85);
+  col = mix(col, vec3(0.02, 0.012, 0.0), rim * 0.85);
+  float tick = max(smoothstep(0.014, 0.0, abs(x - uTick.x)), smoothstep(0.014, 0.0, abs(x - uTick.y)));
+  col = mix(col, vec3(1.0, 0.96, 0.86), tick * 0.95);
+  float a = (mix(0.72, 0.97, on) * edge + tick * 0.7 * (1.0 - edge)) * uAlpha;
+  gl_FragColor = vec4(col, a);
+}`;
+export function gaugeMaterial(col = 0xffc35a) {
+  return new THREE.ShaderMaterial({
+    uniforms: { uFill: { value: 1 }, uTick: { value: new THREE.Vector2(0.2, 0.5) }, uMode: { value: 0 }, uAlpha: { value: 0 },
+      uCol: { value: new THREE.Color(col) }, uT: U.uTime },
+    vertexShader: GAUGE_VERT, fragmentShader: GAUGE_FRAG, transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide,
+  });
+}
+// a ring sector a0..a1 (radians, counter-clockwise in xy) between radii r0 and r1, uv.x along the arc from a0 to a1
+export function arcGeometry(r0, r1, a0, a1, seg = 40) {
+  const pos = [], uv = [], idx = [];
+  for (let i = 0; i <= seg; i++) {
+    const t = i / seg, a = a0 + (a1 - a0) * t, c = Math.cos(a), s = Math.sin(a);
+    pos.push(c * r0, s * r0, 0, c * r1, s * r1, 0); uv.push(t, 0, t, 1);
+    if (i < seg) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  return g;
 }

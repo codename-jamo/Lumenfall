@@ -6,7 +6,7 @@ import { generateNight } from './world.js';
 import { buildNav, checkReachable, fieldTo, cellX, cellZ, nearestWalkable } from './nav.js';
 import { makeChain, reclaimedAt } from './chain.js';
 import { worldLevelAt, DARK } from './light.js';
-import { spawnEnemy, clearEnemies } from './enemies.js';
+import { spawnEnemy, clearEnemies, startWatch, watcherCount } from './enemies.js';
 import { removeLamp, relightStreetLamp } from './lamps.js';
 import { applyMeta, tallyNight, dailySeed } from './meta.js';
 import { loseHouse } from './houses.js';
@@ -212,7 +212,8 @@ export function updateRun(G, dt) {
   if (G.phase === 'walk') {
     // roaming Murk: more often, more at once and tougher the deeper you are; slower while you stand in connected light
     const held = tutorialHolds(G);
-    if (!held) G.spawnT -= dt;
+    // v8: a quiet spell after each spent surge (no roaming spawns)
+    if (!held && !G.surge.quiet(G)) G.spawnT -= dt;
     if (G.spawnT <= 0) {
       P = spawnAnchor(G);
       const S = N.spawn, dp = depthOf(G, P);
@@ -233,7 +234,14 @@ export function updateRun(G, dt) {
         if (spot) {
           const pack = DATA.enemies[type].pack;
           const n = pack ? G.rng.int(pack[0], pack[1]) : 1;
-          for (let k = 0; k < n; k++) spawnEnemy(G, type, spot[0] + (k ? G.rng.range(-1, 1) : 0), spot[1] + (k ? G.rng.range(-1, 1) : 0));
+          // v8 WATCHERS: out on the Murk's ground, some Wisps/Gloams wait at the edge of your light before they attack
+          const Wt = DATA.watchers;
+          let watch = (type === 'wisp' || type === 'gloam') && P.inMurk && !G.tut ? Math.max(0, Wt.max - watcherCount(G)) : 0;
+          if (watch && G.rng() >= Wt.share) watch = 0;
+          for (let k = 0; k < n; k++) {
+            const e = spawnEnemy(G, type, spot[0] + (k ? G.rng.range(-1, 1) : 0), spot[1] + (k ? G.rng.range(-1, 1) : 0));
+            if (k < watch) startWatch(G, e, P);
+          }
         }
       }
     }

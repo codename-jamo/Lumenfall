@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { DATA } from './data.js';
 import { radialTexture } from './util.js';
+import { gaugeMaterial, arcGeometry } from './shaders.js';
 
 function nameSprite(text, color) {
   const c = document.createElement('canvas'); c.width = 256; c.height = 64;
@@ -39,9 +40,13 @@ export class Avatars {
     const beamMat = new THREE.MeshBasicMaterial({ color: col.clone().lerp(new THREE.Color(1, 0.95, 0.8), 0.5), transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
     const beam = new THREE.Mesh(geo, beamMat); beam.frustumCulled = false; beam.renderOrder = 6;
     const beamPivot = new THREE.Group(); beamPivot.position.copy(lamp.position); beamPivot.add(beam); body.add(beamPivot);
-    const tag = nameSprite(P.name || 'Lamplighter', P.color || '#ffcf7a'); tag.position.y = 2.35; g.add(tag);
+    const tag = nameSprite(P.name || 'Lamplighter', P.color || '#ffcf7a'); tag.position.y = 2.1; g.add(tag);
     this.scene.add(g);
-    const A = { g, body, lamp, halo, haloMat, beam, beamPivot, beamMat, tag, t: 0 };
+    // v8: their oil, a slim arc over their head (empties right to left; ticks at one relight and at half), always facing you
+    const arcMat = gaugeMaterial(col.getHex());
+    const arc = new THREE.Mesh(arcGeometry(0.5, 0.6, Math.PI * 0.92, Math.PI * 0.08, 40), arcMat);
+    arc.renderOrder = 21; arc.frustumCulled = false; this.scene.add(arc);
+    const A = { g, body, lamp, halo, haloMat, beam, beamPivot, beamMat, tag, arc, arcMat, t: 0 };
     this.map.set(P.id, A);
     return A;
   }
@@ -55,13 +60,23 @@ export class Avatars {
       A.t += dt;
       const show = P.state !== 'out' && !P.gone && !!G.world;
       A.g.visible = show;
+      A.arc.visible = show && P.state === 'up';
       if (!show) continue;
+      if (A.arc.visible) {
+        const max = (P.stats0 || G.stats0).maxOil, r = P.oilRate || 0, u = A.arcMat.uniforms;
+        u.uFill.value = Math.max(0, Math.min(1, (P.oil || 0) / max));
+        u.uTick.value.set(Math.min(1, DATA.streetLamps.relightCost / max), DATA.player.oilTrickleCap);
+        u.uMode.value = (P.oil || 0) < DATA.player.lowOil ? 3 : r > 0.05 ? 1 : r < -0.05 ? 2 : 0;
+        u.uAlpha.value = 0.95;
+        A.arc.position.set(P.x, 2.42, P.z);
+        A.arc.rotation.set(0, G.player.yaw, 0);
+      }
       A.g.position.set(P.x, 0, P.z);
       A.g.rotation.y = P.yaw;
       const down = P.state === 'down';
       A.body.rotation.x = down ? -1.35 : 0;
       A.body.position.y = down ? 0.25 : Math.abs(Math.sin(A.t * 9)) * 0.04 * Math.min(1, P.moving || 0);
-      A.tag.position.y = down ? 1.1 : 2.35;
+      A.tag.position.y = down ? 1.1 : 2.1;
       const oilF = Math.max(0.15, Math.min(1, (P.oil || 0) / DATA.player.maxOil));
       A.halo.scale.setScalar(down ? 0.7 + 0.25 * Math.sin(A.t * 5) : 0.7 + 0.9 * oilF);
       A.haloMat.color.set(down ? '#5fd3c4' : P.color || '#ffcf7a');
@@ -74,7 +89,9 @@ export class Avatars {
         A.beamMat.opacity = 0.12 + 0.05 * Math.sin(A.t * 40);
       }
     }
-    for (const [id, A] of this.map) if (!live.has(id)) { this.scene.remove(A.g); this.map.delete(id); }
+    for (const [id, A] of this.map) if (!live.has(id)) { this.scene.remove(A.g); this.scene.remove(A.arc); this.map.delete(id); }
   }
-  clear() { for (const [, A] of this.map) this.scene.remove(A.g); this.map.clear(); }
+  // QA: the partner arcs as drawn
+  info() { return [...this.map].map(([id, A]) => ({ id, visible: A.arc.visible, fill: +A.arcMat.uniforms.uFill.value.toFixed(3), mode: A.arcMat.uniforms.uMode.value })); }
+  clear() { for (const [, A] of this.map) { this.scene.remove(A.g); this.scene.remove(A.arc); } this.map.clear(); }
 }

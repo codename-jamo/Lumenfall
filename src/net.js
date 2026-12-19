@@ -9,15 +9,16 @@
 // Signaling: the public PeerJS server (0.peerjs.com) with Google STUN. `#signal=host:port[/path][,secure]` in the URL
 // points it somewhere else (tests use a local `peerjs --port 9000`). There is NO TURN relay: two strict NATs can fail.
 import { DATA } from './data.js';
-import { plantLamp, removeLamp } from './lamps.js';
+import { plantLamp, removeLamp, streetGlass } from './lamps.js';
 import { spawnEnemy, enemyVisual } from './enemies.js';
 
 const C = DATA.coop;
 const ETYPES = ['wisp', 'gloam', 'snuffer', 'lampEater'];
-const ESTATES = ['approach', 'retreat', 'tell', 'lunge', 'windup', 'roar', 'drink', 'lampTell', 'lampLunge'];
+const ESTATES = ['approach', 'retreat', 'tell', 'lunge', 'windup', 'roar', 'drink', 'lampTell', 'lampLunge', 'watch', 'scatter'];
 const LTYPES = Object.keys(DATA.lamps.types);
 const PSTATES = ['up', 'down', 'out'];
-const IKINDS = [null, 'street', 'house', 'beacon', 'revive'];
+const IKINDS = [null, 'street', 'house', 'beacon', 'revive', 'restore'];
+const SKINDS = [null, 'hearth', 'house', 'beacon'];
 const r1 = (x) => Math.round(x * 10) / 10, r2 = (x) => Math.round(x * 100) / 100, r3 = (x) => Math.round(x * 1000) / 1000;
 const now = () => performance.now() / 1000;
 
@@ -299,7 +300,8 @@ export class Net {
       const I = P.interact, t = I && I.target;
       return [P.id, r2(P.x), r2(P.z), r3(P.yaw), r3(P.pitch), r1(P.oil), r2(P.glowR), r2(P.litR), r2(P.heat), P.lock > 0 ? 1 : 0, P.beamOn ? 1 : 0,
         PSTATES.indexOf(P.state), r1(P.downT || 0), P.lamps, LTYPES.indexOf(P.lampType), P.connLevel || 0, r1(P.oilRate || 0), P.inCut ? 1 : 0, r2(P.reviveP || 0),
-        t ? IKINDS.indexOf(t.kind) : 0, t ? r2(I.progress) : 0, t ? t.label : '', t && t.afford === false ? 1 : 0];
+        t ? IKINDS.indexOf(t.kind) : 0, t ? r2(I.progress) : 0, t ? t.label : '', t && t.afford === false ? 1 : 0,
+        SKINDS.indexOf(P.station || null), P.stationDry ? 1 : 0, P.refilling ? 1 : 0, P.atCap ? 1 : 0];
     });
     m.E = G.enemies.map((e) => {
       const D = e.D;
@@ -320,8 +322,9 @@ export class Net {
       }
       return row;
     });
-    // street lamps: one char each (0 dead, 1 connected, 2 cut off) + gutter timers; houses: one char each
-    const L = W.streetLamps.map((l) => (!l.lit ? '0' : l.connected ? '1' : '2')).join('');
+    // street lamps: one char each (0 dead, 1 connected, 2 cut off; v8: 3 embers, 4/5 dim-only connected/cut) + gutter timers;
+    // houses: one char each
+    const L = W.streetLamps.map((l) => (!l.lit ? (l.ember ? '3' : '0') : l.dimOnly ? (l.connected ? '4' : '5') : l.connected ? '1' : '2')).join('');
     const H = W.houses.map((h) => (h.state === 'dark' ? 'd' : h.state === 'lost' ? 'l' : h.anchor ? (h.connected ? 'a' : 'A') : h.connected ? 'c' : 's')).join('');
     if (full || L !== this.lastStrings.L) { m.L = L; this.lastStrings.L = L; }
     if (full || H !== this.lastStrings.H) { m.H = H; this.lastStrings.H = H; }
@@ -339,6 +342,11 @@ export class Net {
       m.sg = [r2(s.ox), r2(s.oz), r3(s.dx), r3(s.dz), r2(s.len), r2(s.front), r2(s.alpha), s.phase === 'warn' ? 0 : 1, r2(s.t), kind, key, r2(s.target.x), r2(s.target.z), r1(s.target.y || 3)];
     }
     m.sc = G.surge.count;
+    // v8: station reservoirs (shared), surge staging (hush, quiet window left, drag step)
+    m.st = [r1(W.hearth.res ?? DATA.stations.hearth.capacity)];
+    for (const h of W.houses) if (h.state === 'saved' && h.anchor && h.res !== undefined) m.st.push(h.id, r1(h.res));
+    if (W.beacon.res !== undefined) m.st.push(-1, r1(W.beacon.res));
+    m.sx = [G.surge.hush ? 1 : 0, r1(Math.max(0, G.surge.quietUntil - G.time)), G.surge.drag || 0];
     m.pk = G.pickups.map((p) => [r2(p.x), r2(p.z), p.from === 'hearth' ? 1 : 0]);
     const ns = G.nightStats;
     m.ns = [ns.saved, ns.lost, ns.houses, r3(ns.reclaimed || 0)];
@@ -410,6 +418,7 @@ export class Net {
       P.alive = ps === 'up';
       P.downT = r[12]; P.lamps = r[13]; P.lampType = LTYPES[r[14]] || 'lamp'; P.connLevel = r[15]; P.oilRate = r[16]; P.inCut = !!r[17]; P.reviveP = r[18];
       P.inMurk = P.connLevel === 0 && ps === 'up';
+      P.station = SKINDS[r[23] | 0] || null; P.stationDry = !!r[24]; P.refilling = !!r[25]; P.atCap = !!r[26];
       if (P === G.player) {
         const kind = IKINDS[r[19]];
         P.interact = { target: kind ? { kind, label: r[21], afford: !r[22], obj: null } : null, progress: r[20] };
@@ -420,9 +429,14 @@ export class Net {
     if (m.L) {
       const L = m.L;
       W.streetLamps.forEach((l, i) => {
-        const c = L[i], lit = c !== '0';
-        if (lit !== !!l.lit) { l.lit = lit; W.glass.setAttr('aState', l.part, [lit ? 4 : 5]); if (!lit) { l.gutterT = 0; l.cutValue = 0; } }
-        l.connected = lit ? c === '1' : undefined;
+        const c = L[i], lit = c !== '0' && c !== '3', ember = c === '3', dim = c === '4' || c === '5';
+        if (lit !== !!l.lit || ember !== !!l.ember || dim !== !!l.dimOnly) {
+          if (lit && !l.lit && l.ember) { l.flareAt = G.time; G.fx.sparks(l.x, 3.4, l.z, 10, true, 2); } // embers caught from the chain
+          l.lit = lit; l.ember = ember; l.dimOnly = lit && dim;
+          streetGlass(G, l);
+          if (!lit) { l.gutterT = 0; l.cutValue = 0; }
+        }
+        l.connected = lit ? c === '1' || c === '4' : undefined;
       });
     }
     const gm = new Map();
@@ -464,6 +478,11 @@ export class Net {
       if (!S.cur) { S.cur = cur; S.group.visible = true; }
     } else S.cur = null;
     S.count = m.sc;
+    if (m.st) {
+      W.hearth.res = m.st[0];
+      for (let i = 1; i < m.st.length; i += 2) { const h = m.st[i] === -1 ? W.beacon : W.houses.find((q) => q.id === m.st[i]); if (h) h.res = m.st[i + 1]; }
+    }
+    if (m.sx) { S.hush = !!m.sx[0]; S.quietUntil = G.time + m.sx[1]; S.drag = m.sx[2]; }
     G.pickups = m.pk.map(([x, z, f]) => ({ x, z, kind: 'charge', t: 0, from: f ? 'hearth' : 'lamp' }));
     const ns = G.nightStats;
     ns.saved = m.ns[0]; ns.lost = m.ns[1]; ns.houses = m.ns[2]; ns.reclaimed = m.ns[3];

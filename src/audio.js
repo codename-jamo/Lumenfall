@@ -12,6 +12,10 @@
 const MAX_VOICES = 56; // one-shot oscillator/noise voices alive at once
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const PLAY_PHASES = ['walk', 'stand', 'boss', 'bossIntro', 'intro'];
+// tuning read lazily from the game (audio.js has no import of data.js: it stays a standalone module)
+const DATA_AMB = (G) => (G && G.data && G.data.ambience) || { range: 15, every: 2.6 };
+let _dataW = null;
+const DATA_W = () => _dataW || {};
 
 export class Audio {
   constructor() {
@@ -83,6 +87,9 @@ export class Audio {
     this.whistle = this.loopOsc('sine', 1900, null, 0, 0, this.sfx);
     this.lfo(6.5, 22, this.whistle.osc.frequency);
     this.lfo(9, 0.25, this.beamJet.f.Q);
+    // a station pouring oil into your lantern (v8)
+    this.pour = this.loopNoise('bandpass', 900, 0.8, 0, this.noiseBuf, 0, 0.3, this.sfx);
+    this.lfo(4.3, 180, this.pour.f.frequency);
     // low oil: a thin valve whine (heartbeat thumps are scheduled in update)
     this.whine = this.loopOsc('triangle', 620, 'bandpass', 700, 0, this.sfx);
     this.lfo(5.5, 14, this.whine.osc.frequency);
@@ -212,11 +219,16 @@ export class Audio {
   update(G) {
     if (!this.ctx) return;
     this.G = G;
+    if (!_dataW && G.data) _dataW = G.data.watchers;
     const P = G.player, playing = PLAY_PHASES.includes(G.phase) && !G.paused;
     const now = this.ctx.currentTime;
     const maxOil = (G.stats0 && G.stats0.maxOil) || 100;
     const oilF = clamp01(P.oil / maxOil);
     const live = playing && P.alive;
+    // v8 surge staging: the hush before the horn (wind, lamps and the choir drop out for a few seconds)
+    const hush = playing && G.surge && G.surge.hush;
+    const amb = hush ? 0.04 : 1;
+    this.set(this.amb.gain, 0.75 * amb, hush ? 0.35 : 0.8);
     this.set(this.wind.g.gain, playing ? 0.1 : 0.04, 0.6); this.set(this.wind2.g.gain, playing ? 0.08 : 0.03, 0.6);
     this.set(this.hiss.g.gain, live ? 0.006 + 0.01 * oilF : 0, 0.2);
 
@@ -262,8 +274,26 @@ export class Audio {
     let tide = 0;
     if (playing) tide = Math.max(P.inMurk ? 0.22 : 0, (G.surge && G.surge.intensity) || 0);
     if (G.phase === 'boss') tide = Math.max(tide, 0.55);
-    this.set(this.choir.gain, Math.pow(tide, 1.5) * 0.45, 0.5);
-    this.set(this.whisper.gain, clamp01((tide - 0.35) / 0.65) ** 2 * 0.5, 0.6);
+    this.set(this.choir.gain, hush ? 0 : Math.pow(tide, 1.5) * 0.45, hush ? 0.3 : 0.5);
+    this.set(this.whisper.gain, hush ? 0 : clamp01((tide - 0.35) / 0.65) ** 2 * 0.5, 0.6);
+
+    // a station refilling you: a soft pouring hiss
+    const pour = live && P.oilRate > 3 && P.station;
+    this.set(this.pour.g.gain, pour ? 0.045 : 0, 0.15);
+
+    // v8 positional ambience: skitters and breathing from Murk you can't see (in the dark, near you), rate-limited
+    if (live && !hush && G.enemies && this.gate('ambCheck', 0.5)) {
+      const A = DATA_AMB(G);
+      if (now - (this.last.skitter ?? -1e9) > A.every * this.r(0.8, 1.6)) {
+        let best = null, bd = A.range;
+        for (const e of G.enemies) {
+          if (e.dead || e.rise < 1 || e.lvl > 0) continue;
+          const d = Math.hypot(e.x - P.x, e.z - P.z);
+          if (d < bd && d > (P.glowR || 0) + 0.5) { bd = d; best = e; }
+        }
+        if (best) { this.last.skitter = now; this.skitter(best.type, best.x, best.z); }
+      }
+    }
 
     // beacon stand: pistons and hammers; more lost households = faster, heavier, more parts
     if (G.phase === 'stand' && !G.paused) {
@@ -470,6 +500,53 @@ export class Audio {
     this.T({ f: 110, to: 104, dur: 2.4, type: 'sawtooth', peak: 0.05, lp: 520, a: 0.5, delay: 0.15, verb: 0.5 });
     this.Nz({ type: 'lowpass', f: 150, to: 1400, dur: 3.5, peak: 0.16, a: 2.2, buf: this.brownBuf, verb: 0.4 });
     this.churchBell(98, 0.08, 0.4, 3.5);
+  }
+  // ---- v8 one-shots
+  // the lantern sputters: a wet pop and a gasp of gas, k 0..1 how bad
+  sputter(k = 0.5) {
+    if (!this.gate('sputter', 0.25)) return;
+    this.Nz({ type: 'bandpass', f: this.r(700, 1300), q: 2.5, dur: 0.05 + 0.05 * k, peak: 0.05 + 0.07 * k, a: 0.002 });
+    this.Nz({ type: 'lowpass', f: 380, to: 120, dur: 0.18 + 0.12 * k, peak: 0.04 + 0.05 * k, delay: 0.03, buf: this.brownBuf });
+    if (k > 0.5) this.Nz({ type: 'highpass', f: 3800, to: 1800, dur: 0.22, peak: 0.02 * k, delay: 0.08 });
+  }
+  // unseen Murk: a wisp's skitter (dry clicks), a gloam's breath; panned and dulled by distance
+  skitter(type, x, z) {
+    const [g, pan] = this.spatial(x, z, 5); if (g < 0.04) return;
+    if (type === 'gloam' || type === 'lampEater') {
+      this.Nz({ type: 'lowpass', f: 420, to: 260, q: 0.9, dur: 1.1, peak: 0.09 * g + 0.02, a: 0.35, pan, buf: this.brownBuf, verb: 0.25 });
+      this.Nz({ type: 'bandpass', f: 600, to: 380, q: 3, dur: 0.9, peak: 0.03 * g, a: 0.3, delay: 1.2, pan, verb: 0.2 });
+    } else {
+      const n = 3 + Math.floor(Math.random() * 4);
+      for (let i = 0; i < n; i++) this.Nz({ type: 'bandpass', f: this.r(2400, 4200), q: 6, dur: 0.025, peak: 0.05 * g + 0.012, delay: i * this.r(0.05, 0.11), pan, verb: 0.15 });
+    }
+  }
+  // a watcher takes its place at the edge of your light: a slow inhaled whisper from that side
+  watcherCue(x, z) {
+    if (!this.gate('watcherCue', (DATA_W().cueEvery) || 9)) return;
+    const [g, pan] = this.spatial(x, z, 7);
+    this.Nz({ type: 'bandpass', f: 2600, to: 1400, q: 5, dur: 1.4, peak: 0.05 + 0.05 * g, a: 0.6, pan, verb: 0.5 });
+    this.T({ f: 98, to: 92, dur: 1.6, type: 'sawtooth', peak: 0.025, lp: 300, a: 0.5, pan, verb: 0.4 });
+  }
+  watcherScatter(x, z) {
+    if (!this.gate('watcherScatter', 0.6)) return;
+    const [g, pan] = this.spatial(x, z, 6);
+    this.Nz({ type: 'bandpass', f: 3200, to: 900, q: 3, dur: 0.35, peak: 0.06 * g + 0.02, pan, verb: 0.3 });
+  }
+  watcherCommit(x, z) {
+    if (!this.gate('watcherCommit', 1.5)) return;
+    const [g, pan] = this.spatial(x, z, 6);
+    this.Nz({ type: 'lowpass', f: 700, to: 200, q: 1.2, dur: 0.5, peak: 0.08 * g + 0.03, pan, buf: this.brownBuf, verb: 0.3 });
+    this.T({ f: 140, to: 70, dur: 0.45, type: 'sawtooth', peak: 0.04 * g + 0.01, lp: 500, pan });
+  }
+  // a surge is spent: a warm, quiet chord (the valley after the peak)
+  surgeSpent() {
+    if (!this.gate('surgeSpent', 5)) return;
+    [261.6, 329.6, 392].forEach((f, i) => this.T({ f, dur: 2.4, peak: 0.025, a: 0.6, delay: i * 0.12, bus: this.mus, verb: 0.5 }));
+  }
+  // a teammate went down: a sharp double bell everyone else hears
+  partnerDown() {
+    if (!this.gate('partnerDown', 2)) return;
+    this.metal(880, 0.08, 0.6, 0, [1, 2.4, 3.9], this.ui, 0.3); this.metal(660, 0.07, 0.8, 0.22, [1, 2.4, 3.9], this.ui, 0.3);
   }
   nightStart() { this.churchBell(196, 0.14, 0, 4); this.churchBell(146.8, 0.11, 0.7, 4); }
   win() { this.dawn(); this.churchBell(523, 0.12, 1.6, 4); this.churchBell(784, 0.08, 1.8, 4); }
