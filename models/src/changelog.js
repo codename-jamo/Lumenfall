@@ -1,0 +1,75 @@
+// Patch notes shown in the game ("What's new" on the title screen; opens once by itself after an update).
+// Newest first. When you bump VERSION in data.js, add an entry here with the same version string.
+// Write for players: what changed and what it means for them, a line each.
+export const CHANGELOG = [
+  {
+    v: 'v8.6', date: '2026-12-20', title: 'Cards ready',
+    notes: [
+      'A full ember bar is easier to notice: a louder rising chime with a bell, a warm flash on the screen, and a reminder if you are out of the light.',
+    ],
+  },
+  {
+    v: 'v8.5', date: '2026-12-20', title: 'Easier to read',
+    notes: [
+      'Solo: a new hand of cards pauses the night until you pick one (or press X for later). The cards show large in the middle of the screen with their full text.',
+      'Co-op: bigger card text, and you can hover a card to enlarge it.',
+      'All cards: a list of every card and what it does at each level, from the title screen or the pause menu.',
+      'Embers pull in from 4 m instead of 2.4 m.',
+      'Snuffers come later and build up more slowly: none for the first 3 minutes of night 1, and only one at a time on night 1.',
+      'A lamp or house being snuffed blinks red on the minimap, with a message if it\'s far from you.',
+      'Loopwright now shows when it fires: a ring of fire on the loop, a message and a chime.',
+    ],
+  },
+  {
+    v: 'v8.4', date: '2026-12-20', title: 'Quieter streets',
+    notes: [
+      'The walking music is now a slow, uneasy background instead of changing every time you step in or out of light.',
+      'Less melody, slower chords, more drone, distant bells. Surges, the beacon, the boss and dawn still change the music.',
+      'Patch notes: this screen. It opens once after each update, or any time from "What\'s new" on the title screen.',
+    ],
+  },
+  {
+    v: 'v8.3', date: '2026-12-20', title: 'A city worth saving',
+    notes: [
+      'New art: rooflines, chimneys with smoke, ornate street lamps, a skyline, street props.',
+      'Music: a full score that follows the night. It has its own Music slider next to Volume.',
+    ],
+  },
+  {
+    v: 'v8.2', date: '2026-12-20', title: 'Classes and cards',
+    notes: [
+      'Pick a class: Keeper (medic), Lamplighter (builder) or Arc-wright (fighter). In co-op, each player takes a different one.',
+      'New keys: Q and F use abilities, Space jumps, right mouse plants a lamp, hold Tab to see the team.',
+      'Ember bar: relighting a lamp or saving a house for the first time drops embers. Fill the bar to get 3 cards; press 1, 2 or 3 while standing in connected light.',
+      'Cards level up to III and are tagged YOU or TEAM. Nine abilities, three per class, two slots.',
+      'Each class plants its own lamp; rare cards add a second kind. R switches between them.',
+      'Hold E on your own lamp to pick it back up (not with Murk nearby).',
+      'Lights no longer link through buildings.',
+      'Blazing needs two placed lights overlapping (lanterns don\'t count). Lit light now does double damage.',
+    ],
+  },
+  {
+    v: 'v8.1', date: '2026-12-19', title: 'Small fixes',
+    notes: [
+      'The oil gauge stays faintly visible at all times.',
+      'The Hearth\'s refill area is much bigger.',
+      'The version shows on the title and pause screens, and in feedback reports.',
+    ],
+  },
+  {
+    v: 'v8', date: '2026-12-19', title: 'The dark bites back',
+    notes: [
+      'Oil no longer refills everywhere: light only stops the drain. Lit light trickles you back to half.',
+      'Refill at the Hearth, at saved houses, and at the beacon during the stand.',
+      'The dark is darker, and things wait at the edge of your light.',
+      'Lamps cut off from the chain burn down to embers; tap E to restore one.',
+    ],
+  },
+  {
+    v: 'v7', date: '2026-12-18', title: 'Online co-op',
+    notes: [
+      'Host a game and share the 5-letter code (or the invite link). Up to 4 players.',
+      'At 0 oil you gutter: a teammate holds E on you to revive you.',
+    ],
+  },
+];

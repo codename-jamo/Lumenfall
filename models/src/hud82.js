@@ -1,0 +1,135 @@
+// v8.2 HUD: the ember bar, the card tray (1 / 2 / 3 in connected light), the ability slots (Q / F with cooldowns),
+// the plant preview's "blocked by a building" label, the co-op Tab overlay / pause-screen team panel.
+import { DATA } from './data.js';
+import { CARD, lv, abilitySlots, classOf } from './cards.js';
+import { cardHTML } from './ui.js';
+
+const $ = (id) => document.getElementById(id);
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const AB_ICON = { oil_flask: '\u26B1', mend: '\u2695', sanctuary: '\u25CE', flare: '\u2738', bridge_lamp: '\u27B6', bell: '\u237E', flash: '\u2735', overcharge: '\u26A1', shutter: '\u25D0' };
+
+let built = false;
+function build(G) {
+  if (built) return;
+  built = true;
+  const hud = $('hud');
+  const add = (html) => { const d = document.createElement('div'); d.innerHTML = html; const el = d.firstElementChild; hud.appendChild(el); return el; };
+  add('<div id="emberbar" class="hidden"><div class="eb-l caps">Embers</div><div class="eb-bar"><div class="eb-fill"></div></div><div class="eb-n"></div></div>');
+  add('<div id="tray" class="hidden"><div class="tr-h caps"></div><div class="tr-cards"></div></div>');
+  add('<div id="abil" class="hidden"><div class="ab" data-s="0"><div class="ic"></div><svg viewBox="0 0 40 40"><circle class="cdr" cx="20" cy="20" r="17"/></svg><div class="k">Q</div><div class="cdn"></div><div class="nm"></div></div>' +
+    '<div class="ab" data-s="1"><div class="ic"></div><svg viewBox="0 0 40 40"><circle class="cdr" cx="20" cy="20" r="17"/></svg><div class="k">F</div><div class="cdn"></div><div class="nm"></div></div></div>');
+  add('<div id="plantlbl" class="hidden caps">Blocked by a building \u00B7 won\u2019t link</div>');
+  const ov = document.createElement('div'); ov.id = 'teamov'; ov.className = 'hidden'; document.body.appendChild(ov);
+  // tap a tray card (touch, or a click without pointer lock)
+  $('tray').addEventListener('pointerdown', (e) => {
+    const c = e.target.closest('.mcard'); if (!c) return;
+    e.preventDefault(); e.stopPropagation();
+    if (G.input) G.input.pickQ = Number(c.dataset.i);
+    if (G.pickPause && G.hudPick) G.hudPick(Number(c.dataset.i));
+  });
+  addEventListener('keydown', (e) => { if (e.code === 'Tab') { G.tabHeld = true; e.preventDefault(); } });
+  addEventListener('keyup', (e) => { if (e.code === 'Tab') G.tabHeld = false; });
+  addEventListener('blur', () => { G.tabHeld = false; });
+}
+
+let keyBar = '', keyTray = '', keyAb = '', keyOv = '', lastPicks = null;
+export function updateHud82(G, dt) {
+  build(G);
+  const P = G.local || G.player, playing = !!G.world && ['walk', 'stand', 'boss', 'bossIntro'].includes(G.phase) && !$('hud').classList.contains('hidden');
+  const hide = !playing || (G.ui && G.ui.hudMode === 2);
+  document.body.style.setProperty('--cls', classOf(P).color);
+  // ---- v8.6: the bar just filled (host or client): a warm flash, and a nudge if you're out of the light
+  if (G.barPicks !== lastPicks) {
+    if (lastPicks !== null && G.barPicks > lastPicks && playing && G.ui) {
+      const gl = document.getElementById('cardglow') || (() => { const d = document.createElement('div'); d.id = 'cardglow'; document.body.appendChild(d); return d; })();
+      gl.classList.remove('on'); void gl.offsetWidth; gl.classList.add('on');
+      if (!((P.connLevel || 0) >= 1)) G.ui.toast('Cards ready: step into the light to choose', 'good');
+    }
+    lastPicks = G.barPicks ?? null;
+  }
+  // ---- ember bar
+  $('emberbar').classList.toggle('hidden', hide || !G.bar);
+  if (!hide && G.bar) {
+    const f = Math.max(0, Math.min(1, G.bar.v / Math.max(1, G.bar.need)));
+    const full = G.bar.full && G.time - G.bar.full < 2.5;
+    const k = `${G.bar.v}|${G.bar.need}|${G.barPicks}|${full}`;
+    if (k !== keyBar) {
+      keyBar = k;
+      $('emberbar').querySelector('.eb-fill').style.width = `${(full ? 1 : f) * 100}%`;
+      $('emberbar').querySelector('.eb-n').textContent = full ? 'CARDS!' : `${G.bar.v} / ${G.bar.need}`;
+      $('emberbar').classList.toggle('full', !!full);
+    }
+  }
+  // ---- tray
+  const offers = (P.offers || []);
+  const showTray = !hide && offers.length > 0 && P.state === 'up';
+  $('tray').classList.toggle('hidden', !showTray);
+  document.body.classList.toggle('tray-on', showTray);
+  if (showTray) {
+    const inLight = (P.connLevel || 0) >= 1, touch = G.input && G.input.isTouch;
+    const pause = !!G.pickPause, left = pause && isFinite(G.pickPause.t) ? ` \u00B7 ${Math.ceil(G.pickPause.t)}` : '';
+    const head = !inLight ? 'Step into the light to choose'
+      : pause ? `Paused \u00B7 ${touch ? 'tap a card' : 'press 1, 2 or 3'}${touch ? '' : ' \u00B7 X for later'}${left}`
+        : `${touch ? 'Tap a card' : 'Press 1, 2 or 3'} to take one${offers.length > 1 ? ` \u00B7 ${offers.length} hands waiting` : ''}`;
+    const k = `${offers[0].cards.join(',')}|${inLight}|${head}|${P.cards.length}|${offers.length}`;
+    if (k !== keyTray) {
+      keyTray = k;
+      $('tray').querySelector('.tr-h').textContent = head;
+      $('tray').classList.toggle('dark', !inLight);
+      $('tray').classList.toggle('big', pause); // v8.5: the solo pause shows the hand large, mid-screen, with full text
+      $('tray').querySelector('.tr-cards').innerHTML = offers[0].cards.map((id, i) => {
+        const c = CARD[id]; if (!c) return '';
+        return `<div class="mcard card${c.rare ? ' rare' : ''}" data-i="${i}" data-card="${id}"><div class="num">${i + 1}</div>${cardHTML(G, c, P, !pause)}</div>`;
+      }).join('');
+    }
+  }
+  // ---- abilities
+  const touch = G.input && G.input.isTouch;
+  $('abil').classList.toggle('hidden', hide || touch);
+  const slots = abilitySlots(P);
+  for (let s = 0; s < 2; s++) {
+    const id = slots[s], cd = id ? Math.max(0, ((P.cd || {})[id] || 0) - G.time) : 0, mx = id ? ((P.cdMax || {})[id] || 1) : 1;
+    const active = id === 'overcharge' ? P.overT > G.time : id === 'shutter' ? P.shutT > G.time : false;
+    const flaskEmpty = id === 'oil_flask' && G.players.length < 2 && (P.flask ?? 1) <= 0;
+    const tb = $(s ? 'btn-ab2' : 'btn-ab1');
+    if (tb) {
+      const t = id ? `${(AB_ICON[id] || '\u2726')}<small>${cd > 0 ? Math.ceil(cd) : CARD[id].name.split(' ')[0].toUpperCase()}</small>` : '';
+      if (tb.dataset.t !== t) { tb.dataset.t = t; tb.innerHTML = t; }
+      tb.classList.toggle('none', !id || hide); tb.classList.toggle('cool', cd > 0 || flaskEmpty);
+    }
+    if (touch || hide) continue;
+    const el = $('abil').children[s];
+    const k = `${id}|${Math.ceil(cd * 4)}|${active}|${flaskEmpty}|${id ? lv(P, id) : 0}`;
+    if (keyAb.split('#')[s] === k) continue;
+    const parts = keyAb.split('#'); parts[s] = k; keyAb = parts.join('#');
+    el.classList.toggle('empty', !id); el.classList.toggle('cool', cd > 0 || flaskEmpty); el.classList.toggle('active', active);
+    el.querySelector('.ic').textContent = id ? AB_ICON[id] || '\u2726' : '';
+    el.querySelector('.nm').textContent = id ? `${CARD[id].name}${['', '', ' II', ' III'][lv(P, id)] || ''}` : (s ? 'pick an ability' : '');
+    el.querySelector('.cdn').textContent = cd > 0 ? (cd >= 10 ? Math.ceil(cd) : cd.toFixed(1)) : flaskEmpty ? 'empty' : '';
+    const C = 2 * Math.PI * 17, f = cd > 0 ? cd / mx : 0;
+    el.querySelector('.cdr').setAttribute('stroke-dasharray', `${C * f} ${C}`);
+  }
+  // ---- plant preview: blocked by a building
+  const pp = P.plantPreview;
+  $('plantlbl').classList.toggle('hidden', hide || !(pp && pp.blocked) || !!(P.interact && P.interact.target));   // an E prompt already sits there
+  // ---- co-op Tab overlay
+  const showOv = !!G.coop && !!G.tabHeld && playing;
+  $('teamov').classList.toggle('hidden', !showOv);
+  if (showOv) {
+    const k = teamKey(G);
+    if (k !== keyOv) { keyOv = k; $('teamov').innerHTML = `<div class="to-h caps">The team \u00B7 hold Tab</div>${teamHTML(G)}`; }
+  }
+}
+function teamKey(G) { return G.players.map((P) => `${P.id}:${P.cls}:${P.cards.join(',')}`).join('|'); }
+
+// everyone's class, abilities and cards (Tab overlay and the co-op pause screen)
+export function teamHTML(G) {
+  return G.players.map((P) => {
+    const C = classOf(P), ids = [...new Set(P.cards)];
+    const ab = abilitySlots(P).map((id, i) => (id ? `<span class="ta">${['Q', 'F'][i]} ${esc(CARD[id].name)} ${pips(lv(P, id))}</span>` : '')).join('');
+    const rest = ids.filter((id) => CARD[id] && CARD[id].kind !== 'ability').map((id) => { const c = CARD[id]; return `<span class="tc ${c.tag}">${esc(c.name)} ${pips(lv(P, id))}<em>${c.tag === 'team' ? 'TEAM' : 'YOU'}</em></span>`; }).join('');
+    return `<div class="tp"><div class="tn"><i style="background:${P.color || '#fff'}"></i><b>${esc(P.name || 'You')}${P === G.local ? ' (you)' : ''}</b> <span style="color:${C.color}">${C.name}</span></div><div class="tabs">${ab}</div><div class="tcs">${rest || '<span class="tc">no cards yet</span>'}</div></div>`;
+  }).join('');
+}
+const pips = (l) => `<span class="pp">${[1, 2, 3].map((i) => (i <= l ? '\u25C6' : '\u25C7')).join('')}</span>`;
+void DATA;
