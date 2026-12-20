@@ -3,6 +3,12 @@
 // Write for players: what changed and what it means for them, a line each.
 export const CHANGELOG = [
   {
+    v: 'v8.6.1', date: '2026-12-20', title: 'Sound fix',
+    notes: [
+      'Fixed a bug where all sound effects and alerts (including "cards ready") could stop for the rest of a run after a busy fight.',
+    ],
+  },
+  {
     v: 'v8.6', date: '2026-12-20', title: 'Cards ready',
     notes: [
       'A full ember bar is easier to notice: a louder rising chime with a bell, a warm flash on the screen, and a reminder if you are out of the light.',

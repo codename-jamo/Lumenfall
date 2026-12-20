@@ -155,7 +155,7 @@ export class Audio {
   // rate limit: true if `name` may fire now
   gate(name, gap) { const t = this.ctx.currentTime; if (t - (this.last[name] ?? -1e9) < gap) return false; this.last[name] = t; return true; }
   voice(dur) {
-    const t = this.ctx.currentTime; if (this.ends.length > MAX_VOICES) this.ends = this.ends.filter((e) => e > t);
+    const t = this.ctx.currentTime; if (this.ends.length >= MAX_VOICES) this.ends = this.ends.filter((e) => e > t); // v8.6.1: was ">" so a full list never emptied and all sound stopped
     if (this.ends.length >= MAX_VOICES) return false; this.ends.push(t + dur); return true;
   }
   route(g, bus, verb, pan) {
