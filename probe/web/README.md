@@ -24,11 +24,13 @@ From `probe/` (Node 18+; Playwright with Chromium, preinstalled in Claude's clou
 
 | Command | Does |
 | --- | --- |
-| `npm test` | smoke (boots on 4 URLs, 30 s of play, no errors), minimap orientation, golden (quick) |
+| `npm test` | version/syntax check (`npm run check`), smoke (boots on 4 URLs, 30 s of play, no errors), minimap orientation, golden (quick) |
+| `npm run check` | only the fast check: `VERSION` = newest changelog entry, every JS file parses |
 | `npm run test:full` | the above + 2-browser co-op over a local signaling server + the full golden set (~30 min) |
 | `npm run test:coop` | co-op only |
 | `node tests/run.js <names...>` | any of `smoke`, `mapcheck`, `golden`, `coop` |
 | `npm run serve` | serve the game locally and print the URL |
+| `npm run deploy [-- --push]` | build, cache-bust and boot-check the GitHub Pages build; dry run unless `--push` (see Releasing) |
 
 **Golden** (`tests/golden.js`): the balance bot (`tests/bot.js`) plays fixed seeds as every class with fixed steps
 and fingerprints the rules state every 20 sim seconds; the fingerprints must match `tests/golden/baseline.json`.
@@ -630,3 +632,9 @@ punishing). Tune first: `murk.maxSnuffers`, `snuffTimeLamp`, `streetLamps.religh
 ## Releasing a new version
 
 Bump `VERSION` in `src/data.js` and add an entry with the same version at the top of `src/changelog.js` (player-facing, one line per change). Players coming back see the notes once on the title screen; "What's new" shows them any time.
+
+Then, from `probe/`: commit, `npm run deploy` (dry run: checks, tests, stamps and boot-checks the build, shows the
+gh-pages diff), and `npm run deploy -- --push` to publish. The script refuses a dirty `probe/web` or a VERSION without a
+changelog entry. It adds `?v=<VERSION>-<sha>` to every module URL (through the import map) and to the stylesheet, so
+browsers fetch the new code instead of a cached copy. Don't hand-write `?v=` stamps in the HTML. Options:
+`--commit <sha>`, `--skip-tests`, `--no-fetch`, `--keep-tmp`.
