@@ -11,7 +11,7 @@
 import { DATA } from './data.js';
 import { abilitySlots } from './cards.js';
 import { plantLamp, removeLamp, streetGlass } from './lamps.js';
-import { spawnEnemy, enemyVisual } from './enemies.js';
+import { spawnEnemy, enemyVisual, markSnuff } from './enemies.js';
 
 const C = DATA.coop;
 const ETYPES = ['wisp', 'gloam', 'snuffer', 'lampEater'];
@@ -617,6 +617,7 @@ export class Net {
       fx.groundArc(e.x, e.z, 0.9 + (R - 0.9) * w, yaw, half, 0.09, 1, 0.55, 0.2, 0.35 + 0.4 * w, 1);
     } else if (e.type === 'snuffer' && r.length > 14) {
       const ex = r[12], ez = r[13], ey = r[14] ? 3.4 : 2.4, f = r[15];
+      if (f > 0.02) markSnuff(G, e.id, ex, ez, f);
       const close = Math.hypot(ex - e.x, ez - e.z) < 1.6, pulse = close ? 0.5 + 0.5 * Math.sin(G.time * 14) : 0;
       const s = Math.sin(e.yaw), c = Math.cos(e.yaw);
       fx.dashLine(e.x + c * 0.6 + s * 0.3, 3.0, e.z - s * 0.6 + c * 0.3, ex, ey, ez, close ? 0.13 : 0.09, 0.55, 1, 0.95, close ? 0.65 + 0.35 * pulse : 0.7, 0.45, -G.time * 3, false);

@@ -524,9 +524,12 @@ export function updateEnemies(G, dt) {
             const wd = tnum(G, 'ward_coils', 'dps') || 0;
             if (wd) { damageEnemy(G, e, wd * dt, 'ward'); if (G.fx.rng() < dt * 10) G.fx.dashLine(e.target.obj.x, 2.4, e.target.obj.z, e.x, 1.6, e.z, 0.06, 0.7, 0.9, 1, 0.9, 0.3, 0, false); if (e.dead) continue; }
           }
+          if (e.target.kind !== 'house') markSnuff(G, e.id, e.target.obj.x, e.target.obj.z, Math.min(1, e.snuffT / D.snuffTimeLamp));
+          else markSnuff(G, e.id, e.target.obj.lanternX ?? e.target.obj.x, e.target.obj.lanternZ ?? e.target.obj.z, Math.min(1, e.snuffT / D.snuffTimeHouse));
           if (e.snuffT > 0.3 && !e.announced) {
             e.announced = true;
             if (dP < 35) { G.ui.hint(DATA.hints.snuffer, 'snuffer', true); G.audio.snufferHiss(); }
+            else G.ui.toast(e.target.kind === 'house' ? 'A house is going dark: see the map' : 'A lamp is going out: see the map', 'bad');
             sfx(G, 'telegraph', 'snuffer', (e.target.kind === 'house' ? D.snuffTimeHouse : D.snuffTimeLamp) - 0.3);
           }
           if (G.fx.rng() < dt * 12) G.fx.puff(tx, 1 + G.fx.rng() * 2, tz, 1, 1, true, 1.4);
@@ -750,3 +753,6 @@ export function enemyVisual(G, e, dt, mirrored, guttering) {
   e.mat.uniforms.uFlashE.value = e.rise < 1 ? 0 : Math.min(0.9, e.flash + tellFlash + (e.beamed || mirrored ? 0.08 + 0.06 * Math.sin(G.time * 40) : 0) + (guttering ? 0.2 * Math.max(0, Math.sin(G.time * 18)) : 0));
   e.mat.uniforms.uHot.value = hot;
 }
+
+// v8.5: lights being snuffed, for the minimap (host here; co-op clients fill it from the snapshot in net.js)
+export function markSnuff(G, id, x, z, f) { (G.snuffMarks || (G.snuffMarks = new Map())).set(id, { x, z, f, t: G.time }); }

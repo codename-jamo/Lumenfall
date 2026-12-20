@@ -8,7 +8,7 @@
 // =====================================================================================
 
 // Shown on the title screen, in the pause screen and in feedback reports. Bump on every deploy.
-export const VERSION = 'v8.4';
+export const VERSION = 'v8.5';
 
 export const DATA = {
   // Design A/B toggle (also on the title screen):
@@ -261,6 +261,7 @@ export const DATA = {
         weights: [{ wisp: 0.75, gloam: 0.2, snuffer: 0.05 }, { wisp: 0.5, gloam: 0.35, snuffer: 0.15 }] },
       surges: { first: 150, every: [100, 120], size: 4, grow: 2, weights: { wisp: 0.6, gloam: 0.3, snuffer: 0.1 } },
       stand: { duration: 30, interval: 1.7, maxAlive: 11, weights: { wisp: 0.55, gloam: 0.35, snuffer: 0.1 } },
+      snuffers: { from: 180, ramp: 300, max: 1 },   // v8.5: none for the first 3 min, then the weight ramps up over 5 min; 1 roaming at once
       boss: false,
     },
     {
@@ -269,6 +270,7 @@ export const DATA = {
         weights: [{ wisp: 0.6, gloam: 0.3, snuffer: 0.1 }, { wisp: 0.42, gloam: 0.38, snuffer: 0.2 }] },
       surges: { first: 100, every: [95, 115], size: 7, grow: 2, weights: { wisp: 0.5, gloam: 0.35, snuffer: 0.15 } },
       stand: { duration: 32, interval: 1.35, maxAlive: 14, weights: { wisp: 0.45, gloam: 0.4, snuffer: 0.15 } },
+      snuffers: { from: 90, ramp: 240, max: 2 },
       boss: false,
     },
     {
@@ -277,6 +279,7 @@ export const DATA = {
         weights: [{ wisp: 0.55, gloam: 0.3, snuffer: 0.15 }, { wisp: 0.4, gloam: 0.38, snuffer: 0.22 }] },
       surges: { first: 90, every: [90, 110], size: 8, grow: 3, weights: { wisp: 0.5, gloam: 0.35, snuffer: 0.15 } },
       stand: { duration: 30, interval: 1.2, maxAlive: 15, weights: { wisp: 0.45, gloam: 0.4, snuffer: 0.15 } },
+      snuffers: { from: 60, ramp: 200, max: 2 },
       boss: true,
       bossAdds: { interval: 5.5, maxAlive: 4, weights: { wisp: 0.7, gloam: 0.3, snuffer: 0 } },
     },
@@ -364,10 +367,10 @@ export const DATA = {
     drift: [2, 5],                // m the ember drifts away from connected light, into the dark
     driftTime: 1.4,               // s it takes to drift there
     grabRadius: 1.25,             // m: walk this close to grab it
-    magnet: 2.4,                  // m: inside this it drifts toward the nearest player
+    magnet: 4,                     // m: inside this it drifts toward the nearest player
     life: 0,                      // s before an ember fades (0 = until dawn)
     dealSize: 3, maxPending: 2,   // cards per bar offer, offers waiting at once (more are owed, dealt as you pick)
-    soloPause: true, soloPauseTime: 6,              // solo: the game pauses while you choose (in connected light)
+    soloPause: true, soloPauseTime: Infinity, // v8.5: solo waits for 1/2/3 or X              // solo: the game pauses while you choose (in connected light)
     ownedWeight: 3,               // dealing: cards you own (level-ups) this many times as likely
     rareWeight: 0.6,              // bar offers: weight of a rare card you don't own yet
   },

@@ -216,11 +216,16 @@ export function updateChain(G, dt, view = false) {
       const dmg = tnum(G, 'loopwright', 'dmg');
       if (dmg) {
         const lp = nodes.filter((nd) => nd.looped);
+        let hit = 0;
         for (const e of G.enemies) {
           if (e.dead) continue;
-          if (lp.some((nd) => (nd.x - e.x) ** 2 + (nd.z - e.z) ** 2 < (nd.r * 0.8) ** 2)) G.damageEnemy(e, dmg, 'loop');
+          if (lp.some((nd) => (nd.x - e.x) ** 2 + (nd.z - e.z) ** 2 < (nd.r * 0.8) ** 2)) { G.damageEnemy(e, dmg, 'loop'); hit++; }
         }
         for (const nd of lp) { nd.obj.flareAt = G.time; G.fx.sparks(nd.x, 2.6, nd.z, 6, true, 3); }
+        // v8.5: make it readable: a ring of fire on each light in the loop, a line of text, a sound
+        for (const nd of lp.slice(0, 10)) G.fx.burst(nd.x, nd.z, nd.r * 0.8);
+        G.ui.toast(`Loopwright: the loop pulses${hit ? ` \u00B7 ${hit} Murk burned` : ''}`, 'good');
+        if (G.audio && G.audio.relinkChime) { try { G.audio.relinkChime(2); } catch (e) { /* audio optional */ } }
         G.stats.loopPulses = (G.stats.loopPulses || 0) + 1;
       }
     }

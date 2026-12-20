@@ -3,6 +3,18 @@
 // Write for players: what changed and what it means for them, a line each.
 export const CHANGELOG = [
   {
+    v: 'v8.5', date: '2026-12-20', title: 'Easier to read',
+    notes: [
+      'Solo: a new hand of cards pauses the night until you pick one (or press X for later). The cards show large in the middle of the screen with their full text.',
+      'Co-op: bigger card text, and you can hover a card to enlarge it.',
+      'All cards: a list of every card and what it does at each level, from the title screen or the pause menu.',
+      'Embers pull in from 4 m instead of 2.4 m.',
+      'Snuffers come later and build up more slowly: none for the first 3 minutes of night 1, and only one at a time on night 1.',
+      'A lamp or house being snuffed blinks red on the minimap, with a message if it\'s far from you.',
+      'Loopwright now shows when it fires: a ring of fire on the loop, a message and a chime.',
+    ],
+  },
+  {
     v: 'v8.4', date: '2026-12-20', title: 'Quieter streets',
     notes: [
       'The walking music is now a slow, uneasy background instead of changing every time you step in or out of light.',
