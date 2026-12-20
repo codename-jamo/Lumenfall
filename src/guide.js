@@ -307,3 +307,29 @@ export function refreshFeedbackLinks(G) {
   document.querySelectorAll('a.feedback').forEach((a) => { a.href = url; });
   return url;
 }
+
+// ------------------------------------------------------------------ v8.5 card list (title + pause): every card, all three levels
+export function renderCodex(G, cls) {
+  const Q = G.local || G.player, P = G.world && Q && Q.cards && G.ui.codexFrom === 'pause' ? Q : null;
+  const tabs = [...Object.keys(DATA.classes), 'any'].map((k) => {
+    const C = DATA.classes[k];
+    return `<button data-cls="${k}" class="${k === cls ? 'on' : ''}" style="${C ? `color:${C.color}` : ''}">${C ? esc(C.name) : 'Any class'}</button>`;
+  }).join('');
+  const C = DATA.classes[cls];
+  const rows = DATA.cards.filter((c) => c.cls === cls).map((c) => {
+    const own = P ? lv(P, c.id) : 0;
+    const marks = [c.start ? 'starting ability' : '', c.base ? 'starting lamp' : '', c.rare ? 'rare' : ''].filter(Boolean).join(' \u00B7 ');
+    const lvls = Object.keys(c.L || {}).map((k) => {
+      const L = KEY_LABEL[k] || [k, ''];
+      return `<div class="cx-l"><span>${esc(L[0])}</span>${c.L[k].map((v, i) => `<b class="${own >= i + 1 ? 'own' : ''}">${esc(fmtK(k, v))}</b>`).join('')}</div>`;
+    }).join('');
+    const lampLine = c.kind === 'lamp' && LAMP_LINES[c.lamp] ? `<div class="cx-t">${esc(LAMP_LINES[c.lamp])}</div>` : '';
+    return `<div class="cx-card${c.rare ? ' rare' : ''}"><div class="cx-h"><b>${esc(c.name)}</b>${own ? ` <span class="cx-own">you have ${['', 'I', 'II', 'III'][own]}</span>` : ''}` +
+      `<span class="cx-k caps"><span class="tag ${c.tag}">${TAG_LABEL[c.tag]}</span> ${KIND_LABEL[c.kind]}${marks ? ' \u00B7 ' + marks : ''}</span></div>` +
+      `<div class="cx-t">${esc(c.text)}</div>${lampLine}${lvls ? `<div class="cx-lv"><div class="cx-l hd"><span></span><b>I</b><b>II</b><b>III</b></div>${lvls}</div>` : ''}` +
+      `${c.twist ? `<div class="cx-tw">${esc(c.twist)}</div>` : ''}</div>`;
+  }).join('');
+  const blurb = C ? `<p class="small">${esc(C.blurb)}</p>` : '<p class="small">Cards any class can be offered.</p>';
+  $('codex-tabs').innerHTML = tabs;
+  $('codex-list').innerHTML = blurb + rows;
+}

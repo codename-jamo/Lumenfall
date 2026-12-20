@@ -58,18 +58,19 @@ export function updateHud82(G, dt) {
   document.body.classList.toggle('tray-on', showTray);
   if (showTray) {
     const inLight = (P.connLevel || 0) >= 1, touch = G.input && G.input.isTouch;
-    const pause = G.pickPause ? Math.ceil(G.pickPause.t) : 0;
+    const pause = !!G.pickPause, left = pause && isFinite(G.pickPause.t) ? ` \u00B7 ${Math.ceil(G.pickPause.t)}` : '';
     const head = !inLight ? 'Step into the light to choose'
-      : pause ? `Paused \u00B7 ${touch ? 'tap a card' : 'press 1, 2 or 3'} \u00B7 ${touch ? '' : 'X later \u00B7 '}${pause}`
+      : pause ? `Paused \u00B7 ${touch ? 'tap a card' : 'press 1, 2 or 3'}${touch ? '' : ' \u00B7 X for later'}${left}`
         : `${touch ? 'Tap a card' : 'Press 1, 2 or 3'} to take one${offers.length > 1 ? ` \u00B7 ${offers.length} hands waiting` : ''}`;
     const k = `${offers[0].cards.join(',')}|${inLight}|${head}|${P.cards.length}|${offers.length}`;
     if (k !== keyTray) {
       keyTray = k;
       $('tray').querySelector('.tr-h').textContent = head;
       $('tray').classList.toggle('dark', !inLight);
+      $('tray').classList.toggle('big', pause); // v8.5: the solo pause shows the hand large, mid-screen, with full text
       $('tray').querySelector('.tr-cards').innerHTML = offers[0].cards.map((id, i) => {
         const c = CARD[id]; if (!c) return '';
-        return `<div class="mcard card${c.rare ? ' rare' : ''}" data-i="${i}" data-card="${id}"><div class="num">${i + 1}</div>${cardHTML(G, c, P, true)}</div>`;
+        return `<div class="mcard card${c.rare ? ' rare' : ''}" data-i="${i}" data-card="${id}"><div class="num">${i + 1}</div>${cardHTML(G, c, P, !pause)}</div>`;
       }).join('');
     }
   }

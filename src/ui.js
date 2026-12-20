@@ -6,7 +6,7 @@ import { LEVEL_NAMES } from './light.js';
 import { stationList } from './stations.js';
 import * as Meta from './meta.js';
 import { lv, tlv } from './cards.js';
-import { chipInfo, cardDelta, draftWhy, KIND_LABEL, TAG_LABEL, renderFieldGuide, refreshFeedbackLinks } from './guide.js';
+import { chipInfo, cardDelta, draftWhy, KIND_LABEL, TAG_LABEL, renderFieldGuide, refreshFeedbackLinks, renderCodex } from './guide.js';
 
 const $ = (id) => document.getElementById(id);
 const ICONS = { ability: '\u2726', passive: '\u2742', lamp: '\u2735' };
@@ -67,7 +67,7 @@ export class UI {
 
   show(id, on = true) { $(id).classList.toggle('hidden', !on); }
   screen(name) {
-    for (const s of ['title', 'pause', 'dawn', 'end', 'ledger', 'coop', 'news']) this.show(s, s === name);
+    for (const s of ['title', 'pause', 'dawn', 'end', 'ledger', 'coop', 'news', 'codex']) this.show(s, s === name);
     if (name === 'title') { this.renderTitleMeta(); this.maybeShowNews(); }
     if (name === 'news') this.renderNews();
     if (name === 'pause') { renderFieldGuide(this.G); this.setMapRotate(this.mapRotate); }
@@ -349,6 +349,11 @@ export class UI {
     $('open-ledger').addEventListener('click', () => { this.renderLedger(); this.screen('ledger'); });
     $('close-ledger').addEventListener('click', () => this.screen('title'));
     $('open-news').addEventListener('click', () => this.screen('news'));
+    const openCodex = (from) => { this.codexFrom = from; const P = this.G.world && (this.G.local || this.G.player); this.codexCls = (from === 'pause' && P && P.cls) || this.G.cls || 'lamplighter'; renderCodex(this.G, this.codexCls); this.screen('codex'); $('codex-list').scrollTop = 0; };
+    $('open-codex').addEventListener('click', () => openCodex('title'));
+    $('open-codex2').addEventListener('click', () => openCodex('pause'));
+    $('close-codex').addEventListener('click', () => this.screen(this.codexFrom || 'title'));
+    $('codex-tabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; this.codexCls = b.dataset.cls; renderCodex(this.G, this.codexCls); });
     $('close-news').addEventListener('click', () => this.screen('title'));
     $('forget-ledger').addEventListener('click', (e) => {
       const b = e.currentTarget;
@@ -528,6 +533,15 @@ function drawMap(G, cv, big) {
   // v8.2 embers (bar): tiny orange dots; flares
   for (const e of G.barEmbers || []) { const [sx, sy] = proj(e.x, e.z); c.fillStyle = '#ffb35c'; c.beginPath(); c.arc(sx, sy, big ? 3 : 2.2, 0, Math.PI * 2); c.fill(); }
   for (const f of G.flares || []) { const [sx, sy] = proj(f.x, f.z); c.fillStyle = '#fff0b0'; c.beginPath(); c.arc(sx, sy, big ? 5 : 4, 0, Math.PI * 2); c.fill(); }
+  // v8.5: a light being snuffed blinks red (everyone sees it, no card needed)
+  if (G.snuffMarks) for (const [id, m] of G.snuffMarks) {
+    if (G.time - m.t > 0.6) { G.snuffMarks.delete(id); continue; }
+    const [sx, sy] = proj(m.x, m.z), bl = 0.5 + 0.5 * Math.sin(G.time * 10);
+    c.fillStyle = `rgba(255,60,40,${0.18 + 0.2 * bl})`; c.beginPath(); c.arc(sx, sy, (big ? 16 : 18) + 4 * bl, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = `rgba(255,70,50,${0.6 + 0.4 * bl})`; c.lineWidth = big ? 3.5 : 4.5;
+    c.beginPath(); c.arc(sx, sy, (big ? 11 : 12) + 3 * bl, 0, Math.PI * 2); c.stroke();
+    c.fillStyle = 'rgba(255,90,60,1)'; c.beginPath(); c.arc(sx, sy, big ? 3.5 : 4.5, 0, Math.PI * 2); c.fill();
+  }
   // Hunter's Eye (TEAM): Snuffers (level 2: and watchers) on everyone's map
   const he = tlv(G, 'hunters_eye');
   if (he) for (const e of G.enemies) {

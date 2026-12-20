@@ -1066,6 +1066,8 @@ window.__game = {
   giveCard(id, n = 1) { const P = G.player, c = CARD[id]; if (!c) return null; for (let i = 0; i < n; i++) applyCard(P, c); computeAllStats(G); G.cardsDirty = true; return P.cards.slice(); },
   losBlocked(x1, z1, x2, z2) { return linkBlocked(G.world, x1, z1, x2, z2); },
   qaPickPause(b = true) { G.qaPickPause = !!b; },
+  snuffMarks() { return [...(G.snuffMarks || new Map()).values()].filter((m) => G.time - m.t < 0.6).map((m) => ({ x: m.x, z: m.z, f: +m.f.toFixed(2) })); }, // v8.5
+  pickPaused() { return !!G.pickPause; },
   jump() { if (G.forceInput) G.forceInput.jump = true; else G.forceInput = { moveX: 0, moveY: 0, jump: true }; return true; },
   playerY(id) { const P = id === undefined ? G.player : G.players.find((Q) => Q.id === id); return P ? +(P.y || 0).toFixed(3) : null; },
   coopState() { return { players: G.players.map((P) => ({ id: P.id, cls: P.cls, cards: P.cards.slice(), offers: (P.offers || []).map((o) => o.cards.slice()), y: +(P.y || 0).toFixed(2), oil: +P.oil.toFixed(1), lamps: P.lamps })), bar: this.bar(), flares: this.flares() }; },

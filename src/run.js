@@ -208,9 +208,10 @@ export function updateRun(G, dt) {
       G.spawnT = lerp(S.interval[0], S.interval[1], dp) * (P.inMurk ? 1 : DATA.murk.connectedSlow) * G.rng.range(0.75, 1.25);
       if (aliveCount(G) < Math.round(lerp(S.maxAlive[0], S.maxAlive[1], dp) * K)) {
         const w = {}; for (const k in S.weights[0]) w[k] = lerp(S.weights[0][k], S.weights[1][k], dp);
+        if (w.snuffer) w.snuffer *= snufferScale(G);
         let type = G.rng.weighted(w);
         // erosion has a ceiling: at most murk.maxSnuffers roaming Snuffers at once (the rest come as Wisps)
-        if (type === 'snuffer' && G.enemies.filter((e) => !e.dead && !e.surge && e.type === 'snuffer').length >= DATA.murk.maxSnuffers) type = 'wisp';
+        if (type === 'snuffer' && G.enemies.filter((e) => !e.dead && !e.surge && e.type === 'snuffer').length >= (N.snuffers ? N.snuffers.max : DATA.murk.maxSnuffers)) type = 'wisp';
         let spot = null;
         // Snuffers rise in the dark next to your thinnest link nearby (the lamp whose loss cuts off the most): a thin line pays
         if (type === 'snuffer') {
@@ -378,4 +379,11 @@ export function setPlayerClass(G, P, cls) {
   computeAllStats(G);
   P.lamps = P.stats0.maxLamps; P.oil = P.stats0.maxOil;
   return true;
+}
+
+// v8.5: Snuffers arrive later and ramp in (walk phase only): 0 before night.snuffers.from s, then 0 -> 1 over ramp s
+export function snufferScale(G) {
+  const N = DATA.nights[G.night] && DATA.nights[G.night].snuffers;
+  if (!N || G.phase !== 'walk') return 1;
+  return Math.max(0, Math.min(1, (G.phaseT - N.from) / N.ramp));
 }

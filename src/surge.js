@@ -8,6 +8,7 @@ import { tideMaterial } from './shaders.js';
 import { fieldTo, cellX, cellZ, pathDist } from './nav.js';
 import { reclaimedAt } from './chain.js';
 import { spawnEnemy } from './enemies.js';
+import { snufferScale } from './run.js';
 
 const LAYERS = [{ off: -0.6, op: 0.95 }, { off: 1.6, op: 0.95 }, { off: 4.5, op: 1.0 }, { off: 9, op: 1.0 }, { off: 16, op: 1.0 }];
 
@@ -183,7 +184,8 @@ export class Surges {
     const N = this.night, nav = G.world.nav;
     const dist = fieldTo(nav, s.target.x, s.target.z, G.time, 0);
     for (let i = 0; i < s.n; i++) {
-      const type = G.rng.weighted(N.surges.weights);
+      const sw = { ...N.surges.weights }; if (sw.snuffer) sw.snuffer *= snufferScale(G); // v8.5 pacing
+      const type = G.rng.weighted(sw);
       const lat = (i - (s.n - 1) / 2) * 1.4, back = G.rng.range(0, 4);
       let x = s.ox - s.dz * lat - s.dx * back, z = s.oz + s.dx * lat - s.dz * back;
       if (!isFinite(pathDist(nav, dist, x, z))) { x = s.ox; z = s.oz; }
