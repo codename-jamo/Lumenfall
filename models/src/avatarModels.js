@@ -96,12 +96,23 @@ function lanternBail(R, lamp) {
   R.add(R.torus(0.05, 0.007, 3, 8, Math.PI), { bone: lamp, at: [HAND[0], HAND[1] - 0.06, HAND[2]], col: BRASSD });
 }
 
+// eyes: every class shows two small lit lenses on the face (reads as eyes at 20 m in the dark)
+function spectacles(R, B, { y = 1.615, r = 0.028, gap = 0.048, rim = 0.008, col, z = 0.118, seg = 6, rims = true, arms = true } = {}) {
+  for (const s of [-1, 1]) {
+    if (rims) R.add(R.cyl(r + rim, r + rim, 0.012, seg), { bone: B.head, at: [gap * s, y, z - 0.004], rot: [Math.PI / 2, 0, 0], col });
+    R.add(R.cyl(r, r, 0.014, seg), { bone: B.head, at: [gap * s, y, z], rot: [Math.PI / 2, 0, 0], col: 0xffffff, glow: TRIM });
+    if (arms) R.add(R.box(0.006, 0.006, 0.09), { bone: B.head, at: [(gap + r + rim) * s, y + 0.004, z - 0.05], col });   // arms to the ears
+  }
+  R.add(R.box(gap * 2 - 2 * r, 0.007, 0.007), { bone: B.head, at: [0, y + 0.006, z], col });                    // bridge
+}
+
 const BUILD = {
   keeper(R, B) {
     // rounded hood (open at the face) + a bell cape, wide at 1.1 m: a round silhouette at 30 m
     R.add(R.lathe([[0.14, 1.5], [0.158, 1.6], [0.148, 1.7], [0.1, 1.77], [0.02, 1.8]], 9, 0.75, Math.PI * 2 - 1.5), { bone: B.head, col: COAT2 });
     R.add(R.torus(0.13, 0.014, 3, 10, Math.PI * 2 - 1.5), { bone: B.head, at: [0, 1.62, 0.0], rot: [0, 0, 0], col: 0xffffff, glow: TRIM, s: [1, 1, 1] });
     R.add(R.lathe([[0.5, 1.08], [0.43, 1.2], [0.31, 1.36], [0.16, 1.47]], 11, -2.6, 5.2), { bone: B.chest, col: COAT });
+    spectacles(R, B, { r: 0.026, gap: 0.045, col: BRASS, rims: false, arms: false }) // hood hides the arms; keeps the Keeper under 1.2k tris;   // round wire-rim spectacles: the medic's eyes in the hood
     // satchel + 3 glowing flask vials at the belt, a scarf tail in a dyed class colour
     R.add(R.box(0.18, 0.17, 0.09), { bone: B.hips, at: [-0.27, 0.86, 0.05], col: LEATHER });
     R.add(R.box(0.19, 0.05, 0.1), { bone: B.hips, at: [-0.27, 0.95, 0.05], col: COAT2 });
@@ -125,6 +136,7 @@ const BUILD = {
     R.add(R.cyl(0.21, 0.21, 0.02, 10), { bone: B.head, at: [0, 1.705, 0.0], col: LEATHER });
     R.add(R.cyl(0.125, 0.135, 0.32, 8), { bone: B.head, at: [0, 1.875, 0], col: LEATHER });
     R.add(R.cyl(0.137, 0.139, 0.04, 8), { bone: B.head, at: [0, 1.74, 0], col: 0xffffff, glow: TRIM });
+    spectacles(R, B, { r: 0.031, gap: 0.05, rim: 0.01, col: BRASSD, y: 1.62 });   // brass driving goggles under the brim
     // oil can on the belt
     R.add(R.cyl(0.05, 0.055, 0.12, 6), { bone: B.hips, at: [0.22, 0.86, -0.1], col: BRASS });
     R.add(R.cone(0.012, 0.12, 4), { bone: B.hips, at: [0.25, 0.95, -0.07], rot: [0.5, 0, -0.6], col: BRASSD });

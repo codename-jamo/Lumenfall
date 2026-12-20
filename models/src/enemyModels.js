@@ -47,12 +47,16 @@ function wisp(R, tier) {
   const slit = R.bone('slit', head, [0, 0.07, 0.31]);
   // a teardrop head: the round end is the face, the point trails up and back
   R.add(R.lathe([[0.0, -0.3], [0.19, -0.23], [0.27, -0.06], [0.24, 0.12], [0.15, 0.3], [0.05, 0.47], [0, 0.56]], 9), { bone: head, rot: [-1.2, 0, 0], at: [0, 0.02, 0.02], col: BODY });
-  // a hollow glowing mouth ring under the eyes
-  R.add(R.torus(0.075, 0.022, 3, 7), { bone: head, at: [0, -0.08, 0.255], rot: [0.25, 0, 0], col: [1, 1, 1], glow: GLOWC });
-  for (const [b, x] of [[eyeL, -0.1], [eyeR, 0.1]]) R.add(R.ball(0.055, 5, 4), { bone: b, at: [x, 0.07, 0.29], s: [1.15, 0.85, 1], col: [1, 1, 1], glow: GLOWC });
-  R.add(R.box(0.26, 0.045, 0.03), { bone: slit, at: [0, 0.07, 0.31], col: [1, 1, 1], glow: GLOWC });
+  // the face: a skull of dim bone-light (glow slot 0) with hollow black sockets, a pinprick of the drowned flame deep in
+  // each, and a nose cavity. No mouth: nothing that can read as a grin.
+  R.add(R.ball(0.17, 8, 6), { bone: head, at: [0, 0.035, 0.255], s: [1.1, 1.1, 0.5], col: BODY, glow: SLOT(0) });       // the skull face, one piece, proud of the head
+  for (const sx of [-1, 1]) R.add(R.ball(0.052, 7, 5), { bone: head, at: [0.072 * sx, 0.065, 0.322], rot: [0, 0, 0.35 * sx], s: [1.15, 0.95, 0.55], col: [0, 0, 0] });
+  for (const sx of [-1, 1]) R.add(R.ball(0.04, 6, 4), { bone: head, at: [0.125 * sx, -0.075, 0.31], rot: [0, 0, -0.6 * sx], s: [0.7, 1.5, 0.5], col: BODY2 });   // hollow cheeks: the face tapers to a jaw
+  R.add(R.cone(0.026, 0.055, 3), { bone: head, at: [0, -0.025, 0.33], s: [1, 1, 0.45], col: [0, 0, 0] });               // nose cavity, point up
+  for (const [b, x] of [[eyeL, -0.072], [eyeR, 0.072]]) R.add(R.ball(0.014, 4, 3), { bone: b, at: [x, 0.06, 0.342], col: [1, 1, 1], glow: GLOWC });
+  R.add(R.box(0.26, 0.045, 0.03), { bone: slit, at: [0, 0.07, 0.35], col: [1, 1, 1], glow: GLOWC });
   // watcher eye column (lit only while watching)
-  [[0.19, 0.045], [-0.03, 0.04], [0.28, 0.035]].forEach(([y, r], k) => { for (const s of [-1, 1]) R.add(R.oct(r), { bone: head, at: [(0.07 + 0.02 * k) * s, y, 0.27 - Math.abs(y - 0.07) * 0.5], col: BODY, glow: EYE(k) }); });
+  [[0.19, 0.045], [-0.03, 0.04], [0.28, 0.035]].forEach(([y, r], k) => { for (const s of [-1, 1]) R.add(R.oct(r), { bone: head, at: [(0.2 + 0.015 * k) * s, y, 0.14 - Math.abs(y - 0.07) * 0.4], col: BODY, glow: EYE(k) }); });
   // three ragged smoke ribbons: the tail
   ribs.forEach((b, i) => {
     const L = 0.95 - i * 0.12, pv = R.bones[b].pivot;
@@ -291,6 +295,7 @@ export function createEnemyModel(type, opts = {}) {
       pose.rot('head', Math.sin(t * 3.1) * 0.06, sway, 0);
       for (let i = 0; i < 3; i++) pose.rot('rib' + i, Math.sin(t * 2.6 + i * 2) * 0.12 - mv * 0.35, 0, Math.sin(t * 1.9 + i) * 0.1);
       pose.scl('slit', 0.001, 1, 1);
+      U.uSlot.value[0].set(0.55, 0.85, 0.8, 0.38 + 0.5 * S.wTell + 0.3 * S.wLunge);   // the skull's bone-light
       // tell: ribbons fan into a crown ring behind the head, the eyes merge into one bright slit, it pulls back 0.3 m
       if (S.wTell > 0.01) {
         const w = S.wTell * (0.35 + 0.65 * smooth01(sp * 1.4 + 0.2));
