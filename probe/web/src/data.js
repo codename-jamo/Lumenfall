@@ -2,15 +2,13 @@
 // The Lamplighters design probe: ALL TUNING NUMBERS LIVE HERE.
 // Designers: change values in this file only. Units: metres, seconds, oil points.
 // Light levels: 0 Dark, 1 Dim, 2 Lit, 3 Blazing.
-// Rule (mirrors Unity BlazingRule.cs, v8): a point is Blazing where Lit light from 2+ different
-// OWNERS overlaps AND at least one of them is a placed light (planted lamp, street lamp, house, beacon,
-// Hearth), not a lantern. Your glow and your beam share one owner (you). Every placed light is its own owner.
-// So: glow+lamp, lamp+lamp, lamp ring+beam = Blazing; glow+beam alone = just Lit; and in co-op two lanterns
-// (glows or beams) overlapping with no placed light = just Lit.
+// Rule (v8.2): a point is Blazing where the Lit cores of 2+ PLACED lights overlap (planted lamps, street lamps,
+// saved houses, the beacon, the Hearth, flares). Lanterns (your glow and your beam, any player's) never count toward
+// Blazing: Blazing is a spot you set up with lamps, not something you carry. Lanterns still make Lit light.
 // =====================================================================================
 
 // Shown on the title screen, in the pause screen and in feedback reports. Bump on every deploy.
-export const VERSION = 'v8.1';
+export const VERSION = 'v8.2';
 
 export const DATA = {
   // Design A/B toggle (also on the title screen):
@@ -22,7 +20,9 @@ export const DATA = {
   light: {
     maxShaderLights: 48,          // nearest-first cap for the GPU (gameplay always uses all)
     // damage enemies take, by light level they stand in [Dark, Dim, Lit, Blazing] (from LightLevel.cs)
-    enemyDamageTaken: [1.0, 1.0, 1.25, 1.5],
+    // v8.2: Lit 1.25 -> 2.0. Blazing (crits, bursts, burn) is rarer now (two placed Lit cores), so plain Lit carries the
+    // fight; at 1.25 bots died on night 1-2 in surges they used to burst through (pilot: 0/12, 9 lost)
+    enemyDamageTaken: [1.0, 1.0, 2.0, 1.5],
     blazingBurnDps: 10,           // enemies standing in Blazing burn even without the beam
   },
 
@@ -48,6 +48,9 @@ export const DATA = {
     gaugeRestAlpha: 0.45,         // oil gauge opacity when full and steady (it never fades out while playing)
     oilTrickleCap: 0.5,           // share of max oil the light trickle stops at
     lowOil: 25,                   // telemetry: "time below this much oil" (run stats + feedback report)
+    // JUMP (v8.2, Space): a simple vertical hop. While higher than jumpClear m you clear low obstacles (the Hearth's
+    // brazier rim, the fountain basin); buildings and the canal water stay solid.
+    jumpHeight: 1.0, gravity: 22, jumpClear: 0.45,
     hurtShake: 0.35,
     invulnAfterHit: 0.6,
     interactRange: 2.6,
@@ -103,6 +106,8 @@ export const DATA = {
     burnoutMurk: 0, burnoutWeights: { wisp: 0.6, gloam: 0.4 },   // off by default (bot: too punishing with working Snuffers)
     reclaimHalo: 1.35,            // ground within this x a connected source's Dim radius counts as reclaimed (map + warm ground)
     beaconLinkRadius: 4.5,        // the beacon counts as a source of at least this radius for linking
+    linkNeedsLOS: true,           // v8.2: a building between two lights stops them linking (plant preview / relight say so)
+    losCorner: 0.8,               // m: a link that only clips a building's corner by less than this still links
   },
 
   // REFILL STATIONS (v8): the Hearth and every anchored house (a saved house your chain reached). Stand inside a station's
@@ -129,10 +134,14 @@ export const DATA = {
     maxCharges: 3,
     plantDistance: 1.8,
     plantCooldown: 0.4,
+    pickup: { hold: 1.5, murkRange: 8 },   // v8.2 pick up your own planted lamp: hold E; not with Murk this close to it
     types: {
       // litRadius/dimRadius: the lamp's rings. Everything is a Lit source for the Blazing rule.
-      lamp:    { name: 'Lamp',         litRadius: 4.4, dimRadius: 6.2 },
-      arc:     { name: 'Arc lamp',     litRadius: 3.8, dimRadius: 5.6, zapRange: 8, zapDamage: 20, zapEvery: 1.1 },
+      lamp:    { name: 'Lamp',         litRadius: 5.0, dimRadius: 6.2 },   // v8.2 Lit cores +0.6 m (4.4): rarer Blazing needs overlaps
+      // v8.2 class lamps (each class plants its own base lamp; level it with its card, numbers in DATA.cards)
+      hearth:  { name: 'Hearth lamp',  litRadius: 5.0, dimRadius: 6.2 },   // Keeper: its Lit light refills you past half
+      long:    { name: 'Long lamp',    litRadius: 5.4, dimRadius: 6.8 },   // Lamplighter: bigger ring, links from further
+      arc:     { name: 'Arc lamp',     litRadius: 4.4, dimRadius: 5.6, zapRange: 8, zapDamage: 20, zapEvery: 1.1 },
       bell:    { name: 'Bell lamp',    litRadius: 3.8, dimRadius: 5.6, lureRange: 16, ringEvery: 2.5 },
       furnace: { name: 'Furnace lamp', litRadius: 4.0, dimRadius: 5.8, burnDps: 9 },
       // beam the mirror: it splits your beam onto the nearest enemies (clear line of sight only)
@@ -141,7 +150,7 @@ export const DATA = {
   },
 
   // RELIGHTING COSTS OIL: you pay relightCost oil when the relight completes (you need more than that to start).
-  streetLamps: { litRadius: 4.8, dimRadius: 7.0, holdTime: 1.0, relightCost: 20,
+  streetLamps: { litRadius: 5.4, dimRadius: 7.0, holdTime: 1.0, relightCost: 20,
     // EMBERS (v8): a cut-off street lamp that burns out keeps embers until dawn. When the chain touches it again, the
     // relink wave relights it DIM-ONLY: it links normally but has no Lit core (no trickle, no Lit/Blazing bonus) until a
     // player taps E on it (restoreHold s, restoreCost oil) to restore it fully.
@@ -229,7 +238,8 @@ export const DATA = {
     lampEater: { hp: 2000, speed: 2.0, radius: 1.5, slamDamage: 22, slamRange: 4.0, windup: 1.0, cooldown: 2.4,
                drinkRange: 16, drinkTime: 2.0, drinkHeal: 120, drinkGrow: 0.1, spawnWispEvery: 5, mass: 14,
                // only Blazing light hurts its core: damage from anything while it is NOT in Blazing is multiplied by this
-               nonBlazingDamage: 0.0,
+               // v8.2: 0 -> 0.35. Blazing is rarer (two placed Lit cores), and at 0 bots reached the boss and lost 14 of 15 fights
+               nonBlazingDamage: 0.35,
                // below phase2At of its health it roars: spawns a ring of wisps, drinks faster, walks faster
                phase2At: 0.5, phase2Wisps: 4, phase2DrinkMult: 0.65, phase2Speed: 1.15,
                // lamp lunge: rears up, tethered to the lamp, for lungeTell s, then charges it
@@ -313,31 +323,142 @@ export const DATA = {
     // short captions at the start of a co-op night (night 1 is never the taught street in co-op)
     captions: [
       'CO-OP — you each carry your own lamps (tinted your colour). The chain is shared.',
-      'Two lanterns alone don’t make BLAZING: you need a lamp, street lamp or house in the overlap. Oil comes back at the Hearth and anchored houses (shared reservoirs).',
+      'BLAZING needs the bright cores of two placed lights overlapping; lanterns never count. Embers from new ground fill ONE shared bar: everyone gets cards. Tab shows the team.',
       'At 0 oil you GUTTER: a teammate holds E on you (it costs them 20 oil), or lie in connected Lit light. 30 s, then you are out until dawn.',
     ],
   },
 
-  // Cards. kind: 'lantern' | 'lamp' | 'household'. max = how many times it can be taken.
-  // shared (co-op): the effect is on the world (lamp / house radius), so it applies to everyone once, whoever took it.
-  // mul: multiply a stat; add: add to a stat; unlock: lamp type. Stat names = keys of baseStats() in run.js
+  // CLASSES (v8.2, "kits"): pick one before the run (solo: title screen; co-op: lobby, one player per class).
+  // bonus: base stat changes (keys of baseStats() in run.js: add / mul). start: the fixed slot-1 ability.
+  // lamp: the base lamp you plant. alt: the one alternative lamp card your class can find. color: UI accent.
+  classes: {
+    keeper:      { name: 'Keeper', role: 'the medic', color: '#ff9f6b', start: 'oil_flask', lamp: 'hearth', alt: 'bell',
+      bonus: { add: { maxOil: 30 } }, blurb: 'Oil tank 130 instead of 100. Starts with Oil Flask. Plants Hearth Lamps (their light refills you to 60%).' },
+    lamplighter: { name: 'Lamplighter', role: 'the builder', color: '#ffd76b', start: 'flare', lamp: 'long', alt: 'furnace',
+      bonus: { add: { maxLamps: 1 }, mul: { relightSpeed: 1.25 } }, blurb: '+1 lamp charge, relights 25% faster. Starts with Flare. Plants Long Lamps (bigger ring, link from further).' },
+    arcwright:   { name: 'Arc-wright', role: 'the fighter', color: '#8fd8ff', start: 'flash', lamp: 'arc', alt: 'mirror',
+      bonus: { mul: { beamDps: 1.2 } }, blurb: 'Beam +20% damage. Starts with Flash. Plants Arc Lamps (zap Murk, smaller ring).' },
+  },
+  classOrder: ['keeper', 'lamplighter', 'arcwright'],
+  defaultClass: 'lamplighter',      // #test and first visit
+
+  // ABILITIES (v8.2): two slots on Q and F (mouse side buttons too). Slot 1 = your class's starting ability (fixed);
+  // slot 2 = one of your class's other two. A card for the third offers a SWAP (it takes the old one's level).
+  abilities: { aimRange: 12, globalCd: 0.4,
+    flareLit: 3.5, flareDim: 6.0,          // a Flare: a patch of Lit light that links the chain (a temporary bridge)
+    flaskRange: 6, flaskCone: 0.6,         // Oil Flask: a teammate within 6 m, roughly where you look (cos)
+    mendRange: 10, mendCone: 25,           // Mend: a cut-off light within 10 m and 25 degrees of your aim
+    sanctRadius: 3.2, sanctRate: 14, sanctTime: 20, sanctTimeL3: 30,
+    bellPullSpeed: 3.2, bellStun: 1.6,
+    flashPush: 9, overTime: 5, shutBonus: 2, shutBonusTime: 1.5,
+    lifelineRadius: 4, lifelineCap: 0.75, wardWindow: 20,
+  },
+
+  // THE EMBER BAR (v8.2): one shared team bar. First-time reclaim drops embers that drift into the dark; walk into one to
+  // grab it (any player). Kills and relights give nothing. A full bar deals every player 3 cards.
+  bar: {
+    embers: { street: 1, house: 3, beaconStep: 1 },   // embers per source: a street lamp lit for the first time tonight,
+                                                       // a house saved, each sixth of the beacon stand
+    // the bar needs need[0] for the first pick, +grow per pick taken this run, x(1 + perPlayer x (players - 1))
+    need: 9, grow: 2.5, perPlayer: 0.35,
+    drift: [2, 5],                // m the ember drifts away from connected light, into the dark
+    driftTime: 1.4,               // s it takes to drift there
+    grabRadius: 1.25,             // m: walk this close to grab it
+    magnet: 2.4,                  // m: inside this it drifts toward the nearest player
+    life: 0,                      // s before an ember fades (0 = until dawn)
+    dealSize: 3, maxPending: 2,   // cards per bar offer, offers waiting at once (more are owed, dealt as you pick)
+    soloPause: true, soloPauseTime: 6,              // solo: the game pauses while you choose (in connected light)
+    ownedWeight: 3,               // dealing: cards you own (level-ups) this many times as likely
+    rareWeight: 0.6,              // bar offers: weight of a rare card you don't own yet
+  },
+
+  // CARDS (v8.2). cls: 'keeper' | 'lamplighter' | 'arcwright' | 'any'. kind: 'ability' | 'passive' | 'lamp'.
+  // tag: 'you' (only you and the lamps you own) | 'team' (everyone: street lamps, houses, stations, the chain).
+  // 3 levels: taking a card again levels it. L: the numbers per level [1, 2, 3] (shown as "now -> after" on the card).
+  // start: the class's starting ability (owned at level 1). base: the class's base lamp (owned at level 1).
+  // twist: what level 3 adds. rare: dawn rare logic (rarer in offers; a full house guarantees one).
   cards: [
-    { id: 'wide_glass',   kind: 'lantern', name: 'Wide Glass',      text: 'A bigger ring of light around you.', max: 2, mul: { glowMaxRadius: 1.2, glowMinRadius: 1.2 } },
-    { id: 'searing',      kind: 'lantern', name: 'Searing Mantle',  text: 'Your beam does more damage.', max: 3, mul: { beamDps: 1.35 } },
-    { id: 'cold_brass',   kind: 'lantern', name: 'Cold Brass',      text: 'Beam longer before it overheats.', max: 2, mul: { beamHeat: 0.7 } },
-    { id: 'long_lens',    kind: 'lantern', name: 'Long Lens',       text: 'Your beam reaches further.', max: 2, mul: { beamRange: 1.3 } },
-    { id: 'bellows',      kind: 'lantern', name: 'Bellows Valve',   text: 'Your beam pushes Murk back harder and slows them more.', max: 2, mul: { beamPush: 1.7, beamSlow: 0.75 } },
-    { id: 'chain_flash',  kind: 'lantern', name: 'Chain Flash',     text: 'Beam kills in Blazing light explode bigger and harder.', max: 2, rare: true, mul: { burstRadius: 1.5, burstDamage: 1.5 } },
-    { id: 'reservoir',    kind: 'lantern', name: 'Deep Reservoir',  text: 'More oil: more health and a bigger ring when full.', max: 2, rare: true, add: { maxOil: 30 } },
-    { id: 'arc_lamp',     kind: 'lamp',    name: 'Arc Lamp',        text: 'A lamp that shoots: zaps nearby Murk on its own.', max: 1, unlock: 'arc' },
-    { id: 'bell_lamp',    kind: 'lamp',    name: 'Bell Lamp',       text: 'A lamp that rings and pulls Murk into its light.', max: 1, unlock: 'bell' },
-    { id: 'lamp_mirror',  kind: 'lamp',    name: 'Mirror Post',     text: 'Beam it and your beam splits onto nearby Murk.', max: 1, unlock: 'mirror' },
-    { id: 'furnace_lamp', kind: 'lamp',    name: 'Furnace Lamp',    text: 'A lamp that sets its ring on fire.', max: 1, rare: true, unlock: 'furnace' },
-    { id: 'lamp_crate',   kind: 'lamp',    name: 'Lamp Crate',      text: 'Carry one more lamp each night.', max: 2, add: { maxLamps: 1 } },
-    { id: 'big_wicks',    kind: 'lamp',    name: 'Big Wicks',       text: 'Your lamps and street lamps light a wider area.', max: 2, shared: true, mul: { lampRadius: 1.25 } },
-    { id: 'grateful',     kind: 'household', name: 'Grateful Households', text: 'Each saved house gives you an extra lamp.', max: 2, add: { houseLamps: 1 } },
-    { id: 'wardens',      kind: 'household', name: 'Window Wardens', text: 'Saved houses light much more of the street.', max: 1, rare: true, shared: true, mul: { houseRadius: 2.0 } },
-    { id: 'quick_hands',  kind: 'household', name: 'Quick Hands',    text: 'Relight and save faster, and sprint a little faster.', max: 2, mul: { interactSpeed: 1.45, sprintSpeed: 1.08 } },
+    // ---- Keeper
+    { id: 'oil_flask', cls: 'keeper', kind: 'ability', tag: 'you', name: 'Oil Flask', start: true,
+      text: 'Pour oil into the teammate you look at (6 m); it costs you half. Solo: a flask you drink, refilled at stations.',
+      L: { amount: [25, 35, 45], cd: [30, 25, 20] }, twist: 'Level 3: also splashes every other teammate within 4 m of them.' },
+    { id: 'mend', cls: 'keeper', kind: 'ability', tag: 'team', name: 'Mend',
+      text: 'Aim at a cut-off light within 10 m: it lasts longer. Or restore a dim-only lamp for free.',
+      L: { extra: [10, 15, 20], cd: [25, 22, 18] }, twist: 'Level 3: mends every cut-off light within 6 m of it.' },
+    { id: 'sanctuary', cls: 'keeper', kind: 'ability', tag: 'team', name: 'Sanctuary',
+      text: 'Set down a refill ring for 20 s, paid from your oil (it holds more than it costs). Teammates refill in it; solo: you do.',
+      L: { pool: [40, 55, 70], cost: [16, 22, 28], cd: [45, 40, 35] }, twist: 'Level 3: it lasts 30 s.' },
+    { id: 'lifeline', cls: 'keeper', kind: 'passive', tag: 'you', name: 'Lifeline',
+      text: 'Teammates within 4 m refill from your light (up to 75%). Solo: light refills you past half.',
+      L: { rate: [1.5, 2.5, 3.5], soloCap: [0.6, 0.7, 0.8] } },
+    { id: 'wellspring', cls: 'keeper', kind: 'passive', tag: 'team', name: 'Wellspring',
+      text: 'Refill stations hold more and recover faster.', L: { hold: [1.3, 1.6, 1.9], recover: [1.5, 2.0, 2.5] } },
+    { id: 'ember_oil', cls: 'keeper', kind: 'passive', tag: 'you', name: 'Ember Oil',
+      text: 'Each ember you grab also gives you oil.', L: { oil: [5, 8, 12] } },
+    { id: 'second_wind', cls: 'keeper', kind: 'passive', tag: 'you', name: 'Second Wind', rare: true,
+      text: 'Solo: once a night, at 0 oil you get back up. Co-op: reviving costs you less.',
+      L: { oil: [35, 50, 70], revive: [0.5, 0.35, 0.2] }, twist: 'Level 3: in co-op you also get the once-a-night save.' },
+    { id: 'household', cls: 'keeper', kind: 'passive', tag: 'team', name: 'Household Lamps',
+      text: 'Saved houses light more of the street, and each one saved gives every lamplighter a lamp.',
+      L: { radius: [1.2, 1.4, 1.6], lamps: [1, 1, 2] } },
+    { id: 'hearth_lamp', cls: 'keeper', kind: 'lamp', tag: 'you', name: 'Hearth Lamp', base: true, lamp: 'hearth',
+      text: 'Your lamps\u2019 Lit light trickles oil back past half.', L: { cap: [0.6, 0.7, 0.8], rate: [1.5, 2.2, 3.0] } },
+    { id: 'bell_lamp', cls: 'keeper', kind: 'lamp', tag: 'you', name: 'Bell Lamp', lamp: 'bell', rare: true,
+      text: 'A lamp that rings and pulls Murk into its light. R switches lamps.', L: { range: [16, 20, 24] },
+      twist: 'Level 3: Murk inside its ring move at half speed.' },
+    // ---- Lamplighter
+    { id: 'flare', cls: 'lamplighter', kind: 'ability', tag: 'team', name: 'Flare', start: true,
+      text: 'Throw a flare (12 m): a patch of Lit light that links the chain for a while (a temporary bridge).',
+      L: { time: [8, 10, 12], cd: [35, 30, 25] } },
+    { id: 'bridge_lamp', cls: 'lamplighter', kind: 'ability', tag: 'you', name: 'Bridge Lamp',
+      text: 'Throw one of your lamps far out; it links from further than a planted one. Uses a lamp charge.',
+      L: { range: [12, 16, 20], link: [2, 3, 4], cd: [8, 7, 6] } },
+    { id: 'bell', cls: 'lamplighter', kind: 'ability', tag: 'team', name: 'Bell',
+      text: 'Ring a bell where you aim: Murk nearby are pulled to it for a few seconds.',
+      L: { radius: [15, 18, 20], time: [4, 5, 5], cd: [30, 26, 22] }, twist: 'Level 3: Murk pulled into Lit light are stunned.' },
+    { id: 'long_thread', cls: 'lamplighter', kind: 'passive', tag: 'team', name: 'Long Thread',
+      text: 'Every light links from further.', L: { link: [1, 2, 3] }, twist: 'Level 3: each lamp survives one Snuffer per night.' },
+    { id: 'ember_keeper', cls: 'lamplighter', kind: 'passive', tag: 'team', name: 'Ember Keeper',
+      text: 'Cut-off lights last longer before they burn out.', L: { extra: [10, 20, 30] }, twist: 'Level 3: relinked embers come back full, not dim.' },
+    { id: 'loopwright', cls: 'lamplighter', kind: 'passive', tag: 'team', name: 'Loopwright', rare: true,
+      text: 'Closing a loop sends a pulse along it that burns Murk on it.', L: { dmg: [30, 50, 70] }, twist: 'Level 3: surges can\u2019t snuff lamps in a loop.' },
+    { id: 'lamp_crate', cls: 'lamplighter', kind: 'passive', tag: 'you', name: 'Lamp Crate',
+      text: 'Carry more lamp charges every night.', L: { lamps: [1, 2, 3] } },
+    { id: 'tithe_wick', cls: 'lamplighter', kind: 'passive', tag: 'you', name: 'Tithe Wick',
+      text: 'Relighting street lamps costs less oil and is faster.', L: { cost: [15, 10, 5], speed: [1.25, 1.5, 1.75] } },
+    { id: 'long_lamp', cls: 'lamplighter', kind: 'lamp', tag: 'you', name: 'Long Lamp', base: true, lamp: 'long',
+      text: 'Your lamps have a bigger ring and link from further.', L: { ring: [1, 1.1, 1.2], link: [1, 1.5, 2] } },
+    { id: 'furnace_lamp', cls: 'lamplighter', kind: 'lamp', tag: 'you', name: 'Furnace Lamp', lamp: 'furnace', rare: true,
+      text: 'A lamp that sets its ring on fire. R switches lamps.', L: { dps: [9, 13, 18] }, twist: 'Level 3: its Dim edge burns too (half).' },
+    // ---- Arc-wright
+    { id: 'flash', cls: 'arcwright', kind: 'ability', tag: 'you', name: 'Flash', start: true,
+      text: 'A burst of light around you: Murk are knocked back and burned; watchers scatter.',
+      L: { radius: [5, 6, 7], dmg: [30, 45, 60], cd: [20, 17, 14] } },
+    { id: 'overcharge', cls: 'arcwright', kind: 'ability', tag: 'you', name: 'Overcharge',
+      text: '5 s of beam that never overheats and hits harder.', L: { mult: [1.5, 1.75, 2], cd: [40, 35, 30] } },
+    { id: 'shutter', cls: 'arcwright', kind: 'ability', tag: 'you', name: 'Shutter',
+      text: 'Close your lantern: no oil drain, Murk lose track of you, and your next beam does double damage.',
+      L: { time: [4, 5, 6], cd: [30, 30, 30] } },
+    { id: 'searing', cls: 'arcwright', kind: 'passive', tag: 'you', name: 'Searing Mantle',
+      text: 'Your beam does more damage and reaches further.', L: { dmg: [1.25, 1.5, 1.75], range: [1.15, 1.3, 1.45] } },
+    { id: 'cold_brass', cls: 'arcwright', kind: 'passive', tag: 'you', name: 'Cold Brass',
+      text: 'Beam longer before it overheats.', L: { longer: [1.3, 1.6, 1.9] }, twist: 'Level 3: overheating sets off a free Flash.' },
+    { id: 'chain_flash', cls: 'arcwright', kind: 'passive', tag: 'you', name: 'Chain Flash', rare: true,
+      text: 'Your Blazing kills burst bigger and harder.', L: { size: [1.25, 1.5, 1.75] }, twist: 'Level 3: each burst sets off one more.' },
+    { id: 'ward_coils', cls: 'arcwright', kind: 'passive', tag: 'team', name: 'Ward Coils',
+      text: 'Lamps you beamed in the last 20 s shock Snuffers trying to snuff them.', L: { dps: [15, 25, 35] },
+      twist: 'Level 3: surge Murk that snuff at them are shocked too.' },
+    { id: 'hunters_eye', cls: 'arcwright', kind: 'passive', tag: 'team', name: 'Hunter\u2019s Eye',
+      text: 'Snuffers (level 2: and watchers) show on everyone\u2019s minimap.', L: { level: [1, 2, 3] },
+      twist: 'Level 3: Snuffers are outlined through buildings.' },
+    { id: 'arc_lamp', cls: 'arcwright', kind: 'lamp', tag: 'you', name: 'Arc Lamp', base: true, lamp: 'arc',
+      text: 'Your lamps zap the nearest Murk on their own.', L: { dmg: [20, 26, 32], every: [1.1, 0.9, 0.75], range: [8, 9, 10] },
+      twist: 'Level 3: each zap jumps to a second Murk.' },
+    { id: 'mirror_lamp', cls: 'arcwright', kind: 'lamp', tag: 'you', name: 'Mirror Post', lamp: 'mirror', rare: true,
+      text: 'Beam it and your beam splits onto nearby Murk. R switches lamps.', L: { targets: [2, 3, 4] } },
+    // ---- any class
+    { id: 'wide_glass', cls: 'any', kind: 'passive', tag: 'you', name: 'Wide Glass',
+      text: 'A bigger ring of light around you at the same oil.', L: { ring: [1.15, 1.3, 1.45] } },
   ],
 
   // First-run hints (one line at a time). Keys are referenced by code; edit the text freely.
@@ -352,16 +473,16 @@ export const DATA = {
     house: 'Dark windows: hold E at the door lantern to save the household.',
     houseTouch: 'Dark windows: hold USE at the door lantern to save them.',
     houseSaved: 'Saved! +50 oil, +1 lamp. Once your chain reaches it, the house ANCHORS the chain and becomes a refill STATION.',
-    plant: 'Right click or Q plants a lamp. Plant where its ring touches the chain to bridge a gap.',
+    plant: 'Right click plants a lamp. Plant where its ring touches the chain to bridge a gap.',
     plantTouch: 'LAMP plants a lamp. Plant where its ring touches the chain to bridge a gap.',
-    blazing: 'Beam an enemy standing in Blazing light: it bursts.',
+    blazing: 'Plant a lamp close beside another light: where their bright cores overlap is BLAZING. Beam Murk there and they burst.',
     overheat: 'Overheated: let the beam cool for a moment (the ring round the crosshair is its heat).',
     lost: 'A Snuffer put out a household.',
     snuffer: 'A Snuffer is cutting your chain! Burn it.',
     beaconNear: 'The beacon. It only lights while your chain reaches it. Hold E, then hold its ring.',
     beaconNearTouch: 'The beacon. It only lights while your chain reaches it. Hold USE, then hold its ring.',
     stand: 'Stay inside the beacon ring and keep it connected. They come from every side. The beacon is a station now: refill at its foot.',
-    boss: 'The Lamp-Eater! Only BLAZING light hurts its core.',
+    boss: 'The Lamp-Eater! It shrugs off most harm outside BLAZING light: plant a lamp in the lighthouse light so the two bright cores overlap on it.',
     noLamps: 'No lamps left: save a house, pick up a burned-out lamp\u2019s charge, or fetch the Hearth\u2019s spare',
     station: 'A STATION: stand in the ring to refill your oil from its reservoir (the ring shows how much it holds).',
     stationDry: 'This station is DRY: its reservoir refills slowly while nobody draws on it. Try another station (rings on the map) or come back.',
@@ -377,9 +498,9 @@ export const DATA = {
     tutorialMaxHold: 120,          // night 1: normal spawns wait for relight+beam+plant, or this many s
     tutCut: 'Your chain broke \u2014 the lights past the break have 20 s. Relight the gap or build a loop. Burned-out street lamps keep embers: they come back dim when the chain touches them.',
     captions: {
-      lit: 'LIT \u2014 the bright inner part of a light. Murk here take +25% damage and stop healing. Connected Lit light trickles your oil back, but only to half.',
+      lit: 'LIT \u2014 the bright inner part of a light. Your beam does double damage to Murk here and they stop healing. Connected Lit light trickles your oil back, but only to half.',
       dim: 'DIM \u2014 the faint outer edge of a light (past the dashed ring). Connected Dim holds your oil; Murk barely heal here.',
-      blazing: 'BLAZING \u2014 a placed light overlaps another light here. Your beam does triple damage and kills burst. (Two lanterns alone don\u2019t do it.)',
+      blazing: 'BLAZING \u2014 the bright cores of two placed lights overlap here (lamps, street lamps, houses, a flare). Your beam does triple damage and kills burst. Your lantern never counts: plant lamps close together to make it.',
       murk: 'THE MURK\u2019S GROUND \u2014 outside your chain of light your oil drains (watch the gauge by your lantern). Light only stops the drain: refill at the Hearth or an anchored house.',
       connected: 'CONNECTED \u2014 this light touches the chain back to the Hearth (gold lines on the ground). It burns steady and holds your oil.',
       cutoff: 'CUT OFF \u2014 a light that no longer touches the chain flickers teal and dies in 20 s. Relight the gap or plant a lamp to reconnect it.',
@@ -407,8 +528,8 @@ export const DATA = {
     tiers: {
       dark: 'No light. Murk heal. Outside your chain your oil drains.',
       dim: 'The faint outer edge of a light (past the dashed ring). Connected Dim holds your oil. Murk barely heal, no extra damage.',
-      lit: 'The bright inner part. Murk take +25% and stop healing. Connected Lit light trickles your oil back to half.',
-      blazing: 'A placed light overlapping another light (a lamp, a lantern, a beam). Beam x3, beam kills burst, Murk burn. Two lanterns alone don\u2019t make it.',
+      lit: 'The bright inner part. Your beam does double damage here and Murk stop healing. Connected Lit light trickles your oil back to half.',
+      blazing: 'The Lit cores of two placed lights overlapping (lamps, street lamps, houses, the beacon, a flare). Beam x3, beam kills burst, Murk burn. Lanterns and beams never count.',
     },
     chainRules: [
       ['The chain', 'A light is CONNECTED when its ring touches a root (the Hearth or an anchored house) or another connected light.'],
@@ -423,7 +544,7 @@ export const DATA = {
       ['Snuffers', 'Go for the lamp whose loss cuts off the most (teal tether). Loops leave them little to cut.'],
       ['The Hearth', 'Safe, but burns lower every minute. Only the beacon brings dawn.'],
     ],
-    blazingRule: 'Your ring and your beam count as ONE light, so they never make Blazing alone. Add a lamp, a street lamp, a saved house or the beacon. In co-op two lanterns need a placed light too.',
+    blazingRule: 'BLAZING is rare: it needs the bright (Lit) cores of TWO placed lights to overlap \u2014 two lamps planted close, a lamp beside a street lamp, a flare by a house. Lanterns and beams never count, in solo or co-op.',
     goal: 'Goal: push your chain of light from the Hearth to the beacon (\u2737 at the top of the map). Hold E/USE to light it: it fills only while connected, and you hold its ring ~30 s. Three nights, then the harbour.',
     houses: 'Houses (\u25C7 on the map): hold E/USE at the door lantern to save one: +50 oil, +1 lamp, and once your chain reaches it the house ANCHORS the chain and becomes a refill station (warm disc on the map). More saved = more cards at dawn. Snuffers can put out a dark house (\u2715): each one comes back as an extra Murk at the beacon.',
     oil: 'Oil is your health and the size of your ring. The gauge by your lantern shows it (ticks: one relight, and half).',
@@ -431,7 +552,7 @@ export const DATA = {
       wisp: ['Wisp', 'Fast, in packs. It freezes and glows, then darts at you: sidestep or beam it first. Some watch from the edge of your light first.'],
       gloam: ['Gloam', 'Big and slow. Its swipe hits the dashed arc in front of it: step out, then burn it.'],
       snuffer: ['Snuffer', 'Ignores you and puts out the lamp that would cut off the most of your chain. Burn it first, or build loops.'],
-      lampEater: ['Lamp-Eater', 'Night 3 boss. Drinks your lamps to heal. Only Blazing light hurts it.'],
+      lampEater: ['Lamp-Eater', 'Night 3 boss. Drinks your lamps to heal. Takes full damage only in Blazing (a third elsewhere).'],
     },
   },
 

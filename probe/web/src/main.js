@@ -15,7 +15,13 @@ import { updatePlayer, hurtPlayer, Viewmodel, makePlayer, relightCost, movePlaye
 import { updateChain, drawLinks, makeChain, poweredAt, updateCascade } from './chain.js';
 import { fieldTo, stepAlong, pathDist } from './nav.js';
 import { updateGuide, endTutorial, feedbackUrl, runStats } from './guide.js';
-import { newRun, startNight, startStand, updateRun, draftChoices, takeCard, computeStats, depthOf, computeAllStats } from './run.js';
+import { CARD, lv, abilitySlots, classOf, barNeed, applyCard } from './cards.js';
+import { useAbility, updateAbilities, freeFlash, playFx, cooldowns, aimPoint } from './abilities.js';
+import { updateHud82, teamHTML } from './hud82.js';
+import { spawnBarEmbers } from './bar.js';
+import { linkBlocked } from './light.js';
+import { updateBar, drawBar, pickOffer, canPick, dealOffer, barFull } from './bar.js';
+import { setPlayerClass, newRun, startNight, startStand, updateRun, draftChoices, takeCard, computeStats, depthOf, computeAllStats } from './run.js';
 import { clampWalkable } from './world.js';
 import { Net, cleanCode } from './net.js';
 import { Avatars } from './avatars.js';
@@ -196,6 +202,11 @@ function simStep(dt, first) {
   let inp = G.input.consume(first);
   if (G.forceInput) inp = { ...inp, ...G.forceInput, lookX: first ? (G.forceInput.lookX || 0) : 0, lookY: first ? (G.forceInput.lookY || 0) : 0, plantPressed: first && G.forceInput.plantPressed, cyclePressed: false };
   if (G.forceInput && G.forceInput.plantPressed && first) G.forceInput.plantPressed = false;
+  if (G.forceInput) {
+    const F = G.forceInput;
+    inp.jump = first && !!F.jump; inp.ab = first && F.ab ? F.ab.slice() : [false, false]; inp.pick = first && F.pick !== undefined ? F.pick : -1;
+    if (first) { F.jump = false; F.ab = null; F.pick = undefined; }
+  }
   G.lastInput = inp;
   G.time += dt;
   U.uTime.value = G.time;
@@ -205,9 +216,9 @@ function simStep(dt, first) {
   buildLights(G);
   if (PLAYING.includes(G.phase)) {
     if (ACT.includes(G.phase)) {
-      if (G.players.length < 2) updatePlayer(G, dt, inp);
+      if (G.players.length < 2) { updatePlayer(G, dt, inp); playerIntents(G.player, inp); }
       else {
-        for (const P of G.players) { G.ctxP = P; setCtx(P); updatePlayer(G, dt, P === G.local ? inp : netInput(P)); }
+        for (const P of G.players) { G.ctxP = P; setCtx(P); const pi = P === G.local ? inp : netInput(P); updatePlayer(G, dt, pi); playerIntents(P, pi); }
         endCtx();
         if (G.wantStand) { G.wantStand = false; startStand(G); }
       }
@@ -215,8 +226,10 @@ function simStep(dt, first) {
     updateEnemies(G, dt);
     updateLamps(G, dt);
     updatePickups(G, dt);
+    updateBar(G, dt);
     updateCascade(G);
     updateStations(G, dt);
+    updateAbilities(G, dt);
     if (G.phase === 'walk' || G.phase === 'stand') G.surge.update(G, dt);
     updateRun(G, dt);
     drawLinks(G);
@@ -226,9 +239,39 @@ function simStep(dt, first) {
     const ready = G.pendingBursts.filter((b) => b.t <= 0);
     G.pendingBursts = G.pendingBursts.filter((b) => b.t > 0);
     for (const b of ready) doBurst(G, b);
+    // solo: a new hand pauses the night for a moment once you stand in connected light
+    if (G.pickPauseWant && G.players.length < 2) {
+      const P = G.player;
+      if (!P.offers.length || P.offers[0].id !== G.pickPauseWant) G.pickPauseWant = null;
+      else if (canPick(P) && (!G.testMode || G.qaPickPause)) { G.pickPause = { t: DATA.bar.soloPauseTime, id: G.pickPauseWant }; G.pickPauseWant = null; }
+    }
   }
   G.fx.update(dt);
 }
+
+// v8.2 abilities (Q / F) and card picks (1 / 2 / 3): the local player's keys, or a remote client's queued intents
+function playerIntents(P, inp) {
+  const acts = [];
+  if (inp.ab) { if (inp.ab[0]) acts.push({ k: 'ab', s: 0 }); if (inp.ab[1]) acts.push({ k: 'ab', s: 1 }); }
+  if (inp.pick !== undefined && inp.pick >= 0) acts.push({ k: 'cpick', i: inp.pick });
+  if (P.intents && P.intents.length) { acts.push(...P.intents); P.intents.length = 0; }
+  for (const m of acts) {
+    if (m.k === 'ab') useAbility(G, P, m.s | 0);
+    else if (m.k === 'cpick') {
+      if (!P.offers || !P.offers.length) continue;
+      if (!canPick(P)) { if (!P.pickDeniedT || G.time - P.pickDeniedT > 1.5) { P.pickDeniedT = G.time; G.ui.toast('Step into the light to choose a card', 'bad'); G.audio.denied(); } continue; }
+      pickOffer(G, P, m.i | 0);
+    }
+  }
+}
+G.freeFlash = (P) => freeFlash(G, P);
+G.hudPick = (i) => { if (G.pickPause) pickOffer(G, G.player, i, true); };
+G.onCardTaken = (P, c, r) => {
+  const name = `${c.name}${['', '', ' II', ' III'][r.level] || ''}`;
+  if (G.coop) teamNews(`${P === G.local ? 'You' : P.name} took ${name}${r.swapped ? ` (replacing ${CARD[r.swapped].name})` : ''}`, 'good');
+  else G.ui.toast(`Took ${name}${r.swapped ? ` (replacing ${CARD[r.swapped].name})` : ''}`, 'good');
+  if (G.pickPause) G.pickPause = null;
+};
 
 // ---- co-op client: no simulation. Move ourselves, send intents, draw the host's world (net.js applies snapshots).
 function clientStep(dt, inp) {
@@ -236,10 +279,17 @@ function clientStep(dt, inp) {
   if (ACT.includes(G.phase) && P.state !== 'out') {
     movePlayer(G, P, dt, inp, P.state === 'down' ? DATA.coop.downCrawl : 1);
     const st = P.stats0, B = P.beam;
-    P.beamOn = P.state === 'up' && !!inp.beam && !(P.lock > 0);
+    P.beamOn = P.state === 'up' && !!inp.beam && !(P.lock > 0) && !(P.shutT > G.time);
     B.on = P.beamOn; B.ox = P.x; B.oz = P.z; B.dx = -Math.sin(P.yaw); B.dz = -Math.cos(P.yaw); B.range = st.beamRange; B.cos = Math.cos(st.beamHalfAngle);
     plantPreview(G, P);
     net.noteInput(inp);
+    if (inp.ab && inp.ab[0]) net.send({ k: 'ab', s: 0 });
+    if (inp.ab && inp.ab[1]) net.send({ k: 'ab', s: 1 });
+    if (inp.pick !== undefined && inp.pick >= 0) {
+      if (!(P.offers && P.offers.length)) { /* nothing to pick */ }
+      else if (!((P.connLevel || 0) >= 1)) { if (!P.pickDeniedT || G.time - P.pickDeniedT > 1.5) { P.pickDeniedT = G.time; G.ui.toast('Step into the light to choose a card', 'bad'); realAudio.denied(); } }
+      else net.send({ k: 'cpick', i: inp.pick });
+    }
   } else { P.beamOn = false; P.beam.on = false; net.noteInput({}); }
   if (PLAYING.includes(G.phase)) updateChain(G, dt, true);
   buildLights(G);
@@ -283,9 +333,10 @@ function syncVisuals(dt) {
   // solo: snuffed = the camera drops; co-op: guttering = lying low (and dropping further when out)
   const downK = G.coop && !P.alive ? Math.min(1, (G.time - (P.downAt || 0)) * 1.5) : 0;
   const deadDrop = P.alive ? 0 : G.coop ? (P.state === 'out' ? 1.2 : 1.05) * downK : Math.min(1.1, G.phaseT * 0.6);
-  camera.position.set(P.x + sx, DATA.player.eyeHeight + bobY + sy - deadDrop, P.z + sz);
+  camera.position.set(P.x + sx, DATA.player.eyeHeight + (P.y || 0) + bobY + sy - deadDrop, P.z + sz);
   camera.rotation.set(P.pitch + (P.hurtT > 0 ? P.hurtT * 0.08 : 0), P.yaw, P.alive ? 0 : G.coop ? 0.25 * downK : Math.min(0.5, G.phaseT * 0.3));
   if (G.avatars) G.avatars.update(G, dt);
+  drawBar(G);
   sky.position.set(P.x, 38, P.z);
   if (G.skyWorld !== G.world) { G.skyWorld = G.world; aimSky(); }
   // landmark beam: over the beacon on nights 1-2 (on the skyline), on the real lighthouse on night 3
@@ -343,7 +394,17 @@ function frame(now) {
       if (G.slowT >= 2 && pixelRatio > 0.7) { pixelRatio = Math.max(0.7, pixelRatio - 0.15); renderer.setPixelRatio(pixelRatio); resize(); G.slowT = 0; }
     }
   }
-  if (!G.paused && !G.manualStep) {
+  // v8.2 solo: a fresh hand of cards pauses the night briefly while you choose (1/2/3, X for later)
+  if (G.pickPause) {
+    const pp = G.pickPause, I = G.input;
+    pp.t -= dt;
+    const P = G.player;
+    if (I.pickQ >= 0) { const i = I.pickQ; I.pickQ = -1; pickOffer(G, P, i, true); }
+    if (I.laterQ || pp.t <= 0 || !P.offers.length || P.offers[0].id !== pp.id || G.paused) { I.laterQ = false; G.pickPause = null; }
+    I.lookDX = 0; I.lookDY = 0;
+    if (G.pickPause) dt = 0;
+  }
+  if (!G.paused && !G.manualStep && !G.pickPause) {
     // hit-stop (enemies.js sets G.hitStop on Blazing burst kills): real-time slow-mo for a few frames
     if (G.hitStop > 0 && !G.coop) { G.hitStop -= dt; acc += dt * DATA.beam.hitStopScale; } else acc += dt;
     let n = 0, first = true;
@@ -354,6 +415,7 @@ function frame(now) {
   else if (G.netRole === 'client') { net.tickClient(dt); if (G.world) net.clientFrame(dt); }
   syncVisuals(dt);
   G.ui.update(dt || 0.016);
+  updateHud82(G, dt);
   updateCoopHud();
   realAudio.update(G);
   if (!G.qaNoRender) render();
@@ -402,6 +464,32 @@ function startRun(seed) {
   G.phaseT = 0;
   enterPlay(true);
 }
+// ---- v8.2 class pick: solo on the title (remembered), co-op in the lobby (one lamplighter per class)
+const CLS_KEY = 'lamplighters.class';
+function rememberedClass() { try { const c = localStorage.getItem(CLS_KEY); return DATA.classes[c] ? c : null; } catch (e) { return null; } }
+function rememberClass(c) { if (G.testMode) return; try { localStorage.setItem(CLS_KEY, c); } catch (e) { /* storage blocked */ } }
+G.cls = hashOpts.test ? DATA.defaultClass : rememberedClass() || DATA.defaultClass;
+function classPickHTML(chosen, takenBy = {}) {
+  return DATA.classOrder.map((k) => {
+    const C = DATA.classes[k], who = takenBy[k];
+    const st = CARD[C.start], lampN = DATA.lamps.types[C.lamp].name;
+    return `<button type="button" class="cp${chosen === k ? ' on' : ''}${who && chosen !== k ? ' taken' : ''}" data-cls="${k}" style="--cc:${C.color}">` +
+      `<b style="color:${C.color}">${C.name}</b><span class="role">${C.role} \u00B7 ${st.name} \u00B7 ${lampN}</span><div class="bl">${C.blurb}</div>` +
+      (who ? `<div class="who">${who}</div>` : '') + '</button>';
+  }).join('');
+}
+function renderTitleClass() { document.getElementById('cp-title').innerHTML = classPickHTML(G.cls); }
+document.getElementById('cp-title').addEventListener('click', (e) => { const b = e.target.closest('.cp'); if (!b) return; G.cls = b.dataset.cls; rememberClass(G.cls); realAudio.init(); realAudio.click(); renderTitleClass(); });
+renderTitleClass();
+function chooseCoopClass(c) {
+  if (net.role === 'host') net.setClass(0, c); else if (net.role === 'client') net.send({ k: 'cls', c });
+  G.cls = c; rememberClass(c);
+}
+document.getElementById('cp-coop').addEventListener('click', (e) => {
+  const b = e.target.closest('.cp'); if (!b || b.classList.contains('taken')) return;
+  realAudio.click(); chooseCoopClass(b.dataset.cls);
+});
+
 document.getElementById('start').addEventListener('click', () => {
   const s = parseInt(seedInput.value, 10) || randomSeed();
   if (G.input.isTouch) { try { document.documentElement.requestFullscreen && document.documentElement.requestFullscreen().catch(() => {}); } catch (e) { /* ignore */ } }
@@ -439,6 +527,9 @@ function pause() {
     ? 'Mouse capture was refused: move the mouse to look, hold the cursor at a screen edge or use the left/right arrows to turn. Click the game to try capturing again.'
     : 'Left/right arrows also turn.';
   G.ui.screen('pause');
+  const pt = document.getElementById('pause-team');
+  pt.classList.toggle('hidden', !G.coop);
+  if (G.coop) pt.innerHTML = `<div class="to-h caps">The team \u00B7 classes, abilities and cards (hold Tab in play)</div>${teamHTML(G)}`;
 }
 // pause when the tab or window loses focus (an idle player died in ~24 s otherwise)
 const pauseOnLeave = () => { if (G.input.enabled && !G.testMode && !G.manualStep) pause(); };
@@ -462,7 +553,7 @@ if (isCoarse) G.input.setTouch(true);
 // Sounds every client should hear when the host's world makes them (the rest are one player's own: denied, hurt, ...).
 const BROADCAST = new Set(['relight', 'plant', 'snuff', 'houseSaved', 'houseLost', 'burst', 'crit', 'sizzle', 'zap', 'bellLamp', 'enemyDie',
   'growl', 'telegraph', 'mirror', 'phase', 'slam', 'gulp', 'snufferHiss', 'beaconStart', 'beaconBell', 'dawn', 'surgeWarn', 'win', 'ledger',
-  'watcherCue', 'watcherScatter', 'watcherCommit', 'surgeSpent']);
+  'watcherCue', 'watcherScatter', 'watcherCommit', 'surgeSpent', 'emberSpawn', 'barFull', 'mend', 'sanctuary', 'flare', 'bellAbility', 'flash', 'lampPickup']);
 const UI_EVENTS = ['toast', 'hint', 'caption', 'hurt', 'flash', 'pulseOil', 'oilSpent', 'banner', 'fade', 'clearHints'];
 const $ = (id) => document.getElementById(id);
 const net = new Net(G, {
@@ -470,7 +561,9 @@ const net = new Net(G, {
   onStart: (m) => clientStart(m), onDawn: (m) => clientDawn(m), onPicks: (m) => dawnWaiting(m.done), onNight: (m) => clientNight(m),
   onEnd: (m) => clientEnd(m), onLost: (msg, wasInGame) => clientLost(msg, wasInGame), onCards: (c) => applyCards(c),
   onEvent: (ev) => playEvent(ev), onInput: (id, m) => hostInput(id, m), onPick: (id, cid) => hostPick(id, cid), onPeerLeft: (id) => hostPeerLeft(id),
+  onIntent: (id, m) => { const P = G.players.find((Q) => Q.id === id); if (P && P.remote) (P.intents || (P.intents = [])).push(m); },
 });
+G.netEvent = (ev) => net.event(ev);
 G.net = net;
 G.avatars = new Avatars(scene);
 let outputsReady = false;
@@ -508,6 +601,7 @@ function playEvent(ev) {
   const P = G.player;
   if (ev[0] === 'a') { const f = realAudio[ev[1]]; if (typeof f === 'function') { try { f.apply(realAudio, ev.slice(2)); } catch (e) { /* audio is optional */ } } }
   else if (ev[0] === 'u') { if (UI_EVENTS.includes(ev[1])) hostUI(ev[1], ...ev.slice(2)); } // unwrapped: a private event is not re-broadcast
+  else if (ev[0] === 'fx') playFx(G, ev[1], ev.slice(2));
   else if (ev[0] === 'hurt') {
     P.kx += ev[2]; P.kz += ev[3]; P.hurtT = 0.4;
     G.fx.addShake(DATA.player.hurtShake + ev[1] * 0.02); realUI.hurt(Math.min(1, ev[1] / 20)); try { realAudio.hurt(ev[1]); } catch (e) { /* ignore */ }
@@ -564,6 +658,7 @@ function hostInput(id, m) {
   if (!P || !P.remote) return;
   const n = P.net || (P.net = { b: 0, u: 0, s: 0, my: 0, pl: 0, cy: 0 });
   n.b = m.b; n.u = m.u; n.s = m.s; n.my = m.my; n.pl += m.pl | 0; n.cy += m.cy | 0;
+  P.y = Math.max(0, Math.min(DATA.player.jumpHeight + 0.2, +m.h || 0));
   if (!G.world || !ACT.includes(G.phase) || P.state === 'out' || m.ni !== G.night) return;
   // the client owns its movement; the host only clamps it to something a lamplighter could do
   const t = performance.now() / 1000, dtm = Math.min(0.5, Math.max(0.02, t - (n.t || t - 0.05))); n.t = t;
@@ -638,8 +733,6 @@ function applyCards(cards) {
     const list = cards[P.id];
     if (!list) continue;
     P.cards.length = 0; P.cards.push(...list);
-    const un = ['lamp', ...list.map((id) => (DATA.cards.find((c) => c.id === id) || {}).unlock).filter(Boolean)];
-    P.unlocked.length = 0; P.unlocked.push(...new Set(un));
   }
   computeAllStats(G);
 }
@@ -698,19 +791,25 @@ function renderCoop() {
   $('coop-error').textContent = net.error;
   $('coop-error').classList.toggle('hidden', !net.error);
   const list = net.lobby || [];
-  $('coop-players').innerHTML = lost ? '' : list.map((p) => `<div class="coop-p"><i style="background:${DATA.coop.colors[p.id % 4]}"></i>${p.name}${p.id === (host ? 0 : net.localId) ? ' <small>(you)</small>' : ''}${p.id === 0 ? ' <small>host</small>' : ''}</div>`).join('');
+  const clsTag = (p) => { const C = DATA.classes[p.cls]; return C ? `<span class="cl" style="color:${C.color}">${C.name}</span>` : '<span class="cl" style="opacity:.6">choosing\u2026</span>'; };
+  $('coop-players').innerHTML = lost ? '' : list.map((p) => `<div class="coop-p"><i style="background:${DATA.coop.colors[p.id % 4]}"></i>${p.name}${p.id === (host ? 0 : net.localId) ? ' <small>(you)</small>' : ''}${p.id === 0 ? ' <small>host</small>' : ''}${clsTag(p)}</div>`).join('');
+  const me = list.find((p) => p.id === (host ? 0 : net.localId));
+  const inLobby = !lost && (host ? !!net.code : net.role === 'client' && !!net.conn && !net.error && list.length > 0);
+  $('cp-coop').classList.toggle('hidden', !inLobby);
+  if (inLobby) { const taken = {}; for (const p of list) if (p.cls) taken[p.cls] = p.id === (me && me.id) ? 'you' : p.name; $('cp-coop').innerHTML = classPickHTML(me && me.cls, taken); }
+  const allChose = list.every((p) => DATA.classes[p.cls]) && new Set(list.map((p) => p.cls)).size === list.length;
   $('coop-start').classList.toggle('hidden', !host || !net.code);
-  $('coop-start').disabled = list.length < 2;
-  $('coop-start').textContent = list.length < 2 ? 'Waiting for players\u2026' : `Start the night (${list.length} lamplighters)`;
+  $('coop-start').disabled = list.length < 2 || !allChose;
+  $('coop-start').textContent = list.length < 2 ? 'Waiting for players\u2026' : !allChose ? 'Waiting for everyone to pick a class\u2026' : `Start the night (${list.length} lamplighters)`;
   $('coop-back').textContent = lost ? 'Back to the title' : 'Back';
 }
 function inviteLink() {
   const sig = (decodeURIComponent(location.hash).match(/signal=[^&#]+/) || [])[0];
   return `${location.origin}${location.pathname}#join-${net.code}${sig ? '&' + sig : ''}`;
 }
-$('host-coop').addEventListener('click', () => { realAudio.init(); showCoop('host'); net.host().then(() => renderCoop()); });
+$('host-coop').addEventListener('click', () => { realAudio.init(); showCoop('host'); net.host().then(() => { if (net.code) net.setClass(0, rememberedClass() || G.cls); renderCoop(); }); });
 $('join-coop').addEventListener('click', () => { realAudio.init(); net.close('restart'); net.error = ''; net.status = ''; showCoop('join'); $('coop-code-in').focus(); });
-$('coop-join-go').addEventListener('click', () => { realAudio.init(); net.join($('coop-code-in').value).then(() => renderCoop()); });
+$('coop-join-go').addEventListener('click', () => { realAudio.init(); net.join($('coop-code-in').value).then((ok) => { if (ok) net.send({ k: 'cls', c: rememberedClass() || G.cls }); renderCoop(); }); });
 $('coop-code-in').addEventListener('input', (e) => { e.target.value = cleanCode(e.target.value); });
 $('coop-code-in').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('coop-join-go').click(); });
 $('coop-start').addEventListener('click', () => coopStart());
@@ -787,7 +886,7 @@ window.__game = {
     const P = G.player, W = G.world, ch = G.chain;
     return {
       phase: G.phase, night: G.night + 1, seed: G.seed, paused: G.paused, killRule: G.killRule,
-      player: { x: P.x, z: P.z, yaw: P.yaw, pitch: P.pitch, alive: P.alive, inMurk: !!P.inMurk, connLevel: P.connLevel || 0, oilRate: P.oilRate || 0,
+      player: { x: P.x, z: P.z, y: +(P.y || 0).toFixed(3), cls: P.cls, yaw: P.yaw, pitch: P.pitch, alive: P.alive, inMurk: !!P.inMurk, connLevel: P.connLevel || 0, oilRate: P.oilRate || 0,
         plantPreview: P.plantPreview ? { ...P.plantPreview } : null, interact: P.interact.target ? P.interact.target.kind : null },
       oil: P.oil, glowRadius: P.glowR, heat: P.heat, overheated: P.lock > 0, beamOn: P.beamOn, lampCharges: P.lamps, lampType: P.lampType,
       lamps: G.lamps.map((l) => ({ type: l.type, x: l.x, z: l.z, connected: !!l.connected, gutter: l.gutterT || 0 })),
@@ -882,14 +981,26 @@ window.__game = {
   pause() { pause(); return G.paused; },
   render: renderNow,
   // ---- co-op (v7)
-  net() { return net.info(); },
+  net() { return { ...net.info(), lastDrop: net.lastDrop || null, lost: net.lostWhy || null }; },
   players() {
     return G.players.map((P) => ({ id: P.id, name: P.name, x: +P.x.toFixed(2), z: +P.z.toFixed(2), yaw: +P.yaw.toFixed(3), oil: +P.oil.toFixed(1), state: P.state,
       alive: P.alive, downT: +(P.downT || 0).toFixed(1), reviveP: +(P.reviveP || 0).toFixed(2), lamps: P.lamps, beamOn: !!P.beamOn,
-      local: P === G.local, remote: !!P.remote, replica: !!P.replica, cards: (P.cards || []).slice(), color: P.color }));
+      local: P === G.local, remote: !!P.remote, replica: !!P.replica, cards: (P.cards || []).slice(), color: P.color, cls: P.cls, y: +(P.y || 0).toFixed(2), offers: (P.offers || []).map((o) => o.cards.slice()), interact: P.interact && P.interact.target ? { kind: P.interact.target.kind, label: P.interact.target.label, p: +(P.interact.progress || 0).toFixed(2) } : null }));
   },
   hostGame() { realAudio.init(); showCoop('host'); return net.host().then((c) => { renderCoop(); return c; }); },
-  joinGame(code) { realAudio.init(); showCoop('join'); return net.join(code).then((ok) => { renderCoop(); return ok; }); },
+  // v8.2 class: get, or set (solo: also re-kits the player now; co-op lobby: use coopClass)
+  class(c) {
+    if (c === undefined) return G.player.cls || G.cls;
+    if (!DATA.classes[c]) return null;
+    G.cls = c;
+    if (G.world && !G.coop) { setPlayerClass(G, G.player, c); renderNow(); }
+    return G.player.cls;
+  },
+  // host QA: re-kit a co-op player with another class mid-run (synced to the clients with the cards)
+  qaSetClass(id, c) { const P = G.players.find((Q) => Q.id === id); if (!P || G.netRole === 'client' || !DATA.classes[c]) return null; setPlayerClass(G, P, c); G.cardsDirty = true; return P.cards.slice(); },
+  coopClass(c) { chooseCoopClass(c); renderCoop(); return true; },
+  lobby() { return (net.lobby || []).map((p) => ({ ...p })); },
+  joinGame(code) { realAudio.init(); showCoop('join'); return net.join(code).then((ok) => { if (ok && !G.qaNoAutoClass) net.send({ k: 'cls', c: G.cls }); renderCoop(); return ok; }); },
   coopStart(seed) { coopStart(seed); G.input.exitLock(); return G.phase; },
   setPlayerOil(id, v) { const P = G.players.find((Q) => Q.id === id); if (P) { P.oil = v; if (v <= 0 && P.alive) G.onSnuffed(P); } return P ? P.state : null; },
   coopPick(i = 0) { const P = G.local; if (G.netRole === 'client') { const c = G.draft && G.draft[i]; if (c) { net.send({ k: 'pick', id: c.id }); markPicked(c.id); } } else if (P.draft && P.draft[i] && !P.pick) { P.pick = P.draft[i]; markPicked(P.pick.id); afterPick(); } },
@@ -907,6 +1018,40 @@ window.__game = {
   setReservoir(kind, id, v) { const o = kind === 'hearth' ? G.world.hearth : G.world.houses.find((h) => h.id === id); if (o) o.res = v; return !!o; },
   teleportPlayer(id, x, z) { const P = G.players.find((Q) => Q.id === id); if (P) { P.x = x; P.z = z; if (P.net) P.net.t = undefined; } return !!P; },
   levelAt(x, z) { return levelAt(G, x, z); },
+  // ---- v8.2
+  bar() { return G.bar ? { v: G.bar.v, need: G.bar.need, picks: G.barPicks || 0, embers: (G.barEmbers || []).length, full: !!(G.bar.full && G.time - G.bar.full < 2.5) } : null; },
+  barEmbers() { return (G.barEmbers || []).map((e) => ({ id: e.id, x: +e.x.toFixed(2), z: +e.z.toFixed(2), tx: +(e.tx ?? e.x).toFixed(2), tz: +(e.tz ?? e.z).toFixed(2), why: e.why, t: +(e.t || 0).toFixed(2), lit: G.world ? poweredAt(G, e.tx ?? e.x, e.tz ?? e.z) : 0 })); },
+  spawnEmbers(x, z, n = 1) { spawnBarEmbers(G, x, z, n, 'qa'); return (G.barEmbers || []).length; },
+  fillBar(n) { if (!G.bar) return null; if (n === undefined) n = G.bar.need - G.bar.v; G.bar.v += n; if (G.bar.v >= G.bar.need) barFull(G); return this.bar(); },
+  offers(id) { const P = id === undefined ? G.local || G.player : G.players.find((Q) => Q.id === id); return P ? { offers: (P.offers || []).map((o) => o.cards.slice()), owed: P.owed || 0, canPick: canPick(P), pause: G.pickPause ? +G.pickPause.t.toFixed(2) : 0 } : null; },
+  deal(id) { const P = id === undefined ? G.local || G.player : G.players.find((Q) => Q.id === id); if (!P || G.netRole === 'client') return null; const o = dealOffer(G, P); return o ? o.cards.slice() : null; },
+  pick(i = 0, force = false) {
+    const P = G.local || G.player;
+    if (G.netRole === 'client') { if (!P.offers || !P.offers.length) return null; const id = P.offers[0].cards[i]; net.send({ k: 'cpick', i }); return id || null; }
+    const c = pickOffer(G, P, i, force); if (c) renderNow(); return c ? c.id : null;
+  },
+  ability(slot = 0) {
+    const P = G.local || G.player;
+    if (G.netRole === 'client') { net.send({ k: 'ab', s: slot }); return { ok: true, sent: true }; }
+    const r = useAbility(G, P, slot); renderNow(); return r;
+  },
+  cooldowns(id) { const P = id === undefined ? G.local || G.player : G.players.find((Q) => Q.id === id); return P ? cooldowns(G, P) : null; },
+  aimPoint(range = 12) { return aimPoint(G, G.player, range); },
+  flares() { return (G.flares || []).map((f) => ({ id: f.id, x: f.x, z: f.z, left: +(f.until - G.time).toFixed(2), connected: !!f.connected })); },
+  sanctuaries() { return (G.sanct || []).map((q) => ({ id: q.id, x: q.x, z: q.z, res: +q.res.toFixed(1), cap: q.cap, owner: q.owner, left: +(q.until - G.time).toFixed(1) })); },
+  pickupLamp(i = null) {
+    // your nearest planted lamp (or own[i]) and the pickup prompt you see right now (stand beside it and hold({use:true}) to lift it)
+    const P = G.player, own = G.lamps.filter((l) => (l.owner || 0) === (P.id || 0));
+    const l = i === null ? own.sort((a, b) => Math.hypot(a.x - P.x, a.z - P.z) - Math.hypot(b.x - P.x, b.z - P.z))[0] : own[i];
+    if (!l) return null;
+    return { x: l.x, z: l.z, cutValue: l.cutValue || 0, label: P.interact.target && P.interact.target.kind === 'pickup' ? P.interact.target.label : null };
+  },
+  giveCard(id, n = 1) { const P = G.player, c = CARD[id]; if (!c) return null; for (let i = 0; i < n; i++) applyCard(P, c); computeAllStats(G); G.cardsDirty = true; return P.cards.slice(); },
+  losBlocked(x1, z1, x2, z2) { return linkBlocked(G.world, x1, z1, x2, z2); },
+  qaPickPause(b = true) { G.qaPickPause = !!b; },
+  jump() { if (G.forceInput) G.forceInput.jump = true; else G.forceInput = { moveX: 0, moveY: 0, jump: true }; return true; },
+  playerY(id) { const P = id === undefined ? G.player : G.players.find((Q) => Q.id === id); return P ? +(P.y || 0).toFixed(3) : null; },
+  coopState() { return { players: G.players.map((P) => ({ id: P.id, cls: P.cls, cards: P.cards.slice(), offers: (P.offers || []).map((o) => o.cards.slice()), y: +(P.y || 0).toFixed(2), oil: +P.oil.toFixed(1), lamps: P.lamps })), bar: this.bar(), flares: this.flares() }; },
   volume(v) { if (v !== undefined) setVolume(v); return realAudio.vol; },
 };
 

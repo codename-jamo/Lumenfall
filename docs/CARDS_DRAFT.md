@@ -86,3 +86,9 @@ Total: 8 abilities, 14 passives, 4 lamp types (26).
 2. Kits only once each in co-op, or allow two Keepers?
 3. Should abilities be exclusive too (only one player can have Flare)?
 4. Any card here you'd cut, or one you want that's missing?
+
+## As built in v8.2 (small differences from the tables above)
+- **Rares** (dealt less often, x0.6): Second Wind, Loopwright, Chain Flash and the three alternative lamps (Bell Lamp, Furnace Lamp, Mirror Post).
+- **Second Wind** level 3 also gives the once-a-night save in co-op. **Mend**'s cooldown drops 25 → 18 s with levels. **Bell** pulls from 15 → 20 m for 4 → 5 s with levels (cooldown 30 → 22 s). **Long Thread** level 3: each lamp (rather than each link) survives one Snuffer per night.
+- **Hearth Lamp** is a YOU card: only your own lamps' Lit light refills past half (60 → 80% with levels).
+- Ability keys are Q and F (see Decisions), not F and G. Offers weight cards you already own x3 (not "your kit x2": offers are class-only now).

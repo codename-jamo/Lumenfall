@@ -98,9 +98,8 @@ float lightField(vec2 p, float h, bool rings, float aa, out float ring, out floa
     }
   }
   if (inBeamG(p)) { highest = max(highest, 2.0); playerLit = true; }
-  // v8: Blazing needs at least one placed light (lanterns are one owner here: the GPU only knows the local beam)
-  float owners = float(worldLit) + (playerLit ? 1.0 : 0.0);
-  return (highest >= 2.0 && owners >= 2.0 && worldLit >= 1) ? 3.0 : highest;
+  // v8.2: Blazing = the Lit cores of 2+ placed lights overlap; lanterns and beams never count
+  return (highest >= 2.0 && worldLit >= 2) ? 3.0 : highest;
 }
 
 // v8 THE DARK IS DARK: fog by the pixel's own light level. Reclaimed / connected / Lit ground keeps the light base fog;

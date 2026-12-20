@@ -3,10 +3,11 @@
 import * as THREE from 'three';
 import { DATA } from './data.js';
 import { beamMaterial, gaugeMaterial, arcGeometry } from './shaders.js';
-import { DARK, DIM, LIT, BLAZING, levelAt } from './light.js';
+import { DARK, DIM, LIT, BLAZING, levelAt, linkBlocked, beamReaches } from './light.js';
 import { clampWalkable } from './world.js';
 import { clamp, radialTexture, lerp } from './util.js';
-import { plantLamp, relightStreetLamp, restoreStreetLamp } from './lamps.js';
+import { plantLamp, removeLamp, relightStreetLamp, restoreStreetLamp } from './lamps.js';
+import { lv, pnum, num } from './cards.js';
 import { saveHouse } from './houses.js';
 import { drawStation } from './stations.js';
 
@@ -18,12 +19,12 @@ export function makePlayer() {
     oil: DATA.player.maxOil, glowR: 7, litR: 3.8, heat: 0, lock: 0, beamOn: false,
     lamps: DATA.lamps.startCharges, lampType: 'lamp', plantCd: 0, invuln: 0, hurtT: 0,
     interact: { target: null, progress: 0 }, bob: 0, moving: 0, radius: DATA.player.radius, alive: true, sprint: false,
-    state: 'up', downT: 0, reviveP: 0,
+    state: 'up', downT: 0, reviveP: 0, y: 0, vy: 0, cd: {}, gcd: 0,
     beam: { on: false, ox: 0, oz: 0, dx: 0, dz: 1, range: 15, cos: 0.96 },
   };
 }
 // identity that survives a new night (startNight resets everything else)
-export const KEEP = ['id', 'name', 'color', 'remote', 'replica', 'peer', 'cards', 'unlocked', 'beam', 'stats0', 'net', 'send', 'uiSink', 'audioSink'];
+export const KEEP = ['id', 'name', 'color', 'remote', 'replica', 'peer', 'cards', 'unlocked', 'cls', 'offers', 'owed', 'beam', 'stats0', 'net', 'send', 'uiSink', 'audioSink'];
 
 export function glowRadii(P, st) {
   const t = clamp(P.oil / DATA.player.maxOil, 0, 2);
@@ -31,7 +32,15 @@ export function glowRadii(P, st) {
   return [r, r * DATA.player.litShare];
 }
 
-export const relightCost = (G) => DATA.streetLamps.relightCost;
+export const relightCost = (G) => (G.stats0 && G.stats0.relightCost !== undefined ? G.stats0.relightCost : DATA.streetLamps.relightCost);
+
+// v8.2 a lamp type's ring and link reach for player P (Long Lamp levels, Long Thread)
+export function plantRing(G, P, type) {
+  const st = P.stats0 || G.stats0, base = DATA.lamps.types[type].dimRadius * st.lampRadius;
+  const l = lv(P, 'long_lamp'), ring = type === 'long' ? num('long_lamp', 'ring', Math.max(1, l)) : 1;
+  const link = type === 'long' ? num('long_lamp', 'link', Math.max(1, l)) : 0;
+  return { ring: base * ring, link: base * ring + link + (st.linkBonus || 0) };
+}
 
 function interactCandidates(G) {
   const P = G.player, W = G.world, out = [];
@@ -51,10 +60,24 @@ function interactCandidates(G) {
     if (d >= R) continue;
     // RELIGHTING COSTS OIL: you need more than the cost (it can't snuff you), paid when the relight completes
     const cost = relightCost(G), afford = P.oil > cost + 0.5;
-    const links = wouldConnect(G, l.x, l.z, null, DATA.streetLamps.dimRadius * G.stats0.lampRadius);
+    const why = connectWhy(G, l.x, l.z, DATA.streetLamps.dimRadius * G.stats0.lampRadius + (G.stats0.linkBonus || 0));
+    const links = why === 'ok';
     const label = !afford ? `Relighting needs ${cost} oil · you have ${Math.floor(P.oil)}`
-      : links ? `Relight the street lamp · ${cost} oil` : `Relight · ${cost} oil · won’t touch the chain (starts cut off)`;
+      : links ? `Relight the street lamp · ${cost} oil` : why === 'blocked' ? `Relight · ${cost} oil · won’t touch the chain · blocked by a building`
+      : `Relight · ${cost} oil · won’t touch the chain (starts cut off)`;
     out.push({ kind: 'street', obj: l, d, hold: DATA.streetLamps.holdTime, label, afford, cost, links });
+  }
+  // v8.2 pick up one of your own planted lamps (hold E): not with Murk close by
+  for (const lamp of G.lamps) {
+    if ((lamp.owner || 0) !== (P.id || 0) || !lamp.lit) continue;
+    const d = Math.hypot(lamp.x - P.x, lamp.z - P.z);
+    if (d >= R) continue;
+    const A = DATA.lamps.pickup;
+    let near = Infinity;
+    for (const e of G.enemies) if (!e.dead && e.rise >= 0.5) near = Math.min(near, Math.hypot(e.x - lamp.x, e.z - lamp.z));
+    const safe = near > A.murkRange, n = lamp.cutValue || 0;
+    const label = !safe ? `Can’t pick up: Murk within ${A.murkRange} m` : `Pick up your lamp${n > 0 ? ` · it holds ${n} light${n === 1 ? '' : 's'}` : ''}`;
+    out.push({ kind: 'pickup', obj: lamp, d: d + 0.3, hold: A.hold, label, afford: safe });
   }
   for (const h of W.houses) {
     if (h.state !== 'dark') continue;
@@ -102,8 +125,17 @@ export function movePlayer(G, P, dt, input, speedMul = 1) {
   const k = Math.min(1, dt * D.accel);
   P.vx += (tvx - P.vx) * k; P.vz += (tvz - P.vz) * k;
   P.kx *= Math.max(0, 1 - dt * 5); P.kz *= Math.max(0, 1 - dt * 5);
+  // v8.2 jump: Space, a ~1 m hop; high enough clears low obstacles (the hearth's kerb, the fountain rim)
+  if (input.jump && P.y <= 0 && P.vy <= 0 && P.state !== 'down' && speedMul >= 0.5) {
+    P.vy = Math.sqrt(2 * D.gravity * D.jumpHeight); P.y = 1e-3;
+    if (G.audio.jump) G.audio.jump();
+  }
+  if (P.y > 0 || P.vy > 0) {
+    P.vy -= D.gravity * dt; P.y += P.vy * dt;
+    if (P.y <= 0) { P.y = 0; P.vy = 0; if (G.audio.land) G.audio.land(); }
+  }
   let nx = P.x + (P.vx + P.kx) * dt, nz = P.z + (P.vz + P.kz) * dt;
-  [nx, nz] = clampWalkable(G.world, nx, nz, P.radius);
+  [nx, nz] = clampWalkable(G.world, nx, nz, P.radius, P.y > D.jumpClear);
   P.x = nx; P.z = nz;
   const hs = Math.hypot(P.vx, P.vz);
   P.moving = hs / st.moveSpeed;
@@ -150,12 +182,25 @@ export function updatePlayer(G, dt, input) {
   P.worldLevel = cl.any; P.connLevel = cl.level; P.inCut = cl.cut;
   P.inMurk = cl.level === DARK;
   let doil;
-  const cap = st.maxOil * D.oilTrickleCap;
-  if (cl.level >= LIT) { doil = P.oil < cap ? (cl.level === BLAZING ? D.oilTrickleBlazing : D.oilTrickleLit) : 0; P.atCap = P.oil >= cap - 0.05; }
+  let cap = st.maxOil * (st.trickleCap || D.oilTrickleCap), rate = cl.level === BLAZING ? D.oilTrickleBlazing : D.oilTrickleLit;
+  // Hearth Lamp (Keeper): standing in the Lit core of one of your own Hearth lamps trickles past half
+  const hl = lv(P, 'hearth_lamp');
+  if (hl) for (const l of G.lamps) if (l.type === 'hearth' && (l.owner || 0) === (P.id || 0) && l.lit && (l.x - P.x) ** 2 + (l.z - P.z) ** 2 <= l.litR * l.litR) {
+    cap = Math.max(cap, st.maxOil * num('hearth_lamp', 'cap', hl)); rate = Math.max(rate, num('hearth_lamp', 'rate', hl)); P.inHearthLamp = true; break;
+  }
+  if (cl.level >= LIT || P.inHearthLamp) { doil = P.oil < cap ? rate : 0; P.atCap = P.oil >= cap - 0.05; }
   else { doil = cl.level === DIM ? 0 : cl.cut ? -st.oilDrainCutOff : -st.oilDrainDark; P.atCap = false; }
+  P.inHearthLamp = false;
+  // Lifeline (Keeper, co-op): teammates within 4 m of a Keeper refill from their light, up to 75%
+  if (G.players.length > 1) for (const K of G.players) {
+    if (K === P || K.state !== 'up') continue;
+    const lr = pnum(K, 'lifeline', 'rate');
+    if (lr && (K.x - P.x) ** 2 + (K.z - P.z) ** 2 < DATA.abilities.lifelineRadius ** 2 && P.oil < st.maxOil * DATA.abilities.lifelineCap) { doil = Math.max(doil, 0) + lr; P.lifelineT = G.time; }
+  }
+  if (P.shutT > G.time) doil = Math.max(doil, 0);   // Shutter: a closed lantern burns nothing
   if (G.phase === 'bossIntro' || G.phase === 'boss') doil = Math.max(doil, 0); // the lit lighthouse holds the harbour
   if (G.god) doil = Math.max(doil, 0);
-  if (doil > 0) doil = Math.min(doil, Math.max(0, cap - P.oil) / dt);
+  if (doil > 0 && !(P.lifelineT === G.time)) doil = Math.min(doil, Math.max(0, cap - P.oil) / dt);
   const fromStation = drawStation(G, P, dt, st.maxOil) / dt;
   if (fromStation > 0) doil = Math.max(0, doil) + fromStation;
   P.oil = clamp(P.oil + doil * dt, 0, st.maxOil);
@@ -165,7 +210,8 @@ export function updatePlayer(G, dt, input) {
   if (P.oil < D.lowOil) G.stats.lowOilT = (G.stats.lowOilT || 0) + dt;
   if (levelAt(G, P.x, P.z) === BLAZING) G.stats.blazingT = (G.stats.blazingT || 0) + dt;
   [P.glowR, P.litR] = glowRadii(P, st);
-  if (P.oil <= 0 && !G.god) { G.onSnuffed(P); return; }
+  if (P.shutT > G.time) { P.glowR = 0.9; P.litR = 0; }
+  if (P.oil <= 0 && !G.god && !secondWind(G, P)) { G.onSnuffed(P); return; }
 
   // ---- beam + heat (LanternMath.StepHeat)
   P.invuln -= dt; P.hurtT -= dt; P.plantCd -= dt;
@@ -174,16 +220,27 @@ export function updatePlayer(G, dt, input) {
     P.lock = Math.max(0, P.lock - dt);
     P.heat = Math.max(0, P.heat - st.beamCool * dt);
     P.beamOn = false;
+  } else if (wantBeam && P.shutT > G.time) {
+    P.beamOn = false;   // shuttered: the lantern is closed (Q/F or the timer opens it)
   } else if (wantBeam) {
     P.beamOn = true;
-    P.heat += st.beamHeat * dt;
-    if (P.heat >= 1) { P.heat = 1; P.lock = DATA.beam.overheatLock; P.beamOn = false; G.audio.overheat(); G.ui.caption(DATA.hints.overheat, 'overheat'); G.fx.puff(P.x + fx * 0.6, 1.2, P.z + fz * 0.6, 6, 0.8, false, 1.5); G.stats.overheats++; }
+    if (!(P.overT > G.time)) P.heat += st.beamHeat * dt;   // Overcharge: no heat
+    if (P.heat >= 1) {
+      P.heat = 1; P.lock = DATA.beam.overheatLock; P.beamOn = false; G.audio.overheat(); G.ui.caption(DATA.hints.overheat, 'overheat'); G.fx.puff(P.x + fx * 0.6, 1.2, P.z + fz * 0.6, 6, 0.8, false, 1.5); G.stats.overheats++;
+      if (lv(P, 'cold_brass') >= 3 && G.freeFlash) G.freeFlash(P);   // Cold Brass III: overheating sets off a free Flash
+    }
   } else {
     P.beamOn = false;
     P.heat = Math.max(0, P.heat - st.beamCool * dt);
   }
   const B = P.beam;
   B.on = P.beamOn; B.ox = P.x; B.oz = P.z; B.dx = fx; B.dz = fz; B.range = st.beamRange; B.cos = Math.cos(st.beamHalfAngle);
+  // Ward Coils: lamps your beam touches are warded for a while (Snuffers at them get shocked)
+  if (B.on && lv(P, 'ward_coils')) {
+    const until = G.time + DATA.abilities.wardWindow;
+    for (const l of G.lamps) if (l.lit && beamReaches(G, l.x, l.z, 0.5, B)) l.wardT = until;
+    for (const l of G.world.streetLamps) if (l.lit && (l.x - P.x) ** 2 + (l.z - P.z) ** 2 < B.range * B.range && beamReaches(G, l.x, l.z, 0.5, B)) l.wardT = until;
+  }
   if (P.beamOn && G.fx.rng() < dt * 40) {
     const d = 1 + G.fx.rng() * st.beamRange * 0.8, sp = (G.fx.rng() - 0.5) * d * 0.4;
     G.fx.ember(P.x + fx * d + rx * sp, 1.0 + G.fx.rng() * 0.8 + P.pitch * d * 0.6, P.z + fz * d + rz * sp, fx * 2, 0.5, fz * 2, 0.6, false);
@@ -213,12 +270,12 @@ export function updatePlayer(G, dt, input) {
   if (cand) {
     if (!I.target || I.target.obj !== cand.obj) I.progress = 0;
     I.target = cand;
-    const blocked = (cand.kind === 'street' || cand.kind === 'revive' || cand.kind === 'restore') && !cand.afford;
+    const blocked = (cand.kind === 'street' || cand.kind === 'revive' || cand.kind === 'restore' || cand.kind === 'pickup') && !cand.afford;
     if (input.use && blocked) {
       I.progress = Math.max(0, I.progress - dt * 3);
       if (!I.deniedT || G.time - I.deniedT > 1.2) { I.deniedT = G.time; G.audio.denied(); }
     } else if (input.use) {
-      I.progress += dt * st.interactSpeed / cand.hold;
+      I.progress += dt * (cand.kind === 'street' ? st.interactSpeed * st.relightSpeed : st.interactSpeed) / cand.hold;
       if (G.fx.rng() < dt * 20) {
         const o = cand.obj; const ox = o.lanternX ?? o.x, oz = o.lanternZ ?? o.z;
         G.fx.ember(ox, cand.kind === 'street' || cand.kind === 'restore' ? 3.4 : cand.kind === 'revive' ? 0.6 : 2.4, oz, 0, 0.5, 0, 0.6, true);
@@ -244,12 +301,23 @@ export function updatePlayer(G, dt, input) {
           }
         }
         else if (cand.kind === 'house') saveHouse(G, cand.obj);
+        else if (cand.kind === 'pickup') {
+          const lamp = cand.obj;
+          if (G.lamps.includes(lamp)) {
+            removeLamp(G, lamp, 'quiet');
+            P.lamps = Math.max(P.lamps, Math.min(st.maxLamps + 1, P.lamps + 1));
+            G.fx.sparks(lamp.x, 2.4, lamp.z, 10, true, 2);
+            G.audio.lampPickup && G.audio.lampPickup();
+            G.stats.lampsPickedUp = (G.stats.lampsPickedUp || 0) + 1;
+            G.ui.toast(`Lamp picked up (${P.lamps} carried)`, 'good');
+          }
+        }
         else if (cand.kind === 'revive') {
-          const C = DATA.coop;
-          if (cand.obj.state === 'down' && (P.oil > C.reviveCost + 0.5 || G.god)) {
-            if (!G.god) P.oil -= C.reviveCost;
+          const C = DATA.coop, rc = C.reviveCost * (pnum(P, 'second_wind', 'revive') || 1);
+          if (cand.obj.state === 'down' && (P.oil > rc + 0.5 || G.god)) {
+            if (!G.god) P.oil -= rc;
             revivePlayer(G, cand.obj, C.reviveOil);
-            G.ui.oilSpent && G.ui.oilSpent(C.reviveCost);
+            G.ui.oilSpent && G.ui.oilSpent(rc);
           }
         }
         else if (cand.kind === 'beacon') G.startStand();
@@ -265,9 +333,9 @@ export function plantPreview(G, P) {
   if (P.alive && P.lamps > 0 && (P.inMurk || P.connLevel === DIM || (G.tut && G.tut.cur === 'plant'))) {
     const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw);
     const [lx, lz] = clampWalkable(G.world, P.x + fx * DATA.lamps.plantDistance, P.z + fz * DATA.lamps.plantDistance, 0.5);
-    const ok = wouldConnect(G, lx, lz, P.lampType);
-    const R = DATA.lamps.types[P.lampType].dimRadius * st.lampRadius;
-    P.plantPreview = { x: lx, z: lz, ok };
+    const pr = plantRing(G, P, P.lampType), why = connectWhy(G, lx, lz, pr.link);
+    const ok = why === 'ok', R = pr.ring;
+    P.plantPreview = { x: lx, z: lz, ok, blocked: why === 'blocked' };
     if (ok) G.fx.groundArc(lx, lz, R, 0, Math.PI, 0.1, 1, 0.8, 0.4, 0.5, 18, 0.07);
     else G.fx.groundArc(lx, lz, R, 0, Math.PI, 0.1, 0.37, 0.83, 0.77, 0.4, 18, 0.07);
     G.fx.groundArc(lx, lz, 0.45, 0, Math.PI, 0.08, ok ? 1 : 0.37, ok ? 0.8 : 0.83, ok ? 0.4 : 0.77, 0.7, 4, 0.07);
@@ -291,15 +359,35 @@ export function connectedLevel(G, x, z) {
   return _cl;
 }
 
-// Would a lamp planted at (x, z) touch a connected source's ring?
+// Would a lamp planted at (x, z) touch a connected source's ring (with a clear line, v8.2)?
 export function wouldConnect(G, x, z, type = 'lamp', radius = null) {
-  const r = radius ?? DATA.lamps.types[type].dimRadius * G.stats0.lampRadius, slack = DATA.chain.touchSlack;
+  return connectWhy(G, x, z, radius ?? DATA.lamps.types[type].dimRadius * G.stats0.lampRadius) === 'ok';
+}
+// 'ok' | 'blocked' (in reach, but a building is in the way of every link) | 'far'
+export function connectWhy(G, x, z, r) {
+  const slack = DATA.chain.touchSlack;
+  let blocked = false;
   for (const nd of G.chain.nodes) {
     if (!nd.connected) continue;
     const R = r + nd.r + slack;
-    if ((nd.x - x) ** 2 + (nd.z - z) ** 2 <= R * R) return true;
+    if ((nd.x - x) ** 2 + (nd.z - z) ** 2 > R * R) continue;
+    if (linkBlocked(G.world, x, z, nd.x, nd.z)) { blocked = true; continue; }
+    return 'ok';
   }
-  return false;
+  return blocked ? 'blocked' : 'far';
+}
+
+// Second Wind (Keeper): solo, once a night at 0 oil you get back up (co-op: level 3 only)
+export function secondWind(G, P) {
+  const l = lv(P, 'second_wind');
+  if (!l || P.windUsed || (G.players.length > 1 && l < 3)) return false;
+  P.windUsed = true; P.oil = num('second_wind', 'oil', l); P.invuln = 2;
+  [P.glowR, P.litR] = glowRadii(P, P.stats0 || G.stats0);
+  G.fx.burst(P.x, P.z, 3); G.fx.sparks(P.x, 1.2, P.z, 24, true, 4);
+  G.audio.houseSaved && G.audio.houseSaved();
+  G.ui.toast('Second Wind: you get back up', 'good');
+  G.stats.secondWinds = (G.stats.secondWinds || 0) + 1;
+  return true;
 }
 
 export function hurtPlayer(G, amount, fromX, fromZ, src, P = G.player) {
@@ -323,7 +411,7 @@ export function hurtPlayer(G, amount, fromX, fromZ, src, P = G.player) {
   G.stats.damageTaken += amount;
   G.stats.dmgBy = G.stats.dmgBy || {}; G.stats.dmgBy[src || '?'] = (G.stats.dmgBy[src || '?'] || 0) + amount;
   [P.glowR, P.litR] = glowRadii(P, P.stats0 || G.stats0);
-  if (P.oil <= 0 && !G.god) G.onSnuffed(P);
+  if (P.oil <= 0 && !G.god && !secondWind(G, P)) G.onSnuffed(P);
 }
 
 // ------------------------------------------------------------------ viewmodel lantern + beam cone

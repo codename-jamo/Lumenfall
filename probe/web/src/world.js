@@ -287,7 +287,7 @@ export function walkableAt(world, x, z, r = 0.4) {
 }
 
 // Returns a position pushed out of buildings / water / obstacles and kept inside the district.
-export function clampWalkable(world, x, z, r = 0.4) {
+export function clampWalkable(world, x, z, r = 0.4, air = false) {
   for (let it = 0; it < 3; it++) {
     let moved = false;
     for (const arr of solidsAround(world, x, z, r)) {
@@ -307,6 +307,7 @@ export function clampWalkable(world, x, z, r = 0.4) {
       }
     }
     for (const o of world.obstacles) {
+      if (air && !o.tall) continue;   // mid-jump: low obstacles pass under
       const dx = x - o.x, dz = z - o.z, d = Math.hypot(dx, dz), m = o.r + r;
       if (d < m && d > 1e-4) { x = o.x + dx / d * m; z = o.z + dz / d * m; moved = true; }
     }

@@ -57,6 +57,9 @@
   <div class="tbtn caps" id="btn-use">Use</div>
   <div class="tbtn caps" id="btn-lamp">Lamp</div>
   <div class="tbtn caps" id="btn-cycle">Type</div>
+  <div class="tbtn caps ab" id="btn-ab1">Q</div>
+  <div class="tbtn caps ab" id="btn-ab2">F</div>
+  <div class="tbtn caps" id="btn-jump">Jump</div>
   <div class="tbtn" id="btn-pause">II</div>
 </div>
 
@@ -71,6 +74,7 @@
     <span>Kill rule</span><span class="seg" id="killrule"><button data-v="beam" class="on">Beam sears</button><button data-v="overlap">Overlap only</button></span>
     <span>Volume</span><span><input type="range" id="vol-title" class="vol" min="0" max="1" step="0.05" value="0.8" aria-label="Volume"></span>
   </div>
+  <div class="classpick" id="cp-title"></div>
   <button class="btn" id="start">Play solo</button>
   <div class="meta-row coop-row">
     <button class="btn ghost" id="host-coop">Host co-op <small>get a code</small></button>
@@ -88,16 +92,17 @@
   </div>
   <p class="small" id="pacts-locked">Light the harbour once to unlock the Murk Pacts.</p>
   <div class="controls" id="controls-desktop">
-    <b>WASD</b> walk &nbsp; <b>Mouse</b> look &nbsp; <b>Shift</b> sprint &nbsp; <b>LMB</b> beam &nbsp; <b>RMB / Q</b> plant lamp &nbsp;
-    <b>R / wheel</b> lamp type &nbsp; <b>E</b> hold to relight / save &nbsp; <b>&larr; &rarr;</b> turn &nbsp; <b>M</b> bigger map &nbsp; <b>H</b> hide hints / test HUD &nbsp; <b>Esc</b> pause + field guide + map
+    <b>WASD</b> walk &nbsp; <b>Mouse</b> look &nbsp; <b>Shift</b> sprint &nbsp; <b>Space</b> jump &nbsp; <b>LMB</b> beam &nbsp; <b>RMB</b> plant lamp &nbsp; <b>Q / F</b> abilities (mouse side buttons too) &nbsp; <b>1 2 3</b> take a card &nbsp; <b>Tab</b> team &nbsp;
+    <b>R / wheel</b> lamp type &nbsp; <b>E</b> hold to relight / save / pick up your lamp &nbsp; <b>&larr; &rarr;</b> turn &nbsp; <b>M</b> bigger map &nbsp; <b>H</b> hide hints / test HUD &nbsp; <b>Esc</b> pause + field guide + map
   </div>
-  <div class="controls" id="controls-touch">Left thumb: walk (push to the edge to sprint). Drag right side: look. BEAM burns, LAMP plants a lamp, USE (hold) relights and saves, TYPE switches lamp, II pauses with a field guide.</div>
+  <div class="controls" id="controls-touch">Left thumb: walk (push to the edge to sprint). Drag right side: look. BEAM burns, LAMP plants a lamp, USE (hold) relights, saves and picks your lamp back up, the two round buttons fire your abilities, JUMP hops, tap a card to take it, TYPE switches lamp, II pauses with a field guide.</div>
 </div>
 
 <div id="pause" class="screen hidden">
   <h2>PAUSED</h2>
   <div class="sub caps">Field guide</div>
   <div id="fieldguide"></div>
+  <div id="pause-team" class="hidden"></div>
   <div class="opts">
     <span>Kill rule</span><span class="seg" id="killrule2"><button data-v="beam">Beam sears</button><button data-v="overlap">Overlap only</button></span>
     <span>Look speed</span><span><input type="range" id="sens" min="0.3" max="2.5" step="0.1" value="1"></span>
@@ -151,6 +156,7 @@
   <div id="coop-status" class="coop-status"></div>
   <div id="coop-error" class="coop-error hidden"></div>
   <div id="coop-players"></div>
+  <div class="classpick" id="cp-coop"></div>
   <div class="opts"><span>Volume</span><span><input type="range" id="vol-coop" class="vol" min="0" max="1" step="0.05" value="0.8" aria-label="Volume"></span></div>
   <div><button class="btn hidden" id="coop-start" type="button">Start the night</button> <button class="btn ghost" id="coop-back" type="button">Back</button></div>
   <p class="small coop-note">The host&rsquo;s browser runs the night; you connect to each other directly (peer-to-peer). Each of you carries your own lamps;

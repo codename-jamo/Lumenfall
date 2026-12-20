@@ -1,12 +1,19 @@
 // Planted lamps (your towers), street lamps, and the light-source list fed to gameplay + shader.
 import * as THREE from 'three';
 import { DATA } from './data.js';
+import { spawnBarEmbers } from './bar.js';
 import { U, MAXL, wallMaterial } from './shaders.js';
 import { BLAZING, beamReaches, segmentBlocked } from './light.js';
 import { paint, merge, place } from './util.js';
 import { flareOf } from './chain.js';
+import { lampLv, num, tlv, LAMP_CARD } from './cards.js';
+import { flareLights } from './abilities.js';
+// v8.2 per-level lamp numbers: the owner's level of that lamp's card (cards.js lampLv)
+export const lampNum = (G, lamp, key) => num(LAMP_CARD[lamp.type], key, lampLv(G, lamp));
+void tlv;
+export function lampRing(G, lamp) { return lamp.type === 'long' ? lampNum(G, lamp, 'ring') || 1 : 1; }
 
-const HEAD_COLORS = { lamp: 0xffe2a0, arc: 0xcfefff, bell: 0xffd27a, furnace: 0xff9a4a, mirror: 0xe8fbff };
+const HEAD_COLORS = { hearth: 0xffb070, long: 0xfff0b0, lamp: 0xffe2a0, arc: 0xcfefff, bell: 0xffd27a, furnace: 0xff9a4a, mirror: 0xe8fbff };
 let postGeo = null, postMat = null;
 const headGeos = {};
 
@@ -80,6 +87,8 @@ export function relightStreetLamp(G, l) {
   G.fx.sparks(l.x, 3.4, l.z, 18, true, 3);
   G.audio.relight();
   G.stats.lampsRelit++;
+  // v8.2: the first relight of this lamp tonight shakes loose embers for the bar (re-relights give nothing)
+  if (!l.barDone) { l.barDone = true; if (G.phase === 'walk' || G.phase === 'stand') spawnBarEmbers(G, l.x, l.z, DATA.bar.embers.street, 'street'); }
 }
 // snuffed (Snuffer, surge, Lamp-Eater): dead, no embers. ember = true: a cut-off lamp that burned out keeps embers.
 export function snuffStreetLamp(G, l, ember = false) {
@@ -125,7 +134,8 @@ export function updateLamps(G, dt, view = false) {
     lamp.mesh.scale.setScalar(s < 1 ? 0.2 + 0.8 * (1 - (1 - s) * (1 - s)) * (1 + 0.15 * Math.sin(s * 9)) : 1);
     const T = DATA.lamps.types[lamp.type];
     const k = gutterScale(G, lamp, lamp.x);
-    lamp.litR = T.litRadius * st.lampRadius * k; lamp.dimR = T.dimRadius * st.lampRadius * k;
+    const ring = lampRing(G, lamp);
+    lamp.litR = T.litRadius * st.lampRadius * k * ring; lamp.dimR = T.dimRadius * st.lampRadius * k * ring;
     lamp.gutter = gutterOf(lamp);
     const head = lamp.mesh.userData.head;
     if (lamp.type !== 'mirror') {
@@ -136,11 +146,19 @@ export function updateLamps(G, dt, view = false) {
     if (lamp.type === 'arc') {
       lamp.zapT -= dt;
       if (lamp.zapT <= 0) {
-        let best = null, bd = T.zapRange * T.zapRange;
+        const zr = lampNum(G, lamp, 'range') || T.zapRange, lvA = lampLv(G, lamp);
+        let best = null, bd = zr * zr;
         for (const e of G.enemies) { if (e.dead) continue; const d = (e.x - lamp.x) ** 2 + (e.z - lamp.z) ** 2; if (d < bd) { bd = d; best = e; } }
         if (best) {
-          lamp.zapT = T.zapEvery;
-          G.damageEnemy(best, T.zapDamage, 'arc');
+          lamp.zapT = lampNum(G, lamp, 'every') || T.zapEvery;
+          const zd = lampNum(G, lamp, 'dmg') || T.zapDamage;
+          G.damageEnemy(best, zd, 'arc');
+          // level 3: the zap jumps to a second Murk within 5 m of the first
+          if (lvA >= 3) {
+            let b2 = null, d2b = 25;
+            for (const e of G.enemies) { if (e.dead || e === best) continue; const d = (e.x - best.x) ** 2 + (e.z - best.z) ** 2; if (d < d2b) { d2b = d; b2 = e; } }
+            if (b2) { G.damageEnemy(b2, zd * 0.6, 'arc'); G.fx.dashLine(best.x, 1, best.z, b2.x, 1, b2.z, 0.08, 0.75, 0.92, 1, 0.9, 0.3, 0, false); }
+          }
           // jagged bolt of particles
           const n = 10;
           for (let i = 0; i <= n; i++) {
@@ -157,9 +175,12 @@ export function updateLamps(G, dt, view = false) {
     } else if (lamp.type === 'mirror') {
       updateMirror(G, lamp, T, dt);
     } else if (lamp.type === 'furnace') {
+      const dps = lampNum(G, lamp, 'dps') || T.burnDps, edge = lampLv(G, lamp) >= 3;
       for (const e of G.enemies) {
         if (e.dead) continue;
-        if ((e.x - lamp.x) ** 2 + (e.z - lamp.z) ** 2 < lamp.litR * lamp.litR) G.damageEnemy(e, T.burnDps * dt, 'furnace');
+        const d2 = (e.x - lamp.x) ** 2 + (e.z - lamp.z) ** 2;
+        if (d2 < lamp.litR * lamp.litR) G.damageEnemy(e, dps * dt, 'furnace');
+        else if (edge && d2 < lamp.dimR * lamp.dimR) G.damageEnemy(e, dps * 0.5 * dt, 'furnace');
       }
       if (G.fx.rng() < dt * 14) {
         const a = G.fx.rng() * Math.PI * 2, r = G.fx.rng() * lamp.litR * 0.9;
@@ -192,7 +213,8 @@ function updateMirror(G, lamp, T, dt) {
   cand.sort((a, b) => a.d2 - b.d2);
   // incoming: the beam visibly strikes the pane
   G.fx.ray(B.ox + B.dx * 0.8, 1.3, B.oz + B.dz * 0.8, lamp.x, hy, lamp.z, 0.6);
-  for (let i = 0; i < Math.min(T.reflectTargets, cand.length); i++) {
+  const nT = lampNum(G, lamp, 'targets') || T.reflectTargets;
+  for (let i = 0; i < Math.min(nT, cand.length); i++) {
     const e = cand[i].e, d = Math.sqrt(cand[i].d2) || 1;
     const ey = (e.type === 'wisp' ? e.y : 0.9 * e.scale) + 0.1;
     G.fx.ray(lamp.x, hy, lamp.z, e.x, ey, e.z, 0.9 + 0.15 * Math.sin(G.time * 40 + i));
@@ -239,6 +261,7 @@ export function buildLights(G) {
     }
   }
   for (const l of G.lamps) if (l.lit) L.push({ x: l.x, z: l.z, lit: l.litR, dim: l.dimR, ref: l, kind: 'lamp', connected: !!l.connected });
+  if (G.flares && G.flares.length) flareLights(G, L);
 
   // shader upload: player first, then nearest world lights
   const arr = U.uL.value, con = U.uLC.value;

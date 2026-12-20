@@ -11,21 +11,30 @@ export class Input {
     this.mouseBeam = false;
     this.lookDX = 0; this.lookDY = 0;
     this.plantQ = false; this.cycleQ = false;
+    this.abQ = [false, false]; this.jumpQ = false; this.pickQ = -1; this.laterQ = false;
     this.sens = 1;
     this.locked = false;
     this.noLock = false;        // pointer lock refused right now: mouse-position look + edge turning; retried on the next click
     this.mouseX = -1;           // last cursor x (0..1) while unlocked, for edge-of-screen turning
     this.enabled = false;      // gameplay input active
     this.isTouch = false;
-    this.touch = { stickId: null, ox: 0, oy: 0, x: 0, y: 0, lookId: null, lx: 0, ly: 0, beam: false, use: false };
+    this.touch = { stickId: null, ox: 0, oy: 0, x: 0, y: 0, lookId: null, lx: 0, ly: 0, beam: false, use: false, hold: false };
     this.onKey = null;         // (code) => void, for H / Esc etc.
     this.onLockChange = null;
 
     addEventListener('keydown', (e) => {
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
-      if (e.repeat) { if (['KeyQ', 'KeyR'].includes(e.code)) return; }
+      if (e.repeat) { if (['KeyQ', 'KeyF', 'KeyR', 'Space', 'Digit1', 'Digit2', 'Digit3', 'KeyX'].includes(e.code)) return; }
       this.keys.add(e.code);
-      if (e.code === 'KeyQ' && !e.repeat) this.plantQ = true;
+      if (this.enabled) {
+        if (e.code === 'KeyQ') this.abQ[0] = true;
+        if (e.code === 'KeyF') this.abQ[1] = true;
+        if (e.code === 'Space') this.jumpQ = true;
+        if (e.code === 'Digit1' || e.code === 'Numpad1') this.pickQ = 0;
+        if (e.code === 'Digit2' || e.code === 'Numpad2') this.pickQ = 1;
+        if (e.code === 'Digit3' || e.code === 'Numpad3') this.pickQ = 2;
+        if (e.code === 'KeyX') this.laterQ = true;
+      }
       if (e.code === 'KeyR' && !e.repeat) this.cycleQ = true;
       if (this.onKey) this.onKey(e.code, e);
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();
@@ -38,8 +47,12 @@ export class Input {
       if (!this.locked && !this.isTouch) { this.requestLock(); }
       if (e.button === 0) this.mouseBeam = true;
       if (e.button === 2) this.plantQ = true;
+      if (e.button === 3) { this.abQ[0] = true; e.preventDefault(); }
+      if (e.button === 4) { this.abQ[1] = true; e.preventDefault(); }
     });
     addEventListener('mouseup', (e) => { if (e.button === 0) this.mouseBeam = false; });
+    // mouse side buttons are browser back/forward: keep them for the abilities while playing
+    addEventListener('mouseup', (e) => { if (this.enabled && (e.button === 3 || e.button === 4)) e.preventDefault(); });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('mousemove', (e) => {
       if (!this.enabled || this.isTouch) return;
@@ -118,6 +131,9 @@ export class Input {
     const tap = (id, fn) => { const b = el.querySelector(id); b.addEventListener('pointerdown', (e) => { this.setTouch(true); fn(); b.classList.add('on'); setTimeout(() => b.classList.remove('on'), 120); e.preventDefault(); }); };
     tap('#btn-lamp', () => { this.plantQ = true; });
     tap('#btn-cycle', () => { this.cycleQ = true; });
+    tap('#btn-ab1', () => { this.abQ[0] = true; });
+    tap('#btn-ab2', () => { this.abQ[1] = true; });
+    tap('#btn-jump', () => { this.jumpQ = true; });
   }
 
   // Snapshot for one simulation step. Look deltas and button presses are consumed.
@@ -136,16 +152,18 @@ export class Input {
     const out = {
       moveX: mx, moveY: my,
       sprint: this.enabled && (k.has('ShiftLeft') || k.has('ShiftRight') || touchSprint),
-      beam: this.enabled && (this.mouseBeam || k.has('Space') || T.beam),
-      use: this.enabled && (k.has('KeyE') || k.has('KeyF') || T.use),
-      plantPressed: false, cyclePressed: false, lookX: 0, lookY: 0,
+      beam: this.enabled && (this.mouseBeam || T.beam),
+      use: this.enabled && (k.has('KeyE') || T.use),
+      plantPressed: false, cyclePressed: false, ab: [false, false], jump: false, pick: -1, later: false, lookX: 0, lookY: 0,
     };
     if (first) {
       out.lookX = this.enabled ? this.lookDX * mouseScale : 0;
       out.lookY = this.enabled ? this.lookDY * mouseScale : 0;
       this.lookDX = 0; this.lookDY = 0;
       out.plantPressed = this.enabled && this.plantQ; out.cyclePressed = this.enabled && this.cycleQ;
-      this.plantQ = false; this.cycleQ = false;
+      out.ab = this.enabled ? [this.abQ[0], this.abQ[1]] : [false, false]; out.jump = this.enabled && this.jumpQ;
+      out.pick = this.enabled ? this.pickQ : -1; out.later = this.enabled && this.laterQ;
+      this.plantQ = false; this.cycleQ = false; this.abQ = [false, false]; this.jumpQ = false; this.pickQ = -1; this.laterQ = false;
     }
     if (this.enabled) {
       let turn = 0;
@@ -159,5 +177,5 @@ export class Input {
     }
     return out;
   }
-  clear() { this.lookDX = this.lookDY = 0; this.plantQ = this.cycleQ = false; this.mouseBeam = false; const T = this.touch; T.beam = T.use = false; }
+  clear() { this.lookDX = this.lookDY = 0; this.plantQ = this.cycleQ = false; this.abQ = [false, false]; this.jumpQ = false; this.pickQ = -1; this.laterQ = false; this.mouseBeam = false; const T = this.touch; T.beam = T.use = false; }
 }

@@ -11,6 +11,9 @@ import { cellX, cellZ } from './nav.js';
 import { snuffStreetLamp, removeLamp, emberRelight } from './lamps.js';
 import { spawnEnemy } from './enemies.js';
 import { clampWalkable } from './world.js';
+import { linkBlocked } from './light.js';
+import { lampNum } from './lamps.js';
+import { tlv, tnum } from './cards.js';
 
 export function makeChain() {
   return { nodes: [], sig: '', t: 0, reclaimT: 0, reclaimed: 0, blockFrac: [], hearthScale: 1, links: [], frontier: [],
@@ -22,9 +25,14 @@ export function makeChain() {
 export function linkRadius(G, kind, obj) {
   const st = G.stats0, C = DATA.chain;
   if (kind === 'hearth') return DATA.hearth.dimRadius * G.chain.hearthScale;
-  if (kind === 'street') return DATA.streetLamps.dimRadius * st.lampRadius;
-  if (kind === 'lamp') return DATA.lamps.types[obj.type].dimRadius * st.lampRadius;
-  if (kind === 'house') return DATA.houses.lightDimRadius * st.houseRadius;
+  const tb = st.linkBonus || 0;   // Long Thread (TEAM): every light links from further
+  if (kind === 'street') return DATA.streetLamps.dimRadius * st.lampRadius + tb;
+  if (kind === 'lamp') {
+    const ring = obj.type === 'long' ? lampNum(G, obj, 'ring') || 1 : 1, link = obj.type === 'long' ? lampNum(G, obj, 'link') || 0 : 0;
+    return DATA.lamps.types[obj.type].dimRadius * st.lampRadius * ring + link + (obj.linkBonus || 0) + tb;
+  }
+  if (kind === 'house') return DATA.houses.lightDimRadius * st.houseRadius + tb;
+  if (kind === 'flare') return DATA.abilities.flareDim;
   if (kind === 'beacon') {
     const B = DATA.beacon, b = obj;
     const r = b.lit ? B.litRadiusEnd : B.litRadiusStart + (B.litRadiusEnd - B.litRadiusStart) * b.progress;
@@ -39,11 +47,15 @@ function collect(G) {
   out.push({ kind: 'hearth', obj: W.hearth, x: W.hearth.x, z: W.hearth.z, key: 'H', root: true });
   for (const l of W.streetLamps) if (l.lit) out.push({ kind: 'street', obj: l, x: l.x, z: l.z, key: 's' + l.id });
   for (const l of G.lamps) if (l.lit) { if (l.uid === undefined) l.uid = G.lampUid = (G.lampUid || 0) + 1; out.push({ kind: 'lamp', obj: l, x: l.x, z: l.z, key: 'p' + l.uid }); }
+  for (const f of G.flares || []) out.push({ kind: 'flare', obj: f, x: f.x, z: f.z, key: 'f' + f.id });
   for (const h of W.houses) if (h.state === 'saved') out.push({ kind: 'house', obj: h, x: h.lightX, z: h.lightZ, key: 'h' + h.id, root: !!h.anchor });
   out.push({ kind: 'beacon', obj: W.beacon, x: W.beacon.x, z: W.beacon.z, key: 'B' });
   for (const n of out) n.r = linkRadius(G, n.kind, n.obj);
   return out;
 }
+
+// links need line of sight (v8.2): the beacon and the Hearth sit in open squares, test their centres too
+function linkBlockedNodes(W, a, b) { return linkBlocked(W, a.x, a.z, b.x, b.z); }
 
 // BFS from every root. Returns hop counts (-1 = not reached) and the BFS parent.
 function reachRoots(nodes, adj) {
@@ -116,7 +128,7 @@ export function updateChain(G, dt, view = false) {
   for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
     const a = nodes[i], b = nodes[j], R = a.r + b.r + slack;
     const dx = a.x - b.x, dz = a.z - b.z;
-    if (dx * dx + dz * dz <= R * R) { const e = edges.length; edges.push([i, j]); adj[i].push({ to: j, e }); adj[j].push({ to: i, e }); }
+    if (dx * dx + dz * dz <= R * R && !linkBlockedNodes(W, a, b)) { const e = edges.length; edges.push([i, j]); adj[i].push({ to: j, e }); adj[j].push({ to: i, e }); }
   }
   const { hop, parent } = reachRoots(nodes, adj);
   let conn = 0, cut = 0;
@@ -157,7 +169,7 @@ export function updateChain(G, dt, view = false) {
       else {
         o.gutterT = (o.gutterT || 0) + dt;
         if (G.fx.rng() < dt * (1 + 6 * o.gutterT / C.gutterTime)) G.fx.puff(o.x, nd.kind === 'street' ? 3.4 : 2.4, o.z, 1, 0.7, true, 0.5);
-        if (o.gutterT >= C.gutterTime) {
+        if (o.gutterT >= C.gutterTime + (G.stats0.gutterExtra || 0)) {
           o.gutterT = 0; o.joined = false;
           if (nd.kind === 'street') {
             // EMBERS (v8): it keeps embers until dawn; reconnect the chain to it and it comes back dim-only
@@ -199,6 +211,19 @@ export function updateChain(G, dt, view = false) {
       if (nd.exposed) exposedN++;
       if (nd.connected && (nd.kind === 'street' || nd.kind === 'lamp')) nd.obj.cutValue = A.cutVal[i];
     }
+    // Loopwright (TEAM): closing a loop sends a pulse along it that burns Murk standing on it
+    if (!view && looped > (ch.looped || 0) && ['walk', 'stand', 'boss'].includes(G.phase)) {
+      const dmg = tnum(G, 'loopwright', 'dmg');
+      if (dmg) {
+        const lp = nodes.filter((nd) => nd.looped);
+        for (const e of G.enemies) {
+          if (e.dead) continue;
+          if (lp.some((nd) => (nd.x - e.x) ** 2 + (nd.z - e.z) ** 2 < (nd.r * 0.8) ** 2)) G.damageEnemy(e, dmg, 'loop');
+        }
+        for (const nd of lp) { nd.obj.flareAt = G.time; G.fx.sparks(nd.x, 2.6, nd.z, 6, true, 3); }
+        G.stats.loopPulses = (G.stats.loopPulses || 0) + 1;
+      }
+    }
     ch.looped = looped; ch.exposedCount = exposedN;
     if (looped > 0 && ['walk', 'stand'].includes(G.phase) && !G.tut) G.ui.caption(DATA.guide.captions.loop, 'cap:loop');
     // links for drawing: every link between connected lights (bridge or looped), and links among cut-off islands
@@ -239,8 +264,10 @@ function relightEmbers(G, nodes) {
       if (!nd.connected || nd.kind === 'beacon' || (nd.obj.waveAt !== undefined && nd.obj.waveAt > G.time)) continue;
       const R = r + nd.r + slack;
       if ((nd.x - l.x) ** 2 + (nd.z - l.z) ** 2 > R * R) continue;
+      if (linkBlocked(W, nd.x, nd.z, l.x, l.z)) continue;
       const hop = (nd.obj.emberHopN || 0) + 1;
       emberRelight(G, l, G.time + S.emberHop);
+      if (tlv(G, 'ember_keeper') >= 3) l.dimOnly = false;   // Ember Keeper III: relinked embers come back full
       l.emberHopN = nd.obj.dimOnly ? hop : 1;
       if (Math.hypot(l.x - G.player.x, l.z - G.player.z) < 70) G.audio.relinkChime && G.audio.relinkChime(l.emberHopN - 1);
       G.ui.hint(DATA.hints.dimOnly, 'dimOnly');

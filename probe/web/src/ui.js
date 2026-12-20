@@ -4,10 +4,21 @@ import { DATA, VERSION } from './data.js';
 import { LEVEL_NAMES } from './light.js';
 import { stationList } from './stations.js';
 import * as Meta from './meta.js';
-import { chipInfo, cardDelta, draftWhy, KIND_LABEL, renderFieldGuide, refreshFeedbackLinks } from './guide.js';
+import { lv, tlv } from './cards.js';
+import { chipInfo, cardDelta, draftWhy, KIND_LABEL, TAG_LABEL, renderFieldGuide, refreshFeedbackLinks } from './guide.js';
 
 const $ = (id) => document.getElementById(id);
-const ICONS = { lantern: '\u2742', lamp: '\u2735', household: '\u2302' };
+const ICONS = { ability: '\u2726', passive: '\u2742', lamp: '\u2735' };
+
+// one card face (dawn screen and the tray): kind + YOU/TEAM tag, level pips (now and after), name, text, now -> after
+export function cardHTML(G, c, P, mini = false) {
+  const l = lv(P, c.id), pips = [1, 2, 3].map((i) => `<i class="${i <= l ? 'on' : i === l + 1 ? 'nx' : ''}"></i>`).join('');
+  const C = DATA.classes[c.cls];
+  const delta = cardDelta(G, c, P).map((x) => `<div>${esc(x)}</div>`).join('');
+  return `<div class="kind caps"><span class="tag ${c.tag}">${TAG_LABEL[c.tag]}</span> ${KIND_LABEL[c.kind]}${C ? ' \u00B7 ' + esc(C.name) : ''}</div>` +
+    `<div class="ico" style="color:${C ? C.color : '#e8d9b0'}">${ICONS[c.kind]}</div><div class="pips">${pips}</div>` +
+    `<div class="nm">${esc(c.name)}${l ? ' ' + ['', 'II', 'III'][l] : ''}</div>${mini ? '' : `<div class="tx">${esc(c.text)}</div>`}<div class="delta">${delta}</div>`;
+}
 
 export class UI {
   constructor(G) {
@@ -158,7 +169,7 @@ export class UI {
       if (k !== this.stripKey) {
         this.stripKey = k;
         $('ctlstrip').innerHTML = `<span><b>WASD</b> move</span><span><b>Mouse</b> look</span><span><b>LMB</b> beam</span>` +
-          `<span><b>RMB / Q</b> plant lamp (${P.lamps})</span><span><b>Hold E</b> use</span>` +
+          `<span><b>RMB</b> plant lamp (${P.lamps})</span><span><b>Q / F</b> abilities</span><span><b>Space</b> jump</span><span><b>Hold E</b> use</span>` +
           (multi ? `<span><b>R</b> switch lamp</span>` : '') + `<span><b>Esc</b> guide</span>`;
       }
     }
@@ -176,7 +187,7 @@ export class UI {
     for (let i = 0; i < max; i++) row += i < P.lamps ? '\u25C6' : '\u25C7';
     $('lamprow').textContent = row;
     const tName = DATA.lamps.types[P.lampType].name;
-    $('lamplbl').textContent = G.unlockedLamps.length > 1 ? `${tName}  (${G.input.isTouch ? 'TYPE' : 'R'} to switch)` : (G.input.isTouch ? 'Lamps' : 'Lamps  \u00B7  RMB / Q');
+    $('lamplbl').textContent = G.unlockedLamps.length > 1 ? `${tName}  (${G.input.isTouch ? 'TYPE' : 'R'} to switch)` : (G.input.isTouch ? 'Lamps' : 'Lamps  \u00B7  RMB');
 
     // houses + reclaimed
     const W = G.world;
@@ -257,9 +268,7 @@ export class UI {
     choices.forEach((c, i) => {
       const d = document.createElement('div');
       d.className = 'card' + (c.rare ? ' rare' : '');
-      d.innerHTML = `<div class="kind caps">${KIND_LABEL[c.kind]}</div><div class="ico">${ICONS[c.kind]}</div><div class="nm"></div><div class="tx"></div><div class="delta"></div>`;
-      d.querySelector('.nm').textContent = c.name; d.querySelector('.tx').textContent = c.text;
-      d.querySelector('.delta').innerHTML = cardDelta(G, c).map((l) => `<div>${esc(l)}</div>`).join('');
+      d.innerHTML = cardHTML(G, c, G.local || G.player);
       d.dataset.card = c.id;
       d.addEventListener('click', () => onPick(c));
       box.appendChild(d);
@@ -492,6 +501,17 @@ function drawMap(G, cv, big) {
     c.strokeStyle = 'rgba(20,12,4,0.85)'; c.beginPath(); c.arc(sx, sy, rr, 0, Math.PI * 2); c.stroke();
     c.strokeStyle = st.res < DATA.stations.minToUse ? 'rgba(95,211,196,0.9)' : '#ffb347';
     c.beginPath(); c.arc(sx, sy, rr, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (st.res < DATA.stations.minToUse ? 1 : f)); c.stroke();
+  }
+  // v8.2 embers (bar): tiny orange dots; flares
+  for (const e of G.barEmbers || []) { const [sx, sy] = proj(e.x, e.z); c.fillStyle = '#ffb35c'; c.beginPath(); c.arc(sx, sy, big ? 3 : 2.2, 0, Math.PI * 2); c.fill(); }
+  for (const f of G.flares || []) { const [sx, sy] = proj(f.x, f.z); c.fillStyle = '#fff0b0'; c.beginPath(); c.arc(sx, sy, big ? 5 : 4, 0, Math.PI * 2); c.fill(); }
+  // Hunter's Eye (TEAM): Snuffers (level 2: and watchers) on everyone's map
+  const he = tlv(G, 'hunters_eye');
+  if (he) for (const e of G.enemies) {
+    if (e.dead || !(e.type === 'snuffer' || (he >= 2 && (e.state === 'watch' || e.state === 'scatter')))) continue;
+    const [sx, sy] = proj(e.x, e.z), r = big ? 5 : 4;
+    c.fillStyle = e.type === 'snuffer' ? '#7fffe0' : 'rgba(127,255,224,0.6)';
+    c.beginPath(); c.moveTo(sx, sy - r); c.lineTo(sx + r, sy); c.lineTo(sx, sy + r); c.lineTo(sx - r, sy); c.closePath(); c.fill();
   }
   // dropped lamp charges
   for (const p of G.pickups || []) {

@@ -35,17 +35,110 @@ URL hash options (only `#name` hashes pass through the claude.ai artifact host):
 | WASD, up/down arrows | Left thumb stick | Walk (A/D strafe) |
 | Mouse (click to capture), left/right arrows | Drag on the right half | Look / turn |
 | Shift | Push the stick to its edge | Sprint |
-| Hold left mouse (or Space) | Hold BEAM | Lantern beam: sears, slows and shoves; builds heat |
-| Right mouse or Q | LAMP | Plant a lamp (limited charges). In the dark a preview ring shows where: amber = it will join your chain, teal = it would start cut off |
-| R or mouse wheel | TYPE | Switch lamp type (once you've drafted a second type) |
-| Hold E (or F) | Hold USE | Relight a street lamp, save a house, light the beacon |
+| Space | JUMP | (v8.2) Jump: a ~1 m hop; synced in co-op |
+| Hold left mouse | Hold BEAM | Lantern beam: sears, slows and shoves; builds heat |
+| Q / F (or mouse side buttons 4 / 5) | The two ability buttons | (v8.2) Use ability 1 / ability 2 (from your class and cards; a ring shows the cooldown) |
+| Right mouse | LAMP | Plant a lamp (limited charges). In the dark a preview ring shows where: amber = it will join your chain, teal = it would start cut off ("blocked by a building" when a wall is in the way) |
+| R or mouse wheel | TYPE | Switch lamp type (once you own a second lamp card) |
+| Hold E | Hold USE | Relight a street lamp, save a house, light the beacon, revive, pick up your own planted lamp (1.5 s) |
+| 1 / 2 / 3 (X: later) | Tap a mini card | (v8.2) Take a card from the tray (only while you stand in connected light) |
+| Tab (hold) | | (v8.2, co-op) Team overlay: everyone's class, abilities and cards |
 | M | | Bigger minimap |
 | H | | Cycles: normal (light chip + controls strip) / + test HUD (oil and oil rate, heat, light, chain, surge timer, fps) / clean |
-| Esc / P | II button | Pause: field guide (district map, chain rules, light tiers, Murk you've met, your lamps, houses, controls), kill-rule toggle, look speed, volume, "Map turns with you", Send feedback |
+| Esc / P | II button | Pause: field guide (district map, chain rules, light tiers, Murk you've met, your lamps, houses, controls), kill-rule toggle, look speed, volume, "Map turns with you", Send feedback; in co-op also the team panel |
 
 If mouse capture is refused (sandboxed host, or Chrome's short re-lock cooldown after Esc), the probe falls back to
 plain mouse movement plus **edge turning** (hold the cursor in the outer 10% of the screen) and the left/right arrows,
 and asks for capture again on your next click. The game pauses when the window loses focus or the tab is hidden.
+
+## v8.2: classes, the ember bar and cards (changes on top of v8 and the older rules below)
+
+Design: `docs/CARDS_DRAFT.md` (its "Decisions" section). Every number is in `src/data.js` (`classes`, `abilities`,
+`bar`, `cards`); card logic in `src/cards.js`, the bar in `src/bar.js`, abilities in `src/abilities.js`, the new HUD
+in `src/hud82.js`.
+
+- **Classes** (`DATA.classes`): pick one before the run (solo: three cards on the title above Play; co-op: in the lobby,
+  one player per class, the class shows beside each name, and the host can't start until everyone has chosen). The
+  last choice is remembered in this browser (`localStorage`, guarded). `#test` is always Lamplighter unless a hook
+  sets it (`class(c)`).
+
+  | Class | Bonus | Starts with | Base lamp | Rare lamp |
+  | --- | --- | --- | --- | --- |
+  | Keeper (the medic, orange) | Oil tank 130 | Oil Flask | Hearth Lamp: its Lit light trickles you past half (60%) | Bell Lamp |
+  | Lamplighter (the builder, gold) | +1 lamp charge, relights 25% faster | Flare | Long Lamp: bigger ring, links from further | Furnace Lamp |
+  | Arc-wright (the fighter, blue) | Beam +20% damage | Flash | Arc Lamp: zaps the nearest Murk, smaller ring | Mirror Post |
+
+  Each class plants its own lamp type (its card starts at level 1); a rare lamp card adds a second type (R switches).
+  In co-op a planted lamp's post carries a band in its owner's colour.
+- **The ember bar** (shared in co-op, host-owned): the first time you take something back — a street lamp's first
+  relight (1 ember), a house saved (3), each beacon step (1) — embers burst out and drift 2-5 m into the dark
+  (preferring unlit ground). Walk into them (they pull in from 2.4 m). Kills and relighting the same lamp again give
+  nothing. A full bar (9, then +2.5 per fill, +35% per extra player) deals every player 3 cards; ~6 bar fills a run.
+  The bar is the slim strip at the top; it pulses and says CARDS! when full.
+- **Cards** (`DATA.cards`, 31 of them; table below): each has levels 1-3 (a card you already own comes back as its next
+  level; level 3 adds a twist), a **YOU** or **TEAM** tag, and a class (one card, Wide Glass, is for anyone).
+  Dealing: 3 cards from your class + any, weighted toward cards you own (x3), rares x0.6; co-op players' hands never
+  overlap, and an "any" card someone takes leaves the pool. Ability slots: two (Q, F); a third ability offers a swap
+  (the swapped card keeps its level). **The tray**: your hand shows bottom-left as 3 mini cards; press 1/2/3 (or tap)
+  — only while you stand in connected light, otherwise it reads "step into the light to choose". Solo pauses for up
+  to 6 s when a hand arrives (1/2/3, X = later); co-op never pauses. At most 2 hands wait; more bar fills queue.
+  **Dawn** still deals 2 / 3 / 4 cards (and a rare when every house is saved) on the dawn screen, with levels, tags,
+  pips and now -> after lines. Taking a card toasts (solo) or posts team news (co-op).
+- **Abilities** (9, three per class; table below): Q/F, mouse side buttons, or the two touch buttons. A ring on the
+  slot shows the cooldown and the name sits above it; denied uses say why (no target, no charge, on cooldown).
+  Each has its own sound and effect and a solo version (e.g. Oil Flask: solo it's a flask you drink, refilled at
+  stations; co-op it pours into the teammate you look at for half the cost).
+- **Pick up your own planted lamp**: hold E on it for 1.5 s; you get the charge back. Not with Murk within 8 m (the
+  prompt says so). If the lamp is holding other lights on the chain the prompt warns "it holds N lights".
+- **Links need line of sight** (`src/light.js` `linkBlocked`, `DATA.chain.linkNeedsLOS`): a building between two lights
+  stops them linking. The plant preview and the relight prompt say "blocked by a building". Reachability still passes.
+- **Rarer Blazing** (`src/light.js` `sample()`, the shader's `lightField`): Blazing = the Lit cores of **two or more
+  placed lights** overlap (planted lamps, street lamps, houses, the beacon, the Hearth, a flare). Your lantern (glow and
+  beam) never counts: it only makes a spot Lit. To keep fights winnable, plain **Lit now doubles beam damage**
+  (`light.enemyDamageTaken` Lit 1.25 -> 2.0) and placed lights' Lit cores grew 0.6 m (lamp 5.0, street 5.4). The
+  Lamp-Eater is still hurt only in Blazing: plant a lamp in the lighthouse's light. Captions, field guide and hints
+  say so.
+- **Jump** (`DATA.player.jumpHeight` 1.0, `gravity` 22): Space hops ~0.95 m for ~0.6 s; mid-air you pass over
+  low obstacles (the ones not marked `tall`: the Hearth brazier, the fountain, a non-harbour beacon base); tall ones and
+  houses still block. Honest note: those low obstacles are 3.4-4.4 m wide, so one hop (~2.6 m walking) lands you on
+  them and you are pushed back off; today the jump is mostly feel. Synced in co-op (snapshot y; teammates see it).
+- **Taught night 1** adds three steps: your class ability (Q), embers, and taking a card. Field guide controls updated.
+
+**Cards as built** (L1 / L2 / L3; twist = level 3 extra):
+
+| Card | Class | Kind | Tag | Does | Levels | Twist |
+| --- | --- | --- | --- | --- | --- | --- |
+| Oil Flask | Keeper (start) | ability | YOU | Pour oil into the teammate you look at (6 m), costs you half; solo: a flask you drink, refilled at stations | 25/35/45 oil, cd 30/25/20 s | splashes other teammates within 4 m |
+| Mend | Keeper | ability | TEAM | A cut-off light within 10 m lasts longer, or restore a dim-only lamp free | +10/15/20 s, cd 25/22/18 | mends every cut-off light within 6 m |
+| Sanctuary | Keeper | ability | TEAM | A 20 s refill ring paid from your oil (holds more than it costs) | pool 40/55/70 for 16/22/28, cd 45/40/35 | lasts 30 s |
+| Lifeline | Keeper | passive | YOU | Teammates within 4 m refill from your light (to 75%); solo: light refills you past half | 1.5/2.5/3.5 /s; solo cap 60/70/80% | |
+| Wellspring | Keeper | passive | TEAM | Stations hold more and recover faster | x1.3/1.6/1.9, x1.5/2/2.5 | |
+| Ember Oil | Keeper | passive | YOU | Each ember you grab gives oil | 5/8/12 | |
+| Second Wind (rare) | Keeper | passive | YOU | Solo: once a night at 0 oil you get back up; co-op: reviving costs less | 35/50/70 oil; revive x0.5/0.35/0.2 | co-op also gets the save |
+| Household Lamps | Keeper | passive | TEAM | Saved houses light more street; each saved gives every player a lamp | radius x1.2/1.4/1.6; 1/1/2 lamps | |
+| Hearth Lamp (base) | Keeper | lamp | YOU | Your lamps' Lit trickles past half | cap 60/70/80%, 1.5/2.2/3 /s | |
+| Bell Lamp (rare) | Keeper | lamp | YOU | Rings and pulls Murk into its light | 16/20/24 m | Murk in its ring at half speed |
+| Flare | Lamplighter (start) | ability | TEAM | Throw a flare 12 m: Lit patch that links the chain (temporary bridge) | 8/10/12 s, cd 35/30/25 | |
+| Bridge Lamp | Lamplighter | ability | YOU | Throw one of your lamps far; links from further. Uses a charge | 12/16/20 m, +2/3/4 m link, cd 8/7/6 | |
+| Bell | Lamplighter | ability | TEAM | Ring where you aim: Murk pulled to it | 15/18/20 m, 4/5/5 s, cd 30/26/22 | Murk pulled into Lit are stunned |
+| Long Thread | Lamplighter | passive | TEAM | Every light links from further | +1/2/3 m | each lamp survives one Snuffer a night |
+| Ember Keeper | Lamplighter | passive | TEAM | Cut-off lights last longer | +10/20/30 s | relinked embers come back full |
+| Loopwright (rare) | Lamplighter | passive | TEAM | Closing a loop pulses along it, burning Murk | 30/50/70 | surges can't snuff looped lamps |
+| Lamp Crate | Lamplighter | passive | YOU | More lamp charges | +1/2/3 | |
+| Tithe Wick | Lamplighter | passive | YOU | Relights cost less and are faster | 15/10/5 oil, x1.25/1.5/1.75 | |
+| Long Lamp (base) | Lamplighter | lamp | YOU | Bigger ring, links further | ring x1/1.1/1.2, +1/1.5/2 m | |
+| Furnace Lamp (rare) | Lamplighter | lamp | YOU | Sets its ring on fire | 9/13/18 dps | Dim edge burns too (half) |
+| Flash | Arc-wright (start) | ability | YOU | Burst round you: knockback + burn; watchers scatter | 5/6/7 m, 30/45/60, cd 20/17/14 | |
+| Overcharge | Arc-wright | ability | YOU | 5 s beam that never overheats and hits harder | x1.5/1.75/2, cd 40/35/30 | |
+| Shutter | Arc-wright | ability | YOU | Close the lantern: no drain, Murk lose you, next beam x2 (press again to open) | 4/5/6 s, cd 30 | |
+| Searing Mantle | Arc-wright | passive | YOU | Beam damage and reach | x1.25/1.5/1.75, x1.15/1.3/1.45 | |
+| Cold Brass | Arc-wright | passive | YOU | Beam longer before overheating | x1.3/1.6/1.9 | overheating sets off a free Flash |
+| Chain Flash (rare) | Arc-wright | passive | YOU | Blazing kill bursts bigger | x1.25/1.5/1.75 | each burst sets off one more |
+| Ward Coils | Arc-wright | passive | TEAM | Lamps you beamed in the last 20 s shock Snuffers on them | 15/25/35 dps | surge Murk snuffing them shocked too |
+| Hunter's Eye | Arc-wright | passive | TEAM | Snuffers (L2: + watchers) on everyone's minimap | | Snuffers outlined through buildings |
+| Arc Lamp (base) | Arc-wright | lamp | YOU | Lamps zap the nearest Murk | 20/26/32 every 1.1/0.9/0.75 s, 8/9/10 m | zap jumps to a second Murk |
+| Mirror Post (rare) | Arc-wright | lamp | YOU | Beam it: your beam splits onto nearby Murk | 2/3/4 targets | |
+| Wide Glass | any | passive | YOU | Bigger ring round you at the same oil | x1.15/1.3/1.45 | |
 
 ## v8: the dark bites back (changes on top of the v6/v7 rules below)
 
@@ -70,7 +163,7 @@ everywhere. v8 fixes those. Every number is in `src/data.js`.
 - **Anti-drag** (`DATA.surge.drag*`): a night that runs past 12 min (`dragAfter`) grows its surges a step every 2 min
   (`dragEvery`): each step +35% surge size and 30% shorter gaps (never under 35 s), at most 6 steps (`dragMax`; without
   a cap a 40-minute bot night had 300+ Murk alive). The first step shows a caption.
-- **Blazing needs a placed light** (`src/light.js` `sample()`, the shader's `lightField`): Lit light from two or more
+- **Blazing needs a placed light** (superseded in v8.2: now two placed Lit cores; see above) (`src/light.js` `sample()`, the shader's `lightField`): Lit light from two or more
   owners **with at least one that is not a lantern** (a planted lamp, street lamp, saved house, beacon, the Hearth).
   Two lanterns alone, or your beam across a teammate's glow, are just Lit. Solo play is unchanged (your glow never
   made Blazing on its own). Captions, field guide and the co-op caption say so.
@@ -107,7 +200,7 @@ everywhere. v8 fixes those. Every number is in `src/data.js`.
 
 ## The rules as built (v6, Reclaim core)
 
-(Superseded where the v8 section above says so: oil refill, relight cost, house refill, Blazing.)
+(Superseded where the v8 / v8.2 sections above say so: oil refill, relight cost, house refill, Blazing, cards, controls.)
 
 v6 keeps the Reclaim direction. It makes laying the chain a decision, makes collapse the price of a thin line rather
 than bad luck, and makes the chain the visual star. Changes from v5 are marked **(v6)**.
@@ -160,7 +253,7 @@ than bad luck, and makes the chain the visual star. Changes from v5 are marked *
 - **The light chip (v6)** answers two questions only: **▲ Refilling / ▼ Draining / ■ Holding / ● Full** (amber vs teal
   tint, with a short reason: connected light, outside your chain, cut-off light) and, only while you stand in Blazing,
   a bright **BURST ZONE** tag (beam x3, kills burst). The Dark/Dim/Lit/Blazing names live in the pause field guide.
-- **Street lamps**: hold E for 1 s to relight (20 oil, v8). Lit 4.8 m, Dim 7 m.
+- **Street lamps**: hold E for 1 s to relight (20 oil, v8). Lit 5.4 m (v8.2; was 4.8), Dim 7 m.
 - **The Hearth** is safe but burns lower: after 150 s it shrinks 10% a minute down to 55%. Camping never wins a night.
 - **Roaming Murk** spawn in the dark (never on reclaimed ground) 12-26 m from you along the streets, more often, more at
   once and tougher the deeper you are; slower while you stand in connected light.
@@ -289,6 +382,10 @@ cut-off flicker without being told, whether they plant lamps to bridge gaps, and
 | `src/lamps.js` | Planted and street lamps, light-source list (with connected flags, cascade flare), halos, pickups |
 | `src/houses.js` | Saving and losing households |
 | `src/run.js` | Nights, spawning by depth, the Hearth's spare-lamp pickup, beacon stand, boss, dawn draft, stats |
+| `src/cards.js` | (v8.2) Card helpers: levels, numbers per level, ability slots, lamp types, stats from cards, dealing, applying |
+| `src/bar.js` | (v8.2) The shared ember bar: spawning, drifting and grabbing embers, filling, dealing hands, picking |
+| `src/abilities.js` | (v8.2) The nine abilities: cooldowns, aiming, effects, solo versions, flares, sanctuaries |
+| `src/hud82.js` | (v8.2) Ember bar, card tray, ability slots with cooldown rings, blocked-link label, co-op Tab overlay |
 | `src/ui.js` | HUD, minimap and big map, surge marker, hints, draft and end screens |
 | `src/guide.js` | Onboarding: taught night, captions + light chip, card now->after, field guide, feedback link |
 | `src/audio.js` | WebAudio synthesis (lantern, beam, bursts, bells, surge horn, Murk choir) |
@@ -336,6 +433,67 @@ busy}]), `setReservoir(kind, id, v)`, `embers()` (street lamps with embers or di
 street lamp out, optionally leaving embers), `watchers()`, `watcherCount()`, `watch(type, x, z)` (spawns a watcher),
 `oilGauge()`, `partnerArcs()` (co-op: the arcs over teammates as drawn), `events('reclaim')` (counts reclaim events),
 `volume(v)`.
+
+**v8.2 additions**: `state.player` adds `y` (jump height) and `cls`; `players()` adds `cls`, `y`, `offers`;
+`net()` adds `lastDrop` (host: last dropped peer {id, why}) and `lost` (client: why it lost the host).
+Classes: `class(c)` (get, or set: solo re-kits the player now; sets the default for the next run), `coopClass(c)`
+(lobby pick; refused if taken), `lobby()` ([{id, name, cls}]), `qaSetClass(id, c)` (host: re-kit a player mid-run).
+Bar: `bar()` {v, need, picks, embers, full}, `barEmbers()` ([{id, x, z, tx, tz, why, t, lit}]), `spawnEmbers(x, z, n)`,
+`fillBar(n)` (default: fill it; a full bar deals). Cards: `offers(id)` {offers: [[card ids]], owed, canPick, pause},
+`deal(id)` (host: deal a hand now), `pick(i, force)` (take card i of your first hand; `force` skips the
+stand-in-light rule; a client sends it to the host), `giveCard(id, n)`, `qaPickPause(bool)` (let `#test` use the
+solo pick pause). Abilities: `ability(slot)` (0 = Q, 1 = F; returns {ok} or {ok:false, why}), `cooldowns(id)`
+([{slot, id, name, level, left, max, ready, active}] per slot), `aimPoint(range)`, `flares()`, `sanctuaries()`.
+Lamps / links: `pickupLamp(i)` (your nearest planted lamp, or own[i], with the pickup prompt you see now),
+`losBlocked(x1, z1, x2, z2)` (would a building block that link). Jump: `jump()` (one hop through the forced input),
+`playerY(id)`. Co-op summary: `coopState()` (per player class, cards, offers, y, oil, lamps; bar; flares).
+`hold()` / forced input also take `jump`, `ab: [q, f]` and `pick` (one-shot).
+
+## Balance (v8.2, bot runs)
+
+The v8 bot (below) plus: a class per run, walks into embers within 14 m (careful; rush 6 m), takes a card from the
+tray when it stands in connected light (an owned non-ability card if offered, else random), uses its abilities on
+simple rules (Oil Flask below 45 oil, Flare in the Murk with 2+ Murk near or 30% of the time while something is cut
+off, Flash with Murk within 5.5 m, Bell with 3+ near, ...), jumps when stuck, and checks `losBlocked()` when it plans a
+link. Seeds 101-124 careful per class (72 runs), 12 rush (101-108 spread over classes), 3 camp (one per class), 40 min
+sim cap, shipped data:
+
+| Policy | Runs | Won | Lost night 1 / 2 / 3 | Stuck (40 min cap) | Night length (median) | Picks per won run (bar + dawn) | Blazing (median % of run) | Below 25 oil |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Careful Keeper | 24 | 3 (12%) | 1 / 3 / 9 | 8 | 7.6 min | 8 (6 + 2) | 6.2% | 0.3% |
+| Careful Lamplighter | 24 | 1 (4%) | 3 / 7 / 4 | 9 | 9.0 min | 8 (6 + 2) | 11.2% | 0.7% |
+| Careful Arc-wright | 24 | 9 (38%) | 2 / 4 / 2 | 7 | 8.7 min | 8 (6 + 2) | 7.8% | 0.4% |
+| Careful, all | 72 | 13 (18%) | 6 / 14 / 15 | 24 | 8.6 min (3.9-24.9) | 8 | 7.9% | 0.5% |
+| Rush | 12 | 2 (17%) | 3 / 2 / 0 | 5 | 13.1 min | 7 | 6.3% | 0.3% |
+| Camp | 3 | 0 | - | 3 (never reaches dawn) | - | - | - | - |
+
+**Met**: night length 5-10 min (careful median 8.6 min; v8 was 11.3), ~6 bar picks + 2 dawn picks per full run, rush <=
+careful (barely), camp never wins. **Missed**: careful wins 40-65% per class (18% overall; v8's same bot: 17%), classes
+within ~15 points (Arc-wright 38% vs Lamplighter 4%), Blazing 15-25% of a careful run (8%: the bot never sets up
+overlaps on purpose; a player planting lamps in pairs will see more).
+
+What the runs say, in order of how much they moved things:
+1. **Rarer Blazing took the bot's damage away.** With v8.2's rule and v8's numbers, 0 of 12 pilot runs won and most
+   died on nights 1-2 in surges. Blazing was 57% of the run under the old rule (lantern + any placed light), 6-8% now.
+   Plain Lit now doubles beam damage (1.25 -> 2.0) and placed lights' Lit cores grew 0.6 m.
+2. **Night 3 links from the lighthouse were all blocked** (fixed): the harbour lighthouse is a tall obstacle, so the
+   line-of-sight test from its own centre always hit it; no run could finish the night 3 stand. `linkBlocked` now
+   ignores a building or tall obstacle that contains either end of the link, and a link clipping a corner by less than
+   0.8 m still links (`chain.losCorner`).
+3. **The Lamp-Eater** took 0 damage outside Blazing; bots then reached it and lost 14 of 15 fights. It now takes 35%
+   outside Blazing (`enemies.lampEater.nonBlazingDamage`); still most night 3 losses (Keeper 9 of 24 runs) are the boss.
+4. **Line of sight** costs the chain: relighting every street lamp on 14 seeds connects 10-50% fewer of them than
+   without it (more gaps to bridge with planted lamps). Turning it off (`chain.linkNeedsLOS`) before the other fixes
+   left 12 runs at 0 wins, same as with it; the beacon bug above was the real block on night 3.
+5. **Classes**: Arc-wright wins boss fights fast (60-180 s vs Keeper's 260-380 s). Lamplighter dies mid-run: it runs
+   dry walking back from a chain that was cut far out. Tried on 12 seeds each, none moved Lamplighter (0-1 of 12): +1
+   more lamp charge, relights 5 oil cheaper, no extra lamp at all, a plain lamp instead of the Long Lamp, Flash instead
+   of Flare, a bot that only flares in fights; `nonBlazingDamage` 0.5 left Keeper at 3-4 of 12. My read: Lamplighter's
+   cards (links, lamps, relights) are what a player uses to branch out and close loops, which this one-route bot never
+   does; its combat and oil come only from shared cards. Treat the class gap as unproven until a human plays it.
+
+Knobs to try first: `light.enemyDamageTaken[2]` (Lit damage), `enemies.lampEater.nonBlazingDamage`, the Lit radii
+(`lamps.types.*.litRadius`, `streetLamps.litRadius`: Blazing share), `bar.need` / `bar.grow` (picks), `classes.*.bonus`.
 
 ## Balance (v8, bot runs)
 

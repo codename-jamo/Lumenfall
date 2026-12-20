@@ -6,8 +6,9 @@ import { sample, beamsReaching, BLAZING, DARK, DIM, LIT } from './light.js';
 import { clampWalkable } from './world.js';
 import { fieldTo, stepAlong, clearLine } from './nav.js';
 import { paint, merge, place, angleWrap } from './util.js';
-import { removeLamp, snuffStreetLamp } from './lamps.js';
+import { removeLamp, snuffStreetLamp, lampNum } from './lamps.js';
 import { loseHouse } from './houses.js';
+import { lampLv, tlv, tnum, lvIn } from './cards.js';
 
 const BODY = [0.07, 0.11, 0.12];
 const GLOW = { wisp: 0x8ff7e4, gloam: 0xffb347, snuffer: 0x9be9ff, lampEater: 0x7fffe0 };
@@ -93,7 +94,8 @@ export function damageEnemy(G, e, amount, source) {
   if (e.type === 'lampEater' && lvl < BLAZING) {
     dmg *= DATA.enemies.lampEater.nonBlazingDamage;
     if (G.time - e.lastHitSnd > 0.25) { G.fx.sparks(e.x, 2.5 * e.scale, e.z, 3, false, 2); e.lastHitSnd = G.time; }
-    if (dmg <= 0) { G.ui.hint(DATA.hints.boss, 'bossImmune'); return; }
+    G.ui.hint(DATA.hints.boss, 'bossImmune');   // once per key
+    if (dmg <= 0) return;
   }
   e.hp -= dmg;
   e.flash = source === 'beam' || source === 'burn' || source === 'furnace' ? Math.max(e.flash, 0.18) : Math.min(1, e.flash + 0.7);
@@ -120,13 +122,13 @@ function killEnemy(G, e, source, lvl) {
   }
   const blazingBurst = (source === 'beam' && lvl === BLAZING) || source === 'burst' || e.type === 'lampEater';
   const chain = source === 'burst' ? (e.chainN || 0) + 1 : 0;
-  if (blazingBurst) G.pendingBursts.push({ x: e.x, z: e.z, t: source === 'burst' ? DATA.beam.chainDelay : 0, from: e, big: e.type === 'lampEater', chain });
+  if (blazingBurst) G.pendingBursts.push({ x: e.x, z: e.z, t: source === 'burst' ? DATA.beam.chainDelay : 0, from: e, big: e.type === 'lampEater', chain, owner: e.burstOwner || (e.lastBeam && e.lastBeam.P) || null });
   // hit-stop: a short real-time slow-mo on the kill that starts a Blazing burst (and a shorter one per chain link)
   if (blazingBurst) G.hitStop = Math.max(G.hitStop || 0, DATA.beam.hitStop * (chain ? 0.6 : 1) * (e.type === 'lampEater' ? 4 : 1));
 }
 
 export function doBurst(G, b) {
-  const st = G.stats0;
+  const O = b.owner || G.player, st = O.stats0 || G.stats0;   // the killer's cards (Chain Flash) size the burst
   const R = st.burstRadius * (b.big ? 2.5 : 1);
   const chain = b.chain || 0;
   G.fx.burst(b.x, b.z, R);
@@ -146,9 +148,15 @@ export function doBurst(G, b) {
     if (d2 < R * R) {
       const d = Math.sqrt(d2) || 1;
       o.px += (o.x - b.x) / d * 6 / o.D.mass; o.pz += (o.z - b.z) / d * 6 / o.D.mass;
-      o.chainN = chain; o.burstX = b.x; o.burstZ = b.z;
+      o.chainN = chain; o.burstX = b.x; o.burstZ = b.z; o.burstOwner = O;
       damageEnemy(G, o, st.burstDamage, 'burst');
     }
+  }
+  // Chain Flash III: each burst sets off one more at the nearest Murk just outside it
+  if (!b.extra && O.cards && lvIn(O.cards, 'chain_flash') >= 3) {
+    let best = null, bd = (R * 2.2) ** 2;
+    for (const o of G.enemies) { if (o.dead || o === b.from) continue; const d2 = (o.x - b.x) ** 2 + (o.z - b.z) ** 2; if (d2 >= R * R && d2 < bd) { bd = d2; best = o; } }
+    if (best) G.pendingBursts.push({ x: best.x, z: best.z, t: DATA.beam.chainDelay, from: null, big: false, chain: chain + 1, owner: O, extra: true });
   }
 }
 
@@ -162,11 +170,12 @@ export function clearEnemies(G, dissolve = true) {
 
 function findBell(G, e) {
   const T = DATA.lamps.types.bell;
-  let best = null, bd = T.lureRange * T.lureRange;
+  let best = null, bd = Infinity;
   for (const l of G.lamps) {
     if (l.type !== 'bell' || !l.lit) continue;
+    const R = lampNum(G, l, 'range') || T.lureRange;
     const d = (l.x - e.x) ** 2 + (l.z - e.z) ** 2;
-    if (d < bd) { bd = d; best = l; }
+    if (d < R * R && d < bd) { bd = d; best = l; }
   }
   return best;
 }
@@ -194,7 +203,13 @@ function snufferTarget(G, e) {
   return best;
 }
 
+function inSlowBell(G, e) {
+  for (const l of G.lamps) if (l.type === 'bell' && l.lit && (l.x - e.x) ** 2 + (l.z - e.z) ** 2 < l.dimR * l.dimR && lampLv(G, l) >= 3) return true;
+  return false;
+}
 function snuffGoal(G, l) {
+  // Loopwright III: surges can't snuff a lamp in a loop
+  if (l.looped && l.connected && tlv(G, 'loopwright') >= 3) { l.surgeSnuff = 0; G.fx.sparks(l.x, 2.6, l.z, 12, true, 3); G.ui.toast('The loop held: the surge could not snuff it', 'good'); return; }
   if (l.kind === 'planted') removeLamp(G, l); else snuffStreetLamp(G, l);
   l.surgeSnuff = 0;
   G.stats.surgeSnuffed = (G.stats.surgeSnuffed || 0) + 1;
@@ -264,12 +279,31 @@ function watchStep(G, e, P, dt, dpx, dpz, dP) {
 }
 
 // Who an enemy goes for: the nearest lamplighter still standing (co-op); solo: you.
+// v8.2 Shutter: a lamplighter with a closed lantern is invisible: Murk go for the spot they last saw them.
 function targetOf(G, e) {
-  const Ps = G.players;
-  if (!Ps || Ps.length < 2) return G.player;
-  let best = null, bd = Infinity;
-  for (const P of Ps) { if (!P.alive) continue; const d = (P.x - e.x) ** 2 + (P.z - e.z) ** 2; if (d < bd) { bd = d; best = P; } }
-  return best || G.player;
+  const Ps = G.players && G.players.length ? G.players : [G.player];
+  let best = null, bd = Infinity, hidden = null;
+  for (const P of Ps) {
+    if (!P.alive) continue;
+    if (P.shutT > G.time) { hidden = hidden || P; continue; }
+    const d = (P.x - e.x) ** 2 + (P.z - e.z) ** 2; if (d < bd) { bd = d; best = P; }
+  }
+  if (best) return best;
+  if (hidden) return ghostOf(hidden);
+  return G.player;
+}
+function ghostOf(P) {
+  const g = P.ghost || (P.ghost = { id: -1, fake: true, alive: true, state: 'up', invuln: 1e9, radius: 0.4, vx: 0, vz: 0, glowR: 0, litR: 0, inMurk: true, beam: { on: false } });
+  g.x = P.shutX ?? P.x; g.z = P.shutZ ?? P.z; g.oil = P.oil; g.stats0 = P.stats0;
+  return g;
+}
+// beam damage multiplier from abilities (Overcharge, the shot after a Shutter)
+export function beamMul(G, P) {
+  if (!P) return 1;
+  let m = 1;
+  if (P.overT > G.time) m *= P.overMul || 1.5;
+  if (P.shutBonusUntil > G.time) m *= DATA.abilities.shutBonus;
+  return m;
 }
 
 export function updateEnemies(G, dt) {
@@ -315,7 +349,7 @@ export function updateEnemies(G, dt) {
         damageEnemy(G, e, DATA.beam.critPop, 'beam');
         if (e.dead) break;
       }
-      damageEnemy(G, e, st.beamDps * dt, 'beam');
+      damageEnemy(G, e, st.beamDps * dt * beamMul(G, beam.P), 'beam');
       if (e.dead) break;
       slow = e.type === 'lampEater' ? 0.8 : st.beamSlow;
       const dx = e.x - beam.ox, dz = e.z - beam.oz, d = Math.hypot(dx, dz) || 1;
@@ -362,11 +396,20 @@ export function updateEnemies(G, dt) {
       if (dl < 2.2 && e.rise >= 1) {
         want = false;
         if (!e.beamed) { l.surgeSnuff = (l.surgeSnuff || 0) + dt; l.surgeTouch = G.time; }
+        if (l.wardT > G.time && tlv(G, 'ward_coils') >= 3) { damageEnemy(G, e, (tnum(G, 'ward_coils', 'dps') || 0) * dt, 'ward'); if (e.dead) continue; }
         const f = Math.min(1, (l.surgeSnuff || 0) / DATA.surge.snuffTime);
         if (G.fx.rng() < dt * 4) G.fx.groundArc(l.x, l.z, 1.3, 0, Math.PI * f, 0.14, 0.4, 0.95, 0.9, 0.9, Math.max(1, Math.round(12 * f)));
         if (G.fx.rng() < dt * 10) G.fx.puff(l.x, 1 + G.fx.rng() * 2, l.z, 1, 1, true, 1.4);
         if (f >= 1) { snuffGoal(G, l); e.goal = null; } // one lamp per surge: then they hunt you
       }
+    }
+    // v8.2 the Bell ability: pulled toward the bell for a few seconds; Bell III stuns them once they reach Lit light
+    if (e.type !== 'lampEater' && e.stunUntil > G.time) { surging = true; want = false; }
+    else if (e.type !== 'lampEater' && e.pullUntil > G.time) {
+      surging = true; tx = e.pullX; tz = e.pullZ; speed = D.speed * 1.25;
+      want = Math.hypot(tx - e.x, tz - e.z) > 1.2;
+      if (e.state === 'watch' || e.state === 'scatter') e.state = 'approach';
+      if (e.pullStun && !e.stunned && e.lvl >= LIT) { e.stunned = true; e.stunUntil = G.time + DATA.abilities.bellStun; G.fx.sparks(e.x, 1.2, e.z, 8, true, 2); }
     }
     let watching = false;
     if (!surging && (e.state === 'watch' || e.state === 'scatter')) {
@@ -476,6 +519,11 @@ export function updateEnemies(G, dt) {
         if (dT < 1.4) {
           want = false;
           e.snuffT += dt;
+          // Ward Coils (TEAM): a lamp an Arc-wright beamed lately shocks the Snuffer at it
+          if (e.target.kind !== 'house' && e.target.obj.wardT > G.time) {
+            const wd = tnum(G, 'ward_coils', 'dps') || 0;
+            if (wd) { damageEnemy(G, e, wd * dt, 'ward'); if (G.fx.rng() < dt * 10) G.fx.dashLine(e.target.obj.x, 2.4, e.target.obj.z, e.x, 1.6, e.z, 0.06, 0.7, 0.9, 1, 0.9, 0.3, 0, false); if (e.dead) continue; }
+          }
           if (e.snuffT > 0.3 && !e.announced) {
             e.announced = true;
             if (dP < 35) { G.ui.hint(DATA.hints.snuffer, 'snuffer', true); G.audio.snufferHiss(); }
@@ -485,7 +533,9 @@ export function updateEnemies(G, dt) {
           const need = e.target.kind === 'house' ? D.snuffTimeHouse : D.snuffTimeLamp;
           if (e.snuffT >= need) {
             const t = e.target;
-            if (t.kind === 'lamp') removeLamp(G, t.obj);
+            // Long Thread III: each light survives one Snuffer per night (it frays instead)
+            if (t.kind !== 'house' && !t.obj.frayed && tlv(G, 'long_thread') >= 3) { t.obj.frayed = true; G.fx.sparks(t.obj.x, 2.6, t.obj.z, 10, true, 2); G.ui.toast('Long Thread: the lamp frayed but held', 'good'); }
+            else if (t.kind === 'lamp') removeLamp(G, t.obj);
             else if (t.kind === 'street') snuffStreetLamp(G, t.obj);
             else loseHouse(G, t.obj, 'snuffer');
             if (e.scripted) { e.scripted = null; if (G.tut) G.tut.cutDone = true; }
@@ -630,6 +680,7 @@ export function updateEnemies(G, dt) {
       const l2 = Math.hypot(ddx, ddz) || 1; ddx /= l2; ddz /= l2;
     }
     if (e.rise < 1) want = false;
+    if (G.lamps.length && inSlowBell(G, e)) speed *= 0.5;   // Bell Lamp III: Murk in its ring move at half speed
     const sp = want ? speed * slow * (guttering ? DATA.enemies.gutterSlow : 1) : 0;
     const k = Math.min(1, dt * 6);
     e.vx += (ddx * sp - e.vx) * k; e.vz += (ddz * sp - e.vz) * k;
@@ -660,6 +711,8 @@ export function updateEnemies(G, dt) {
 // co-op client's replicas (net.js), so both screens show the same tells.
 export function enemyVisual(G, e, dt, mirrored, guttering) {
   const D = e.D;
+  // Hunter's Eye III: Snuffers drawn through buildings
+  if (e.type === 'snuffer') { const see = tlv(G, 'hunters_eye') >= 3; if (e.mat.depthTest === see) { e.mat.depthTest = !see; e.mesh.renderOrder = see ? 8 : 0; } }
   // ---- visuals
   e.flash = Math.max(0, e.flash - dt * 4);
   const m = e.mesh;

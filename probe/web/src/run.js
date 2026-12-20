@@ -11,39 +11,23 @@ import { removeLamp, relightStreetLamp } from './lamps.js';
 import { applyMeta, tallyNight, dailySeed } from './meta.js';
 import { loseHouse } from './houses.js';
 import { makePlayer, glowRadii, KEEP } from './player.js';
+import { initBar, nightBar, spawnBarEmbers } from './bar.js';
+import { baseStats, computeStats, CARD, lv, lampTypes, startCards, dealCards, applyCard, classOf } from './cards.js';
 import { startTutorial, updateTutorial, tutorialHolds, endTutorial } from './guide.js';
 
-export function baseStats() {
-  const p = DATA.player, b = DATA.beam;
-  return {
-    glowMinRadius: p.glowMinRadius, glowMaxRadius: p.glowMaxRadius, maxOil: p.maxOil,
-    oilDrainDark: p.oilDrainDark, oilDrainCutOff: p.oilDrainCutOff,
-    moveSpeed: p.moveSpeed, sprintSpeed: p.sprintSpeed, interactSpeed: 1,
-    beamDps: b.dps, beamHeat: b.heatPerSecond, beamCool: b.coolPerSecond, beamRange: b.range,
-    beamHalfAngle: b.halfAngleDeg * Math.PI / 180, beamPush: b.push, beamSlow: b.slow, critMult: b.critMult,
-    burstRadius: b.burstRadius, burstDamage: b.burstDamage,
-    maxLamps: DATA.lamps.maxCharges, lampRadius: 1, houseLamps: 0, houseRadius: 1,
-  };
-}
+export { baseStats, computeStats };
 
-export function computeStats(cardIds) {
-  const s = baseStats();
-  for (const id of cardIds) {
-    const c = DATA.cards.find((x) => x.id === id);
-    if (!c) continue;
-    for (const k in c.mul || {}) s[k] *= c.mul[k];
-    for (const k in c.add || {}) s[k] += c.add[k];
-  }
-  return s;
-}
-
-// Each player's stats: their own cards plus every shared-effect card anyone took (co-op; solo = computeStats(G.cards)).
+// Each player's stats: their class + their own cards + every TEAM card anyone holds (folded into everyone's stats).
 export function computeAllStats(G) {
-  const Ps = G.players;
+  G.computeAllStats = computeAllStats;
+  const Ps = G.players, team = {};
+  for (const P of Ps) for (const id of new Set(P.cards)) { const c = CARD[id]; if (c && c.tag === 'team') team[id] = Math.max(team[id] || 0, lv(P, id)); }
   for (const P of Ps) {
-    const ids = P.cards.slice();
-    for (const O of Ps) if (O !== P) for (const id of O.cards) { const c = DATA.cards.find((x) => x.id === id); if (c && c.shared) ids.push(id); }
-    P.stats0 = computeStats(ids);
+    P.stats0 = computeStats(P.cards, P.cls, team, Ps.length < 2);
+    // the lamp types this player can plant (kept in place: G.unlockedLamps aliases it)
+    const types = lampTypes(P);
+    P.unlocked.length = 0; P.unlocked.push(...types);
+    if (!types.includes(P.lampType)) P.lampType = types[0];
   }
   G.stats0 = G.player.stats0;
 }
@@ -58,7 +42,9 @@ function makePlayers(G) {
     const P = makePlayer();
     P.id = r.id; P.name = r.name || C.names[r.id % C.names.length]; P.color = r.color || C.colors[r.id % C.colors.length];
     P.remote = !!r.remote; P.replica = !!r.replica; P.peer = r.peer;
-    P.cards = []; P.unlocked = ['lamp']; P.beam.P = P;
+    P.cls = DATA.classes[r.cls] ? r.cls : (G.coop ? DATA.classOrder[r.id % 3] : (G.cls || DATA.defaultClass));
+    P.cards = startCards(P.cls); P.unlocked = []; P.beam.P = P; P.offers = []; P.owed = 0;
+    P.lampType = classOf(P).lamp;
     return P;
   });
   G.local = G.players.find((P) => P.id === (G.localId || 0)) || G.players[0];
@@ -76,6 +62,7 @@ export function newRun(G, seed) {
   G.night = 0;
   makePlayers(G);
   computeAllStats(G);
+  initBar(G);
   G.stats = { saved: 0, lost: 0, kills: 0, bursts: 0, crits: 0, overheats: 0, lampsRelit: 0, lampsPlanted: 0, damageTaken: 0, time: 0,
     surges: 0, surgeSnuffed: 0, guttered: 0, reclaimedMax: 0 };
   startNight(G, 0);
@@ -96,6 +83,7 @@ export function startNight(G, idx) {
   if (!G.world.reach.ok) console.warn('district reachability check failed', G.world.reach.unreachable);
   G.scene.add(G.world.group);
   G.chain = makeChain();
+  nightBar(G);
   G.pickups = []; G.hearthLampT = 0;
   G.surge.reset(N);
   const H = G.world.hearth;
@@ -105,7 +93,7 @@ export function startNight(G, idx) {
     Object.assign(P, makePlayer(), keep);
     const off = G.players.length > 1 ? DATA.coop.spawn[P.id % DATA.coop.spawn.length] : [1.5, 4.2];
     P.x = H.x + off[0]; P.z = H.z + off[1]; P.yaw = Math.PI; // just north of the brazier, facing north into the district
-    P.lampType = P.unlocked.includes(keepType) ? keepType : 'lamp';
+    P.lampType = P.unlocked.includes(keepType) ? keepType : P.unlocked[0];
     P.oil = P.stats0.maxOil; P.lamps = P.stats0.maxLamps;
     [P.glowR, P.litR] = glowRadii(P, P.stats0);
   }
@@ -115,7 +103,7 @@ export function startNight(G, idx) {
   G.standBells = 0; G.beaconHinted = false; G.murkDebt = 0; G.murkT = 0;
   // Ledger perk: the street lamps nearest the Hearth are already burning
   if (G.meta && G.meta.flags.prelitFirst) {
-    for (const l of G.world.streetLamps) if (Math.hypot(l.x - H.x, l.z - H.z) < 15) { relightStreetLamp(G, l); G.stats.lampsRelit--; }
+    for (const l of G.world.streetLamps) if (Math.hypot(l.x - H.x, l.z - H.z) < 15) { l.barDone = true; relightStreetLamp(G, l); G.stats.lampsRelit--; }
   }
   G.ui.clearHints(); G.ui.sticky = null;
   G.ui.banner(N.name.toUpperCase(), N.title, 5);
@@ -302,7 +290,7 @@ export function updateRun(G, dt) {
     const held = G.players.length < 2 ? G.inStandRing : G.players.some((Q) => Q.alive && Math.hypot(Q.x - b.x, Q.z - b.z) < DATA.beacon.standRadius);
     if (held && G.beaconLinked) b.progress = Math.min(1, b.progress + dt / N.stand.duration);
     const bells = Math.floor(b.progress * 6);
-    if (bells > G.standBells) { G.standBells = bells; G.audio.beaconBell(bells); }
+    if (bells > G.standBells) { spawnBarEmbers(G, b.useX, b.useZ, (bells - G.standBells) * DATA.bar.embers.beaconStep, 'beacon'); G.standBells = bells; G.audio.beaconBell(bells); }
     if (b.progress >= 1) finishStand(G);
   } else if (G.phase === 'dawnT') {
     if (G.phaseT > 3.2) { G.phase = 'dawn'; G.onDawn(); }
@@ -368,34 +356,26 @@ export function draftSize(G) {
     allSaved: ns.houses > 0 && ns.saved >= ns.houses };
 }
 
-// co-op: each player drafts from their own cards (same size for everyone); player 0's draws match solo
+// Dawn: each player is dealt draftSize() cards from their class pool + the 'any' pool (disjoint between players: a card
+// in a teammate's draft or waiting offer is never dealt), weighted toward cards they own; rarer cards the more houses saved.
 export function draftChoices(G, P = G.player) {
-  const D = DATA.dawn;
   const { share, n, allSaved } = draftSize(G);
-  const cards = P.cards || G.cards, unlocked = P.unlocked || G.unlockedLamps;
-  const pool = DATA.cards.filter((c) => {
-    const taken = cards.filter((x) => x === c.id).length;
-    if (taken >= (c.max || 1)) return false;
-    if (c.unlock && unlocked.includes(c.unlock)) return false;
-    return true;
-  });
-  const rng = P.id ? makeRng(hashSeed(G.seed, 'draft', G.night, cards.length, P.id)) : makeRng(hashSeed(G.seed, 'draft', G.night, cards.length));
-  const out = [];
-  while (out.length < n && pool.length) {
-    const w = {};
-    pool.forEach((c, i) => { w[i] = c.rare ? D.rareWeightBase + D.rareWeightPerSavedShare * share : 1; });
-    const i = Number(rng.weighted(w));
-    out.push(pool.splice(i, 1)[0]);
-  }
-  if (allSaved && D.allSavedGuaranteesRare && !out.some((c) => c.rare)) {
-    const rares = pool.filter((c) => c.rare);
-    if (rares.length) out[out.length - 1] = rares[Math.floor(rng() * rares.length)];
-  }
-  return out;
+  return dealCards(G, P, n, { dawn: true, share, guaranteeRare: allSaved && DATA.dawn.allSavedGuaranteesRare });
 }
 
 export function takeCard(G, card, P = G.player) {
-  P.cards.push(card.id);
-  if (card.unlock && !P.unlocked.includes(card.unlock)) { P.unlocked.push(card.unlock); P.lampType = card.unlock; }
+  const r = applyCard(P, card);
   computeAllStats(G);
+  return r;
+}
+
+// v8.2: (re)assign a player's class mid-run (QA hook / test): fresh starting cards, lamp, stats
+export function setPlayerClass(G, P, cls) {
+  if (!DATA.classes[cls]) return false;
+  P.cls = cls;
+  P.cards.length = 0; P.cards.push(...startCards(cls));
+  P.lampType = classOf(P).lamp; P.cd = {}; P.gcd = 0; P.offers = [];
+  computeAllStats(G);
+  P.lamps = P.stats0.maxLamps; P.oil = P.stats0.maxOil;
+  return true;
 }

@@ -3,12 +3,11 @@
 //
 // Sources: G.lights = [{x, z, lit, dim, player:bool, kind, ref}]. Index 0 is always the local player's glow.
 // Beams:   every player's P.beam = {on, ox, oz, dx, dz, range, cos} (a Lit cone owned by that player); G.beam = the local one.
-// Rule (BlazingRule.cs, v8): highest band wins; Lit from 2+ different owners = Blazing, but at least one of those owners
-// must be a placed light (planted lamp, street lamp, house, beacon, Hearth), not a lantern.
-// A player's glow and beam share one owner (that player). Co-op players are different owners, but two lanterns' Lit light
-// overlapping with no placed light in it is just Lit (v7 made it Blazing: two players were a walking burst zone).
-// Each world light is its own owner. A guttering (downed) player has no Lit band. Solo play is unchanged.
+// Rule (v8.2, rarer Blazing): highest band wins; Blazing = the Lit cores of 2+ PLACED lights overlap (planted lamps, street
+// lamps, houses, the beacon, the Hearth, a flare). Lanterns (a player's glow and beam) never count toward Blazing: they
+// only make a spot Lit. A guttering (downed) player has no Lit band.
 
+import { DATA } from './data.js';
 export const DARK = 0, DIM = 1, LIT = 2, BLAZING = 3;
 export const LEVEL_NAMES = ['Dark', 'Dim', 'Lit', 'Blazing'];
 
@@ -34,7 +33,10 @@ function footprint(b) {
   }
   return b._fp;
 }
-export function segmentBlocked(world, x0, z0, x1, z1) {
+// skipEnds (links): ignore a building or tall obstacle that contains either end (a light standing in or on it,
+// e.g. the harbour lighthouse, whose tall base would otherwise block every link from its own centre)
+function insideFp(f, b, x, z) { const ax = x - b.x, az = z - b.z; return Math.abs(ax * f.c - az * f.s) <= f.hw && Math.abs(ax * f.s + az * f.c) <= f.hd; }
+export function segmentBlocked(world, x0, z0, x1, z1, skipEnds = false) {
   if (!world) return false;
   const sx = x1 - x0, sz = z1 - z0, len2 = sx * sx + sz * sz;
   if (len2 < 1e-6) return false;
@@ -45,12 +47,15 @@ export function segmentBlocked(world, x0, z0, x1, z1) {
     let t = ((b.x - x0) * sx + (b.z - z0) * sz) / len2; t = t < 0 ? 0 : t > 1 ? 1 : t;
     const qx = x0 + sx * t - b.x, qz = z0 + sz * t - b.z;
     if (qx * qx + qz * qz > f.R * f.R) continue;
+    if (skipEnds && (insideFp(f, b, x0, z0) || insideFp(f, b, x1, z1))) continue;
+    // links: a corner clipped by less than DATA.chain.losCorner metres doesn't block (the halos reach round it)
+    const k = skipEnds ? Math.max(0, (DATA.chain.losCorner || 0) - SHRINK) : 0;
     // slab test in the building's local frame (lx = dx*c - dz*s, lz = dx*s + dz*c)
     const ax = x0 - b.x, az = z0 - b.z;
     const p0 = ax * f.c - az * f.s, q0 = ax * f.s + az * f.c;
     const dp = sx * f.c - sz * f.s, dq = sx * f.s + sz * f.c;
     let tmin = 0, tmax = 1, ok = true;
-    for (const [o, d, h] of [[p0, dp, f.hw], [q0, dq, f.hd]]) {
+    for (const [o, d, h] of [[p0, dp, Math.max(0.05, f.hw - k)], [q0, dq, Math.max(0.05, f.hd - k)]]) {
       if (Math.abs(d) < 1e-9) { if (o < -h || o > h) { ok = false; break; } continue; }
       let ta = (-h - o) / d, tb = (h - o) / d;
       if (ta > tb) { const tt = ta; ta = tb; tb = tt; }
@@ -61,6 +66,7 @@ export function segmentBlocked(world, x0, z0, x1, z1) {
   }
   for (const o of world.obstacles) {
     if (!o.tall) continue;
+    if (skipEnds && (Math.hypot(x0 - o.x, z0 - o.z) < o.r || Math.hypot(x1 - o.x, z1 - o.z) < o.r)) continue;
     let t = ((o.x - x0) * sx + (o.z - z0) * sz) / len2; t = t < 0 ? 0 : t > 1 ? 1 : t;
     const qx = x0 + sx * t - o.x, qz = z0 + sz * t - o.z;
     if (qx * qx + qz * qz < (o.r - 0.3) * (o.r - 0.3)) return true;
@@ -114,9 +120,23 @@ export function sample(G, x, z, pad = 0, exclude = null) {
   let pOwners = 0; for (let m = mask; m; m &= m - 1) pOwners++;
   const playerLit = pOwners > 0;
   const owners = worldLit + pOwners;
-  _res.level = highest >= LIT && owners >= 2 && worldLit >= 1 ? BLAZING : highest;
+  _res.level = highest >= LIT && worldLit >= 2 ? BLAZING : highest;
+  void owners;
   _res.worldLit = worldLit; _res.playerLit = playerLit; _res.highest = highest;
   return _res;
+}
+
+// v8.2 LINKS NEED LINE OF SIGHT: a building between two lights stops them linking (footprints, unshrunk so a link
+// can't slip through a seam; tall obstacles too). Cached per pair of positions (lights don't move).
+const _los = new Map();
+let _losWorld = null;
+export function linkBlocked(world, x0, z0, x1, z1) {
+  if (!world || !DATA.chain.linkNeedsLOS) return false;
+  if (_losWorld !== world) { _los.clear(); _losWorld = world; }
+  const k = x0 < x1 || (x0 === x1 && z0 < z1) ? `${x0.toFixed(2)},${z0.toFixed(2)},${x1.toFixed(2)},${z1.toFixed(2)}` : `${x1.toFixed(2)},${z1.toFixed(2)},${x0.toFixed(2)},${z0.toFixed(2)}`;
+  let v = _los.get(k);
+  if (v === undefined) { v = segmentBlocked(world, x0, z0, x1, z1, true); if (_los.size > 60000) _los.clear(); _los.set(k, v); }
+  return v;
 }
 
 export function levelAt(G, x, z, pad = 0) { return sample(G, x, z, pad).level; }
