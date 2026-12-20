@@ -481,3 +481,181 @@ export function arcGeometry(r0, r1, a0, a1, seg = 40) {
   g.setIndex(idx);
   return g;
 }
+
+// ================================================================================================================
+// v9 MODELS (rig.js, avatarModels.js, enemyModels.js): a rigid "bone id" rig without skinning. Every vertex carries
+// aRig = (bone index, smoke wobble weight, free parameter). The vertex shader multiplies it by uBones[bone] (a pose
+// built on the CPU, hierarchy included), so one creature or one avatar body stays ONE draw. Nothing above changes.
+// aGlow codes (enemies): 0 body, 1 glow (uGlowCol), 2.0-2.9 watcher eye pair k (lit by uEye, blinks staggered),
+// 3..10 glow slot k-3 (uSlot[k-3]: rgb, strength), 11 "crawl" glow (lit where the aRig.z param < uCrawl.x).
+// aGlow codes (allies): 0 body (lit by its own lantern), 1 lantern glass/flame (uGlass), 2 class trim (unfogged),
+// 3 second glow (uGlow2), 4 Murk tendril (teal-black smoke, shown by uDown).
+// ================================================================================================================
+export const RIG_BONES = 16;
+const RIG_VERT = /* glsl */`
+#define NB ${RIG_BONES}
+attribute float aGlow; attribute vec3 aRig;
+uniform mat4 uBones[NB];
+uniform float uWob; uniform float uTime; uniform float uSeedR;
+varying vec3 vW; varying vec3 vC; varying float vG; varying vec3 vN; varying vec3 vL; varying float vP;
+void main(){
+  mat4 B = uBones[int(aRig.x + 0.5)];
+  vec3 p = position;
+  if (aRig.y > 0.0) { // smoke ribbons / tails: a slow noisy wave, stronger toward the tip (weight in aRig.y)
+    float ph = uTime * 3.1 + position.y * 3.7 + position.x * 2.3 + position.z * 1.9 + uSeedR * 6.28;
+    float a = aRig.y * uWob;
+    p += vec3(sin(ph) * 0.07, sin(ph * 1.3 + 0.7) * 0.025, cos(ph * 0.83 + 1.7) * 0.07) * a;
+  }
+  vec4 w = modelMatrix * (B * vec4(p, 1.0));
+  vW = w.xyz; vC = color; vG = aGlow; vL = position; vP = aRig.z;
+  vN = normalize(mat3(modelMatrix) * (mat3(B) * normal));
+  gl_Position = projectionMatrix * viewMatrix * w;
+}`;
+const RIG_ENEMY_FRAG = COMMON + /* glsl */`
+uniform vec3 uGlowCol; uniform float uFlashE; uniform float uLvl; uniform float uAlpha; uniform float uHot; uniform float uRecl; uniform float uEye;
+uniform vec4 uSlot[8]; uniform vec4 uCrawl; uniform float uErode; uniform float uSeedR; uniform float uCool;
+varying vec3 vW; varying vec3 vC; varying float vG; varying vec3 vN; varying vec3 vL; varying float vP;
+void main(){
+  vec3 N = normalize(vN);
+  float rim = 1.0 - abs(dot(N, normalize(uCam - vW)));
+  vec3 body = vC * (0.6 + 0.3 * uLvl) * (1.0 - 0.75 * uEye);
+  if (uLvl > 1.5) body = mix(body, cLit * 0.7, step(0.62, rim) * 0.8);
+  if (uLvl > 2.5) body = mix(body, cBlaze, step(0.55, rim));
+  if (uLvl < 1.5) body = mix(body, vec3(0.184, 0.431, 0.4), step(0.7, rim) * 0.6 * (1.0 - uEye));
+  body = mix(body, applyFogR(body, vW, uLvl, uRecl), 0.92);
+  // which glow, how strong
+  float g = 0.0; vec3 gc = uGlowCol * (1.0 + uHot + uEye * 0.6);
+  float code = vG;
+  if (code > 0.5 && code < 1.5) g = 1.0;
+  else if (code >= 1.5 && code < 2.95) {
+    float k = (code - 2.0) * 10.0;
+    float blink = step(0.94, sin(uTime * (0.55 + 0.17 * k) + k * 2.3 + uSeedR * 20.0));
+    g = clamp(uEye, 0.0, 1.0) * (1.0 - blink); gc = uGlowCol * (1.2 + 0.2 * k);
+  } else if (code >= 2.95 && code < 10.95) {
+    vec4 S = uSlot[int(code - 3.0 + 0.5)];
+    gc = S.rgb * max(1.0, S.a); g = clamp(S.a, 0.0, 1.0);
+  } else if (code >= 10.95) {
+    float e = uCrawl.x;
+    g = 1.0 - smoothstep(e - 0.03, e + 0.03, vP);
+    gc = uCrawl.yzw * (1.0 + 1.6 * (1.0 - smoothstep(0.0, 0.1, abs(vP - e))));
+  }
+  gc = mix(gc, vec3(0.32, 0.3, 0.28) * (0.6 + 0.3 * uLvl), uCool * step(code, 1.5)); // death: the main glow cools to ash
+  gc = mix(gc, applyFog(gc, vW, uLvl), 0.12);
+  vec3 col = mix(body, gc, g);
+  // Blazing: the body's edges erode and smoke off (noise discard with a hot edge)
+  if (uErode > 0.0 && g < 0.5) {
+    float n = vnoise(vL.xy * 7.0 + vec2(uTime * 1.7, -uTime * 2.3) + uSeedR * 13.0) * 0.6 + vnoise(vL.zy * 13.0 - uTime * 2.0) * 0.4;
+    float th = uErode * (0.2 + 0.8 * rim);
+    if (n < th) discard;
+    if (n < th + 0.07) col = cBlaze;
+  }
+  col = mix(col, vec3(1.0, 0.95, 0.8), uFlashE * max(step(0.55, rim), g));
+  if (uAlpha < 1.0 && hash12(gl_FragCoord.xy) > uAlpha) discard;
+  gl_FragColor = vec4(col, 1.0);
+}`;
+const ALLY_FRAG = COMMON + /* glsl */`
+uniform vec3 uClassCol; uniform vec3 uLampPos; uniform float uLampK; uniform vec3 uGlass; uniform vec3 uGlow2;
+uniform float uLvl; uniform float uRecl; uniform float uFlashE; uniform float uAlpha; uniform float uDown;
+varying vec3 vW; varying vec3 vC; varying float vG; varying vec3 vN; varying vec3 vL; varying float vP;
+void main(){
+  vec3 N = normalize(vN);
+  vec3 V = normalize(uCam - vW);
+  if (dot(N, V) < 0.0) N = -N;                       // double-sided parts (coat tails, cape) light from the seen side
+  float rim = 1.0 - dot(N, V);
+  // lit by its own lantern: a fake point light, posterised into flat bands like the ground
+  vec3 Ld = uLampPos - vW; float d = length(Ld);
+  float att = clamp(1.0 - d / 2.6, 0.0, 1.0); att *= att;
+  float ndl = max(0.0, dot(N, Ld / max(d, 1e-3))) * 0.75 + 0.25;
+  float lamp = floor(att * ndl * uLampK * 4.0 + 0.35) / 4.0;
+  vec3 col = vC * (0.62 + 0.3 * uLvl);
+  col += vC * uClassCol * lamp * 2.6 + uClassCol * lamp * 0.1;
+  if (uLvl > 1.5) col += vC * cLit * 0.55 * step(0.35, N.y);  // world light from above when standing in Lit
+  if (uLvl > 2.5) col = mix(col, cBlaze * 0.8, step(0.6, rim) * 0.6);
+  // a warm rim in the class colour: reads against the teal smog (never teal itself)
+  col = mix(col, uClassCol * 0.8, step(0.8, rim) * 0.7);
+  col = mix(col, applyFogR(col, vW, max(uLvl, 1.0), uRecl), 0.8);
+  float code = vG;
+  if (code > 0.5 && code < 1.5) col = mix(uGlass, applyFog(uGlass, vW, 2.5), 0.08);
+  else if (code > 1.5 && code < 2.5) col = mix(uClassCol * 0.95, applyFog(uClassCol * 0.95, vW, 2.0), 0.3);
+  else if (code > 2.5 && code < 3.5) col = mix(uGlow2, applyFog(uGlow2, vW, 2.5), 0.1);
+  else if (code > 3.5) {
+    vec3 t = mix(vec3(0.015, 0.045, 0.05), vec3(0.17, 0.42, 0.39), step(0.55, rim));
+    col = applyFogR(t, vW, 0.0, 0.0);
+    if (hash12(gl_FragCoord.xy + 3.1) > uDown * (1.0 - smoothstep(0.6, 1.0, vP))) discard;
+  }
+  col = mix(col, vec3(1.0, 0.45, 0.25), uFlashE * step(0.5, rim));
+  if (uAlpha < 1.0 && hash12(gl_FragCoord.xy) > uAlpha) discard;
+  gl_FragColor = vec4(col, 1.0);
+}`;
+function boneArray() { const a = []; for (let i = 0; i < RIG_BONES; i++) a.push(new THREE.Matrix4()); return a; }
+// a rigged Murk body: the enemy look (soot cut-out, teal rim in Dark, amber in Lit, eroding in Blazing) + glow slots
+export function rigEnemyMaterial(glowHex, bones = boneArray()) {
+  const own = {
+    uGlowCol: { value: new THREE.Color(glowHex) }, uFlashE: { value: 0 }, uLvl: { value: 0 }, uAlpha: { value: 1 }, uHot: { value: 0 },
+    uRecl: { value: 0 }, uEye: { value: 0 }, uBones: { value: bones }, uWob: { value: 1 }, uSeedR: { value: Math.random() },
+    uSlot: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uCrawl: { value: new THREE.Vector4(0, 1, 1, 1) },
+    uErode: { value: 0 }, uCool: { value: 0 },
+  };
+  return new THREE.ShaderMaterial({ uniforms: { ...U, ...own }, vertexShader: RIG_VERT, fragmentShader: RIG_ENEMY_FRAG, vertexColors: true, side: THREE.DoubleSide });
+}
+// a rigged lamplighter body: lit by its own lantern (uLampPos, world space), class-colour rim, fogs like the world
+export function allyMaterial(classHex, bones = boneArray()) {
+  const c = new THREE.Color(classHex);
+  const own = {
+    uClassCol: { value: c }, uLampPos: { value: new THREE.Vector3() }, uLampK: { value: 1 }, uGlass: { value: c.clone() },
+    uGlow2: { value: c.clone() }, uLvl: { value: 0 }, uRecl: { value: 0 }, uFlashE: { value: 0 }, uAlpha: { value: 1 }, uDown: { value: 0 },
+    uBones: { value: bones }, uWob: { value: 1 }, uSeedR: { value: Math.random() },
+  };
+  return new THREE.ShaderMaterial({ uniforms: { ...U, ...own }, vertexShader: RIG_VERT, fragmentShader: ALLY_FRAG, vertexColors: true, side: THREE.DoubleSide });
+}
+// a teammate's beam seen from outside: the viewmodel beam's soft cone, tinted by the class colour
+const ALLY_BEAM_FRAG = /* glsl */`
+uniform float uOn; uniform float uTimeB; uniform vec3 uTint; uniform float uInner;
+varying vec2 vUv; varying vec3 vNv; varying vec3 vPv;
+void main(){
+  float along = 1.0 - vUv.y;
+  float face = abs(dot(normalize(vNv), normalize(-vPv)));
+  float a = pow(along, 1.3) * mix(0.35, 1.0, face * face) * smoothstep(1.0, 0.9, along);
+  float streak = 0.8 + 0.2 * sin(vUv.x * 50.0 + uTimeB * 7.0);
+  vec3 col = mix(mix(uTint, vec3(1.0, 0.86, 0.7), 0.4), mix(uTint, vec3(1.0, 0.97, 0.9), 0.65), along * along);
+  gl_FragColor = vec4(col * streak, a * (uInner > 0.5 ? 0.6 : 0.5) * uOn);
+}`;
+export function allyBeamMaterial(classHex) {
+  return new THREE.ShaderMaterial({
+    uniforms: { uOn: { value: 0 }, uTimeB: U.uTime, uTint: { value: new THREE.Color(classHex) }, uInner: { value: 0 } },
+    vertexShader: BEAM_VERT, fragmentShader: ALLY_BEAM_FRAG, transparent: true, depthWrite: false,
+    blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+  });
+}
+// ground decals in the class colour: 0 = the beam's pool of light (an ellipse, flat bands), 1 = revive ring (progress arc)
+const DECAL_VERT = /* glsl */`
+varying vec2 vUv;
+void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+const DECAL_FRAG = /* glsl */`
+uniform vec3 uCol; uniform float uA; uniform float uMode; uniform float uProg; uniform float uT;
+varying vec2 vUv;
+float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+void main(){
+  vec2 q = vUv * 2.0 - 1.0; float r = length(q);
+  float a;
+  if (uMode < 0.5) {
+    float core = 1.0 - smoothstep(0.0, 1.0, r);
+    a = (floor(core * 3.0 + 0.6) / 3.0 * 0.85 + core * 0.15) * 1.25;      // three flat bands, soft at the rim
+    float mote = step(0.985, h(floor(vUv * 26.0) + floor(uT * 3.0))) * core; // dust motes in the light
+    a += mote * 0.6;
+  } else {
+    float ang = atan(q.x, -q.y) / 6.2831853 + 0.5;
+    float band = 1.0 - smoothstep(0.05, 0.09, abs(r - 0.85));
+    float dash = step(0.45, fract(ang * 24.0 - uT * 0.5));
+    a = band * (ang < uProg ? 1.0 : 0.55 * dash);
+  }
+  if (a <= 0.01 || r > 1.0) discard;
+  // normal blending (not additive): a warm class colour must stay warm over the teal smog (additive yellow turns green)
+  gl_FragColor = vec4(mix(uCol, vec3(1.0, 0.97, 0.9), 0.35 * a), clamp(a * uA, 0.0, 0.85));
+}`;
+export function decalMaterial(classHex, mode = 0) {
+  return new THREE.ShaderMaterial({
+    uniforms: { uCol: { value: new THREE.Color(classHex) }, uA: { value: 1 }, uMode: { value: mode }, uProg: { value: 0 }, uT: U.uTime },
+    vertexShader: DECAL_VERT, fragmentShader: DECAL_FRAG, transparent: true, depthWrite: false,
+  });
+}
