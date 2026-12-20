@@ -54,6 +54,7 @@ export class Audio {
     this.limiter = lim;
     const bus = (g) => { const n = ctx.createGain(); n.gain.value = g; n.connect(this.master); return n; };
     this.sfx = bus(0.9); this.ui = bus(0.55); this.amb = bus(0.75); this.mus = bus(0.8);
+    this.musicBus = bus(1); // MUSIC HOOK: the adaptive score (src/music.js) plays into this; its own volume + ducking live there
 
     // ---- noise buffers (made once, reused by every voice)
     const mk = (fill) => { const b = ctx.createBuffer(1, sr * 2, sr); fill(b.getChannelData(0)); return b; };
@@ -582,6 +583,7 @@ for (const name of Object.getOwnPropertyNames(Audio.prototype)) {
   const fn = Audio.prototype[name]; if (typeof fn !== 'function') continue;
   Audio.prototype[name] = function (...args) {
     if (!this.ctx && name !== 'setVolume' && name !== 'setMuted') return undefined;
+    if (this.onCue) { try { this.onCue(name, args); } catch (e) { /* music is optional */ } } // MUSIC HOOK: duck the score under cues
     try { return fn.apply(this, args); } catch (e) { if (!this._warned) { this._warned = true; console.warn('audio:', name, e); } return undefined; }
   };
 }

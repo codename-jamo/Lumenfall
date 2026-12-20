@@ -227,17 +227,25 @@ const GLASS_FRAG = COMMON + /* glsl */`
 varying vec3 vW; varying vec2 vUv; varying float vState; varying float vSeed;
 void main(){
   float s = floor(vState + 0.5);
-  vec2 u = vUv;
+  vec2 u = fract(vUv);            // art3: windows carry a pane id as an integer offset on uv.x
+  float pane = floor(vUv.x);
+  float hp = hash12(vec2(pane * 1.7 + 0.3, vSeed * 97.0));
   float frame = step(u.x, 0.08) + step(0.92, u.x) + step(u.y, 0.07) + step(0.93, u.y);
   float mull = step(abs(u.x - 0.5), 0.035) + step(abs(u.y - 0.55), 0.03);
   float bars = clamp(frame + mull, 0.0, 1.0);
   vec3 col;
   float glow = 0.0;
-  if (s < 0.5){ // dark window, a cold glint so it reads as "dark, waiting"
+  if (s < 0.5 && pane > 0.5 && hp < 0.75){ // art3: a savable house, someone still home: faint warm light behind curtains
+    float fl = 0.88 + 0.12 * sin(uTime * (1.1 + hp * 3.0) + pane * 7.0);
+    col = mix(vec3(0.16, 0.08, 0.03), vec3(0.62, 0.36, 0.12) * fl, smoothstep(0.75, 0.0, length((u - vec2(0.5, 0.3)) * vec2(1.3, 1.0))));
+    col *= mix(0.5, 1.0, step(abs(u.x - 0.5), 0.3));      // drawn curtains at the sides
+    col = mix(col, vec3(0.045, 0.028, 0.016), bars);
+    glow = 0.5;
+  } else if (s < 0.5){ // dark window, a cold glint so it reads as "dark, waiting"
     col = mix(vec3(0.03, 0.07, 0.08), vec3(0.09, 0.19, 0.2), smoothstep(0.2, 1.0, u.y + u.x * 0.3));
     col = mix(col, vec3(0.02, 0.03, 0.035), bars);
   } else if (s < 1.5){
-    float fl = 0.9 + 0.1 * sin(uTime * (3.0 + vSeed * 4.0) + vSeed * 40.0);
+    float fl = (0.9 + 0.1 * sin(uTime * (3.0 + vSeed * 4.0) + vSeed * 40.0 + pane)) * (0.82 + 0.3 * hp); // art3: per-pane warmth
     col = mix(cWin * fl, vec3(1.0, 0.93, 0.7), smoothstep(0.6, 0.0, length(u - vec2(0.5, 0.35))) * 0.6);
     col = mix(col, vec3(0.16, 0.08, 0.03), bars);
     glow = 1.0;
@@ -272,7 +280,7 @@ void main(){
     if (lvl > 0.5) col *= 1.0 + lvl * 0.9;
   }
   // lit glass reads through the fog (landmarks); a savable dark window keeps a cold glint at half fog
-  float lvlFog = glow > 0.5 ? 2.5 : 0.0;
+  float lvlFog = glow > 0.25 ? 2.5 : 0.0; // art3: faint warm windows are landmarks too
   col = applyFogR(col, vW, lvlFog, s < 0.5 ? 0.5 : 0.0);
   gl_FragColor = vec4(col, 1.0);
 }`;

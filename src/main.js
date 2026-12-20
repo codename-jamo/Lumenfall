@@ -27,6 +27,7 @@ import { Net, cleanCode } from './net.js';
 import { Avatars } from './avatars.js';
 import { updateStations, drawStations, stationInfo } from './stations.js';
 import { watcherCount, startWatch } from './enemies.js';
+import { initMusic, updateMusic, setMusicVolume, gameMusicState, musicInfo } from './music.js'; // MUSIC HOOK
 
 // ------------------------------------------------------------------ renderer / scene
 const canvas = document.getElementById('c');
@@ -418,6 +419,8 @@ function frame(now) {
   updateHud82(G, dt);
   updateCoopHud();
   realAudio.update(G);
+  // MUSIC HOOK: the adaptive score rides the audio context once a user gesture has created it (G.noMusic: QA A/B switch)
+  if (realAudio.ctx && !G.noMusic) { initMusic(realAudio.ctx, realAudio.musicBus, { verb: realAudio.verb, audio: realAudio }); updateMusic(gameMusicState(G, realAudio), dt); }
   if (!G.qaNoRender) render();
 }
 // a co-op host keeps the night running while its tab is hidden (requestAnimationFrame stops there)
@@ -514,6 +517,20 @@ function setVolume(v, save = true) {
 G.setVolume = setVolume;
 document.querySelectorAll('input.vol').forEach((el) => el.addEventListener('input', (e) => setVolume(e.target.value)));
 if (!hashOpts.test) { try { const v = localStorage.getItem(VOL_KEY); if (v !== null) setVolume(v, false); } catch (e) { /* ignore */ } }
+// MUSIC HOOK: a separate Music slider next to each Volume slider (scaled by the master volume), remembered between visits
+const MUSIC_KEY = 'lamplighters.music';
+function setMusicVol(v, save = true) {
+  v = Math.max(0, Math.min(1, Number(v)));
+  if (!Number.isFinite(v)) return;
+  setMusicVolume(v);
+  document.querySelectorAll('input.musvol').forEach((el) => { if (Number(el.value) !== v) el.value = String(v); });
+  if (save && !G.testMode) { try { localStorage.setItem(MUSIC_KEY, String(v)); } catch (e) { /* private mode */ } }
+}
+G.setMusicVolume = setMusicVol;
+document.querySelectorAll('input.musvol').forEach((el) => el.addEventListener('input', (e) => setMusicVol(e.target.value)));
+if (!hashOpts.test) { try { const v = localStorage.getItem(MUSIC_KEY); if (v !== null) setMusicVol(v, false); } catch (e) { /* ignore */ } }
+// the title theme needs a running AudioContext: the first click / key on the title creates it (browsers need a gesture)
+for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => { if (!G.testMode) realAudio.init(); }, { once: true, capture: true });
 document.querySelectorAll('#maprot button').forEach((b) => b.addEventListener('click', () => G.ui.setMapRotate(b.dataset.v === 'on')));
 
 function pause() {
@@ -1053,6 +1070,7 @@ window.__game = {
   playerY(id) { const P = id === undefined ? G.player : G.players.find((Q) => Q.id === id); return P ? +(P.y || 0).toFixed(3) : null; },
   coopState() { return { players: G.players.map((P) => ({ id: P.id, cls: P.cls, cards: P.cards.slice(), offers: (P.offers || []).map((o) => o.cards.slice()), y: +(P.y || 0).toFixed(2), oil: +P.oil.toFixed(1), lamps: P.lamps })), bar: this.bar(), flares: this.flares() }; },
   volume(v) { if (v !== undefined) setVolume(v); return realAudio.vol; },
+  music(v, on) { if (v !== undefined && v !== null) setMusicVol(v); if (on !== undefined) G.noMusic = !on; return musicInfo(); }, // MUSIC HOOK (QA)
 };
 
 // ------------------------------------------------------------------ boot
