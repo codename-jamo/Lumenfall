@@ -1,34 +1,34 @@
 // The Lamplighters design probe: boot, main loop, fixed-step simulation, QA hooks (window.__game).
 import * as THREE from 'three';
-import { DATA } from './data.js';
-import { U } from './shaders.js';
-import { FX } from './fx.js';
-import { Surges } from './surge.js';
-import { Input } from './input.js';
-import { UI } from './ui.js';
-import { Audio } from './audio.js';
-import { levelAt } from './light.js';
-import { buildLights, uploadLights, updateLamps, collectHalos, plantLamp, relightStreetLamp, snuffStreetLamp, updatePickups } from './lamps.js';
-import { saveHouse } from './houses.js';
-import { updateEnemies, damageEnemy, doBurst, spawnEnemy } from './enemies.js';
-import { updatePlayer, hurtPlayer, Viewmodel, makePlayer, relightCost, relightCostFor, movePlayer, plantPreview } from './player.js';
-import { updateChain, drawLinks, makeChain, poweredAt, updateCascade } from './chain.js';
-import { fieldTo, stepAlong, pathDist } from './nav.js';
-import { updateGuide, endTutorial, feedbackUrl, runStats } from './guide.js';
-import { CARD, lv, abilitySlots, classOf, barNeed, applyCard, snuffSlow } from './cards.js';
-import { useAbility, updateAbilities, freeFlash, playFx, cooldowns, aimPoint } from './abilities.js';
-import { drawTinker, placeTrap, throwDecoy, pinEnemy, trapPower } from './tinker.js';
-import { updateHud82, teamHTML } from './hud82.js';
-import { spawnBarEmbers } from './bar.js';
-import { linkBlocked } from './light.js';
-import { updateBar, drawBar, pickOffer, canPick, dealOffer, barFull } from './bar.js';
-import { setPlayerClass, newRun, startNight, startStand, updateRun, draftChoices, takeCard, computeStats, depthOf, computeAllStats } from './run.js';
-import { clampWalkable } from './world.js';
-import { Net, cleanCode } from './net.js';
-import { Avatars } from './avatars.js';
-import { updateStations, drawStations, stationInfo } from './stations.js';
-import { watcherCount, startWatch } from './enemies.js';
-import { initMusic, updateMusic, setMusicVolume, gameMusicState, musicInfo } from './music.js'; // MUSIC HOOK
+import { DATA } from './core/data.js';
+import { U } from './view/shaders.js';
+import { FX } from './view/fx.js';
+import { Surges } from './rules/surge.js';
+import { Input } from './ui/input.js';
+import { UI } from './ui/ui.js';
+import { Audio } from './audio/audio.js';
+import { levelAt } from './rules/light.js';
+import { buildLights, uploadLights, updateLamps, collectHalos, plantLamp, relightStreetLamp, snuffStreetLamp, updatePickups } from './rules/lamps.js';
+import { saveHouse } from './rules/houses.js';
+import { updateEnemies, damageEnemy, doBurst, spawnEnemy } from './rules/enemies/index.js';
+import { updatePlayer, hurtPlayer, Viewmodel, makePlayer, relightCost, relightCostFor, movePlayer, plantPreview } from './rules/player.js';
+import { updateChain, drawLinks, makeChain, poweredAt, updateCascade } from './rules/chain.js';
+import { fieldTo, stepAlong, pathDist } from './rules/nav.js';
+import { updateGuide, endTutorial, feedbackUrl, runStats } from './ui/guide.js';
+import { CARD, lv, abilitySlots, classOf, barNeed, applyCard, snuffSlow } from './rules/cards.js';
+import { useAbility, updateAbilities, freeFlash, playFx, cooldowns, aimPoint } from './rules/classes/index.js';
+import { drawTinker, placeTrap, throwDecoy, pinEnemy, trapPower } from './rules/classes/tinkerer.js';
+import { updateHud82, teamHTML } from './ui/hud82.js';
+import { spawnBarEmbers } from './rules/bar.js';
+import { linkBlocked } from './rules/light.js';
+import { updateBar, drawBar, pickOffer, canPick, dealOffer, barFull } from './rules/bar.js';
+import { setPlayerClass, newRun, startNight, startStand, updateRun, draftChoices, takeCard, computeStats, depthOf, computeAllStats } from './rules/run.js';
+import { clampWalkable } from './rules/world.js';
+import { Net, cleanCode } from './net/net.js';
+import { Avatars } from './view/avatars.js';
+import { updateStations, drawStations, stationInfo } from './rules/stations.js';
+import { watcherCount, startWatch } from './rules/enemies/index.js';
+import { initMusic, updateMusic, setMusicVolume, gameMusicState, musicInfo } from './audio/music.js'; // MUSIC HOOK
 
 // ------------------------------------------------------------------ renderer / scene
 const canvas = document.getElementById('c');

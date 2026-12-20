@@ -13,7 +13,7 @@ async function runBot(page, url, { seed = 1, policy = 'careful', cls = 'lampligh
   await page.waitForFunction(() => window.__game && __game.state.phase === 'walk');
   const report = await page.evaluate(async ({ policy, patch, seed, cls, trace }) => {
     const g = __game; g.setPaused(true); g.noRender(true);
-    const { DATA } = await import('./src/data.js');
+    const { DATA } = await import('./src/core/data.js');
     g.class(cls); g.start(seed); g.setPaused(true); g.noRender(true);
     if (patch) {
       for (const k in patch) { if (k.startsWith('__')) continue; const path = k.split('.'); let o = DATA; while (path.length > 1) o = o[path.shift()]; o[path[0]] = patch[k]; }
