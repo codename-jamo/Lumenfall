@@ -8,7 +8,7 @@ import { Input } from './input.js';
 import { UI } from './ui.js';
 import { Audio } from './audio.js';
 import { levelAt } from './light.js';
-import { buildLights, updateLamps, collectHalos, plantLamp, relightStreetLamp, snuffStreetLamp, updatePickups } from './lamps.js';
+import { buildLights, uploadLights, updateLamps, collectHalos, plantLamp, relightStreetLamp, snuffStreetLamp, updatePickups } from './lamps.js';
 import { saveHouse } from './houses.js';
 import { updateEnemies, damageEnemy, doBurst, spawnEnemy } from './enemies.js';
 import { updatePlayer, hurtPlayer, Viewmodel, makePlayer, relightCost, relightCostFor, movePlayer, plantPreview } from './player.js';
@@ -321,7 +321,7 @@ function netInput(P) {
 function syncVisuals(dt) {
   const P = G.player;
   if (!G.world) return;
-  buildLights(G);
+  uploadLights(G);   // visual only: G.lights (gameplay) is rebuilt by the sim step
   G.surge.sync(G);
   // fog: thin on reclaimed ground, thicker on the Murk's ground, thick inside a surge's smog
   {

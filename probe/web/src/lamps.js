@@ -332,8 +332,13 @@ export function buildLights(G) {
   }
   for (const l of G.lamps) if (l.lit) L.push({ x: l.x, z: l.z, lit: l.litR, dim: l.dimR, ref: l, kind: 'lamp', connected: !!l.connected });
   if (G.flares && G.flares.length) flareLights(G, L);
+  uploadLights(G);
+}
 
-  // shader upload: player first, then nearest world lights
+// Shader upload of G.lights: player first, then the nearest world lights. Visual only: the render path calls this,
+// never buildLights (rebuilding the gameplay list once per real frame made the rules depend on frame timing).
+export function uploadLights(G) {
+  const P = G.player, L = G.lights;
   const arr = U.uL.value, con = U.uLC.value;
   const others = [];
   for (let i = 1; i < L.length; i++) { const s = L[i]; s._d = (s.x - P.x) ** 2 + (s.z - P.z) ** 2; others.push(s); }

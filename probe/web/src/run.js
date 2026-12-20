@@ -55,6 +55,10 @@ function makePlayers(G) {
 
 export function newRun(G, seed) {
   G.seed = seed;
+  // every run starts its clock at 0 (G.time drives timers and some light flicker the rules read, so how long the title
+  // screen was up must not matter) and with no ability effects left over from the last run
+  if (G.netRole !== 'client') G.time = 0;
+  G.flares = []; G.sanct = []; G.bells = [];
   // Ledger perks + Murk Pacts: DATA overrides, restored and re-applied every run (none in #test mode or co-op)
   G.meta = applyMeta(G);
   G.daily = seed === dailySeed();

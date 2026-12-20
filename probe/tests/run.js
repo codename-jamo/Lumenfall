@@ -1,0 +1,22 @@
+// One test command.  node tests/run.js [test ...] [--full] [--record]
+//   no test names: smoke, mapcheck, golden (quick).  --full also runs coop and the full golden set.
+const lib = require('./lib');
+const ALL = { smoke: './smoke', mapcheck: './mapcheck', golden: './golden', coop: './coop' };
+(async () => {
+  const argv = process.argv.slice(2), args = argv.filter((a) => a.startsWith('--')), full = args.includes('--full');
+  let names = argv.filter((a) => !a.startsWith('--'));
+  if (!names.length) names = full ? ['smoke', 'mapcheck', 'golden', 'coop'] : ['smoke', 'mapcheck', 'golden'];
+  const srv = await lib.serve(), browser = await lib.launch();
+  const results = [];
+  for (const n of names) {
+    if (!ALL[n]) { console.log(`unknown test ${n}`); results.push([n, false]); continue; }
+    const t = require(ALL[n]), t0 = Date.now();
+    const log = (s) => console.log(`  [${n}] ${s}`);
+    try { await t.run({ browser, url: srv.url, base: srv.base, args, log, lib }); results.push([n, true]); console.log(`PASS ${n} (${((Date.now() - t0) / 1000).toFixed(0)} s)`); }
+    catch (e) { results.push([n, false]); console.log(`FAIL ${n}: ${e.message}`); }
+  }
+  await browser.close(); await srv.close();
+  const bad = results.filter((r) => !r[1]);
+  console.log(bad.length ? `\n${bad.length} of ${results.length} failed` : `\nall ${results.length} passed`);
+  process.exit(bad.length ? 1 : 0);
+})();

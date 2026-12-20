@@ -17,6 +17,24 @@ python3 -m http.server 8000
 
 A server is needed because browsers block ES modules from `file://`. Any static server works.
 
+## Tests
+
+From `probe/` (Node 18+; Playwright with Chromium, preinstalled in Claude's cloud sessions; on a PC:
+`npm i -D playwright && npx playwright install chromium`), after `npm install`:
+
+| Command | Does |
+| --- | --- |
+| `npm test` | smoke (boots on 4 URLs, 30 s of play, no errors), minimap orientation, golden (quick) |
+| `npm run test:full` | the above + 2-browser co-op over a local signaling server + the full golden set (~30 min) |
+| `npm run test:coop` | co-op only |
+| `node tests/run.js <names...>` | any of `smoke`, `mapcheck`, `golden`, `coop` |
+| `npm run serve` | serve the game locally and print the URL |
+
+**Golden** (`tests/golden.js`): the balance bot (`tests/bot.js`) plays fixed seeds as every class with fixed steps
+and fingerprints the rules state every 20 sim seconds; the fingerprints must match `tests/golden/baseline.json`.
+Green = gameplay unchanged (visual, sound and UI work keeps it green). When a change is *meant* to alter gameplay,
+re-record with `npm run golden:record` in the same commit and say so in the commit message.
+
 URL hash options (only `#name` hashes pass through the claude.ai artifact host):
 
 | Hash | Does |

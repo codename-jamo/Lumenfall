@@ -1,0 +1,77 @@
+// Co-op: a host and a client in two browsers over a local PeerJS signaling server (no internet needed).
+// Checks: lobby class choice (one class per player), the run starts on both, the shared ember bar, card offers that
+// don't overlap, a client's ability shows on the host, a client's jump shows on the host, no page errors.
+const { PeerServer } = require('peer');
+const { newPage, assert } = require('./lib');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function peerServer() {
+  return new Promise((resolve) => {
+    const s = PeerServer({ port: 0, host: '127.0.0.1', path: '/' }, (srv) => resolve({ port: srv.address().port, close: () => new Promise((r) => srv.close(r)) }));
+  });
+}
+
+exports.name = 'coop';
+exports.run = async ({ browser, url, log }) => {
+  const sig = await peerServer();
+  const SIG = `#signal=127.0.0.1:${sig.port}`;
+  const H = await newPage(browser), C = await newPage(browser);
+  try {
+    await H.goto(url + SIG); await C.goto(url + SIG); await H.waitForTimeout(1500);
+    await H.click('#host-coop');
+    await H.waitForFunction(() => /^[A-Z]{5}$/.test(document.getElementById('coop-code').textContent), null, { timeout: 15000 });
+    const code = await H.textContent('#coop-code');
+    await C.click('#join-coop'); await C.fill('#coop-code-in', code); await C.click('#coop-join-go');
+    await H.waitForFunction(() => document.getElementById('coop-players').children.length >= 2, null, { timeout: 20000 });
+    await sleep(800);
+    // lobby: the host's class is taken for the client; picking it is refused; Keeper works
+    await C.evaluate(() => __game.coopClass('lamplighter')); await sleep(600);
+    const dup = await H.evaluate(() => __game.lobby().map((p) => p.cls || null));
+    assert(dup.filter((c) => c === 'lamplighter').length <= 1, `two players got the same class: ${dup}`);
+    await C.click('#cp-coop .cp[data-cls="keeper"]'); await sleep(800);
+    const lobby = await H.evaluate(() => __game.lobby().map((p) => p.cls));
+    assert(lobby.includes('keeper'), `client could not pick Keeper: ${lobby}`);
+    log(`lobby ${JSON.stringify(lobby)}`);
+    await H.evaluate(() => { document.getElementById('seed').value = '5'; });
+    await H.click('#coop-start');
+    await C.waitForFunction(() => __game.state.phase === 'walk', null, { timeout: 15000 });
+    await sleep(2000);
+    await H.evaluate(() => __game.god(true));
+    const hh = await H.evaluate(() => __game.state.hearth);
+    // shared bar: embers the client collects fill the bar on both screens
+    await H.evaluate((h) => __game.teleport(h.x + 8, h.z + 8), hh);
+    const before = await H.evaluate(() => __game.bar());
+    await H.evaluate((h) => __game.spawnEmbers(h.x - 6, h.z - 6, 2), hh);
+    await sleep(1800);
+    const ems = await H.evaluate(() => __game.barEmbers());
+    for (const e of ems) { await Promise.all([C.evaluate((e) => __game.teleport(e.x, e.z), e), H.evaluate((e) => __game.teleportPlayer(1, e.x, e.z), e)]); await sleep(700); }
+    await sleep(800);
+    const hostBar = await H.evaluate(() => __game.bar()), clientBar = await C.evaluate(() => __game.bar());
+    log(`bar ${JSON.stringify(before)} -> host ${JSON.stringify(hostBar)}, client ${JSON.stringify(clientBar)}`);
+    assert(JSON.stringify(hostBar) !== JSON.stringify(before), 'client ember pickup did not fill the shared bar');
+    // a full bar deals both players, with no card in both hands
+    await H.evaluate(() => __game.fillBar()); await sleep(1200);
+    const offers = await H.evaluate(() => [__game.offers(0), __game.offers(1)]);
+    const o0 = (offers[0].offers[0] || []), o1 = (offers[1].offers[0] || []);
+    assert(o0.length && o1.length, `both players should be offered cards: ${JSON.stringify(offers)}`);
+    assert(!o0.some((x) => o1.includes(x)), `offers overlap: ${o0} / ${o1}`);
+    // a client's ability shows on the host (client as Lamplighter throws a Flare)
+    await H.evaluate(() => { __game.qaSetClass(1, 'lamplighter'); __game.qaSetClass(0, 'keeper'); }); await sleep(1200);
+    const spot = await H.evaluate(() => { const L = __game.streetLampInfo(), h = __game.state.hearth; const l = L.filter((q) => !q.lit && Math.hypot(q.x - h.x, q.z - h.z) > 30).sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z))[0]; return { x: l.x + 2, z: l.z + 2 }; });
+    await Promise.all([C.evaluate((s) => { __game.teleport(s.x, s.z); __game.lookAt(s.x + 6, s.z, -0.2); }, spot), H.evaluate((s) => __game.teleportPlayer(1, s.x, s.z), spot)]);
+    await sleep(1500);
+    await C.evaluate(() => __game.ability(0)); await sleep(1000);
+    const flares = await H.evaluate(() => __game.flares());
+    assert(flares.length > 0, 'the host does not see the client\'s Flare');
+    // a client's jump shows on the host
+    await C.evaluate(() => __game.jump());
+    let maxY = 0; for (let i = 0; i < 8; i++) { await sleep(90); maxY = Math.max(maxY, await H.evaluate(() => __game.playerY(1))); }
+    await C.evaluate(() => __game.hold(null));
+    assert(maxY > 0.2, `client jump not seen on the host (max y ${maxY})`);
+    log(`offers ok, flare seen, jump ${maxY.toFixed(2)} m`);
+    const errs = [...H.errs.map((e) => 'host ' + e), ...C.errs.map((e) => 'client ' + e)].filter((e) => !/peer|WebSocket|ERR_/i.test(e));
+    assert(errs.length === 0, errs.join(' | '));
+  } finally {
+    await H.close(); await C.close(); await sig.close();
+  }
+};

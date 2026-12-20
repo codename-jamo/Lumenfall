@@ -60,3 +60,7 @@ desktop.ini
 
 # Claude Code per-machine settings
 .claude/settings.local.json
+
+# probe test tooling
+probe/node_modules/
+probe/tests/out/
