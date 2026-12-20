@@ -399,3 +399,21 @@ window.__gallery = {
     return rows;
   },
 };
+
+// ------------------------------------------------------------------ feedback: a pre-filled GitHub issue (like the game's)
+const fb = document.getElementById('fb');
+fb.addEventListener('click', () => {
+  const looking = label.textContent || '';
+  const body = [
+    `**Looking at:** ${looking}`, '',
+    '**What looks good?**', '', '', '',
+    '**What looks odd, silly or wrong? (which model, which pose)**', '', '', '',
+    '**Can you tell the four classes apart at a glance, and from far away?**', '', '', '',
+    '**Do the Murk creatures look creepy enough? Which one is best, which one is weakest?**', '', '', '',
+    '<details><summary>Gallery info (added automatically)</summary>', '', '```',
+    `Page: model gallery`, `View: ${looking}`, `Screen: ${innerWidth}x${innerHeight}`, `User agent: ${navigator.userAgent}`,
+    '```', '</details>',
+  ].join('\n');
+  const q = new URLSearchParams({ labels: 'feedback', title: `Model gallery feedback: ${looking.split(' · ')[1] || 'models'}`, body });
+  fb.href = 'https://github.com/codename-jamo/Lumenfall/issues/new?' + q.toString();
+});
