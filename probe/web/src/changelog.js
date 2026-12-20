@@ -3,6 +3,12 @@
 // Write for players: what changed and what it means for them, a line each.
 export const CHANGELOG = [
   {
+    v: 'v8.6', date: '2026-12-20', title: 'Cards ready',
+    notes: [
+      'A full ember bar is easier to notice: a louder rising chime with a bell, a warm flash on the screen, and a reminder if you are out of the light.',
+    ],
+  },
+  {
     v: 'v8.5', date: '2026-12-20', title: 'Easier to read',
     notes: [
       'Solo: a new hand of cards pauses the night until you pick one (or press X for later). The cards show large in the middle of the screen with their full text.',
