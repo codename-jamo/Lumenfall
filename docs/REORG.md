@@ -28,7 +28,7 @@ without a browser, much faster), and visual work (the v9 models) can't change ga
    `npm run test:coop`), golden baseline, feature flags (`src/flags.js`). Two determinism fixes were needed for the
    golden test: `G.time` restarts at 0 each run (it carried the title-screen time into Hearth flicker, a rule input),
    and the render path no longer rebuilds the gameplay light list between sim steps (`uploadLights`).
-1. **Folders (lead, mechanical):** `git mv` files into the folders above and fix import paths. No code changes.
+1. **Folders (lead, mechanical, done):** `git mv` files into the folders above and fix import paths; `util.js` split into `core/math.js` (RNG, hashing, math) and `view/geom.js` (three.js helpers). Mixed files sit where their rules part stays (`rules/world.js`, `rules/lamps.js`...) until step 2 moves their drawing code out.
 2. **Splits (parallel agents, one worktree each; each owns its files):**
    - **A, enemies:** `enemies.js` → `rules/enemies/*` + `view/enemyView.js`.
    - **B, classes and player:** `abilities.js`, `tinker.js`, `player.js` → `rules/classes/*`, `rules/player.js`, `view/viewmodel.js`.
