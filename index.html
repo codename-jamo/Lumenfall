@@ -86,6 +86,7 @@
     <button class="btn ghost" id="open-ledger">The Ledger <small id="ledger-count"></small></button>
   </div>
   <button class="btn ghost mini" id="replay-tut" type="button">Replay tutorial</button>
+  <button class="btn ghost mini" id="open-news" type="button">What&rsquo;s new</button>
   <a class="btn ghost mini feedback" id="fb-title" href="https://github.com/codename-jamo/Lumenfall/issues/new?labels=feedback" target="_blank" rel="noopener">Send feedback</a>
   <div id="pacts" class="hidden">
     <div class="pact-head caps">Murk Pacts <span id="pact-level"></span></div>
@@ -165,6 +166,13 @@
   <p class="small coop-note">The host&rsquo;s browser runs the night; you connect to each other directly (peer-to-peer). Each of you carries your own lamps;
     the chain is shared. At 0 oil you gutter: a teammate holds E on you to revive you. Some networks block direct connections:
     if joining fails, try another network (a phone hotspot often works).</p>
+</div>
+
+<div id="news" class="screen hidden">
+  <h2>WHAT&rsquo;S NEW</h2>
+  <div class="sub caps" id="news-sub"></div>
+  <div id="news-list"></div>
+  <div><button class="btn" id="close-news" type="button">Back</button></div>
 </div>
 
 <div id="ledger" class="screen hidden">
