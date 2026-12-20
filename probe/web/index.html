@@ -73,6 +73,7 @@
     <span>Seed</span><span><input type="text" id="seed" maxlength="12"> <button class="btn ghost" id="reseed">New</button></span>
     <span>Kill rule</span><span class="seg" id="killrule"><button data-v="beam" class="on">Beam sears</button><button data-v="overlap">Overlap only</button></span>
     <span>Volume</span><span><input type="range" id="vol-title" class="vol" min="0" max="1" step="0.05" value="0.8" aria-label="Volume"></span>
+    <span>Music</span><span><input type="range" id="mus-title" class="musvol" min="0" max="1" step="0.05" value="0.6" aria-label="Music volume"></span>
   </div>
   <div class="classpick" id="cp-title"></div>
   <button class="btn" id="start">Play solo</button>
@@ -107,6 +108,7 @@
     <span>Kill rule</span><span class="seg" id="killrule2"><button data-v="beam">Beam sears</button><button data-v="overlap">Overlap only</button></span>
     <span>Look speed</span><span><input type="range" id="sens" min="0.3" max="2.5" step="0.1" value="1"></span>
     <span>Volume</span><span><input type="range" id="vol" class="vol" min="0" max="1" step="0.05" value="0.8"></span>
+    <span>Music</span><span><input type="range" id="mus" class="musvol" min="0" max="1" step="0.05" value="0.6" aria-label="Music volume"></span>
     <span>Map turns with you</span><span class="seg" id="maprot"><button data-v="off" class="on">Off</button><button data-v="on">On</button></span>
   </div>
   <div class="row"><button class="btn" id="resume">Resume</button>
@@ -157,7 +159,8 @@
   <div id="coop-error" class="coop-error hidden"></div>
   <div id="coop-players"></div>
   <div class="classpick" id="cp-coop"></div>
-  <div class="opts"><span>Volume</span><span><input type="range" id="vol-coop" class="vol" min="0" max="1" step="0.05" value="0.8" aria-label="Volume"></span></div>
+  <div class="opts"><span>Volume</span><span><input type="range" id="vol-coop" class="vol" min="0" max="1" step="0.05" value="0.8" aria-label="Volume"></span>
+    <span>Music</span><span><input type="range" id="mus-coop" class="musvol" min="0" max="1" step="0.05" value="0.6" aria-label="Music volume"></span></div>
   <div><button class="btn hidden" id="coop-start" type="button">Start the night</button> <button class="btn ghost" id="coop-back" type="button">Back</button></div>
   <p class="small coop-note">The host&rsquo;s browser runs the night; you connect to each other directly (peer-to-peer). Each of you carries your own lamps;
     the chain is shared. At 0 oil you gutter: a teammate holds E on you to revive you. Some networks block direct connections:

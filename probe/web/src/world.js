@@ -10,6 +10,10 @@ import * as THREE from 'three';
 import { makeRng, hashSeed, paint, merge, PartList, place } from './util.js';
 import { groundMaterial, wallMaterial, glassMaterial } from './shaders.js';
 import { DATA } from './data.js';
+// art3: house / prop / skyline builders (look only)
+import { buildRoof, windowTrim, paneId, doorLantern } from './houseModels.js';
+import { streetLampModel, hearthModel, beaconModel, lighthouseModel, streetDressing } from './props.js';
+import { buildSkyline, buildSmog, buildSmoke } from './skyline.js';
 
 const FAMILIES = ['Pell', 'Harrow', 'Marsh', 'Quill', 'Thorne', 'Ashby', 'Vane', 'Coyle', 'Brindle', 'Locke', 'Moth',
   'Fenwick', 'Grail', 'Hobb', 'Sallow', 'Tindall', 'Wren', 'Bligh', 'Crane', 'Dunmore', 'Ember', 'Kettle', 'Lark', 'Oakes',
@@ -324,6 +328,7 @@ function buildMeshes(world, rng) {
   const glass = new PartList();
   const boarded = [];
   const glassPart = (g, state, seed) => { g = paint(g, 'aState', [state]); g = paint(g, 'aSeed', [seed]); return g; };
+  const deco = { smoke: [] }; // art3: chimney tops for the smoke plumes
 
   for (const b of world.buildings) {
     const { x, z, rot, w, d, h } = b;
@@ -331,18 +336,7 @@ function buildMeshes(world, rng) {
     if (b.overhang && h > 6) {
       const up = box(w + 0.2, h - 3.2, d + 0.6); place(up, x, 3.2 + (h - 3.2) / 2, z, rot); walls.push(up);
     }
-    if (b.roof === 'gable') {
-      const rh = rng.range(2.2, 3.6);
-      const r = gable(w + 0.4, d + 0.9, rh); place(r, x, h, z, rot); walls.push(r);
-    } else {
-      const par = box(w + 0.3, 0.6, d + 0.3); place(par, x, h + 0.3, z, rot); walls.push(par);
-    }
-    for (let c = 0; c < b.chimneys; c++) {
-      const lx = rng.range(-w / 2 + 0.8, w / 2 - 0.8), lz = rng.range(-d / 4, d / 4);
-      const ch = box(0.7, 2.6, 0.7);
-      const cs = Math.cos(rot), sn = Math.sin(rot);
-      place(ch, x + lx * cs + lz * sn, h + 2.2, z - lx * sn + lz * cs, rot); walls.push(ch);
-    }
+    buildRoof(b, rng, walls, deco); // art3: varied rooflines + chimneys (same rng draws as before)
     if (b.kind === 'back' && rng() < 0.5) continue;
     const cs = Math.cos(rot), sn = Math.sin(rot);
     const front = d / 2 + (b.overhang ? 0.33 : 0) + 0.03;
@@ -357,16 +351,16 @@ function buildMeshes(world, rng) {
         if (fl === 0 && b.savable && Math.abs(lx) < w / cols * 0.6) continue; // door spot
         if (fl === 0 && !b.savable && c === Math.floor(cols / 2)) continue;
         const fz = fl === 0 ? frontGround : front;
-        const q = quad(0.95, fl === 0 ? 1.15 : 1.3);
+        const q = paneId(quad(0.95, fl === 0 ? 1.15 : 1.3), b, parts.length); // art3: pane id in uv.x
         place(q, x + lx * cs + fz * sn, y, z - lx * sn + fz * cs, rot);
         parts.push(q);
+        windowTrim(walls, b, lx, y, fz, fl === 0 ? 1.15 : 1.3); // art3: sill + lintel
       }
     }
     if (b.savable) {
       const door = quad(1.25, 2.25); place(door, x + frontGround * sn, 1.12, z + frontGround * cs, rot);
-      const dl = box(0.32, 0.45, 0.32); const lx = 1.0, lz = frontGround + 0.25;
-      place(dl, x + lx * cs + lz * sn, 2.45, z - lx * sn + lz * cs, rot);
-      const arm = box(0.06, 0.06, 0.4); place(arm, x + lx * cs + (frontGround + 0.1) * sn, 2.75, z - lx * sn + (frontGround + 0.1) * cs, rot); walls.push(arm);
+      const lx = 1.0, lz = frontGround + 0.25;
+      const dl = doorLantern(walls, b, frontGround, lx, lz); // art3: door frame, canopy, step + bracketed lantern
       const doorG = glassPart(door, 6, 0);
       const winG = parts.length ? merge(parts).geometry : null;
       const all = [glassPart(dl, 0, rng())];
@@ -390,27 +384,12 @@ function buildMeshes(world, rng) {
   if (boarded.length) glass.add(glassPart(merge(boarded).geometry, 3, 0));
 
   // street lamp posts
-  for (const l of world.streetLamps) {
-    const post = new THREE.CylinderGeometry(0.06, 0.09, 3.2, 6).toNonIndexed(); place(post, l.x, 1.6, l.z); walls.push(post);
-    const base = box(0.32, 0.5, 0.32); place(base, l.x, 0.25, l.z); walls.push(base);
-    const cap = new THREE.ConeGeometry(0.34, 0.35, 4).toNonIndexed(); place(cap, l.x, 3.82, l.z, Math.PI / 4); walls.push(cap);
-    const bot = box(0.3, 0.08, 0.3); place(bot, l.x, 3.2, l.z); walls.push(bot);
-    const head = box(0.28, 0.42, 0.28); place(head, l.x, 3.45, l.z);
-    l.part = glass.add(glassPart(head, 5, rng()));
-  }
+  for (const l of world.streetLamps) l.part = glass.add(glassPart(streetLampModel(l, walls), 5, rng())); // art3: gaslamp posts
 
   // the Hearth: a great iron brazier on a stepped plinth
   {
     const H = world.hearth;
-    const st1 = new THREE.CylinderGeometry(2.4, 2.6, 0.35, 10).toNonIndexed(); place(st1, H.x, 0.17, H.z); walls.push(st1);
-    const st2 = new THREE.CylinderGeometry(1.7, 1.9, 0.6, 10).toNonIndexed(); place(st2, H.x, 0.65, H.z); walls.push(st2);
-    for (let i = 0; i < 3; i++) {
-      const a = i * Math.PI * 2 / 3;
-      const leg = box(0.16, 1.6, 0.16); place(leg, H.x + Math.sin(a) * 0.9, 1.7, H.z + Math.cos(a) * 0.9, a, 1, 1, 1, 0.15); walls.push(leg);
-    }
-    const bowl = new THREE.CylinderGeometry(1.5, 0.8, 0.7, 10).toNonIndexed(); place(bowl, H.x, 2.6, H.z); walls.push(bowl);
-    const flame = new THREE.ConeGeometry(0.85, 1.5, 7).toNonIndexed(); place(flame, H.x, 3.65, H.z);
-    H.part = glass.add(glassPart(flame, 4, 0.2));
+    H.part = glass.add(glassPart(merge(hearthModel(H, walls)).geometry, 4, 0.2)); // art3: crowned brazier
   }
   // plaza fountain
   if (world.fountain) {
@@ -426,6 +405,7 @@ function buildMeshes(world, rng) {
     water.rotation.x = -Math.PI / 2; water.position.set((w.x0 + w.x1) / 2, 0.03, (w.z0 + w.z1) / 2);
     group.add(water);
   }
+  streetDressing(world, walls); // art3: kerbs, canal railings, bridge arches, square bollards
   for (const bi of world.bridges) {
     const z0 = world.canalLine * world.pitch, z1 = z0 + world.S;
     for (const xx of [bi * world.pitch + 0.15, bi * world.pitch + world.S - 0.15]) {
@@ -437,14 +417,10 @@ function buildMeshes(world, rng) {
   // beacon / lighthouse
   const B = world.beacon;
   if (world.isHarbour) {
-    const tower = new THREE.CylinderGeometry(1.7, 2.4, 15, 12).toNonIndexed(); place(tower, B.x, 7.5, B.z); walls.push(tower);
-    for (let i = 0; i < 3; i++) { const band = new THREE.CylinderGeometry(2.3 - i * 0.22, 2.35 - i * 0.22, 0.6, 12).toNonIndexed(); place(band, B.x, 3 + i * 4, B.z); walls.push(band); }
-    const gallery = new THREE.CylinderGeometry(2.4, 2.4, 0.3, 12).toNonIndexed(); place(gallery, B.x, 15.1, B.z); walls.push(gallery);
-    const roof = new THREE.ConeGeometry(1.8, 1.8, 12).toNonIndexed(); place(roof, B.x, 18.4, B.z); walls.push(roof);
-    const lampRoom = new THREE.CylinderGeometry(1.4, 1.4, 2.2, 12).toNonIndexed(); place(lampRoom, B.x, 16.4, B.z);
-    B.part = glass.add(glassPart(lampRoom, 5, 0.3));
-    const door = quad(1.3, 2.3); place(door, B.x, 1.15, B.z - 2.25, Math.PI);
-    glass.add(glassPart(door, 6, 0));
+    const LH = lighthouseModel(B, walls); // art3: gallery, mullions, vane, tower windows
+    B.part = glass.add(glassPart(LH.lamp, 5, 0.3));
+    glass.add(glassPart(LH.door, 6, 0));
+    glass.add(glassPart(merge(LH.windows).geometry, 3, 0));
     const sea = new THREE.Mesh(new THREE.PlaneGeometry(world.E + 260, 140), new THREE.MeshBasicMaterial({ color: 0x050d10 }));
     sea.rotation.x = -Math.PI / 2;
     sea.position.set(world.E / 2, 0.02, world.E + 70.5);
@@ -453,14 +429,7 @@ function buildMeshes(world, rng) {
     // sea wall along the north edge
     for (let x = 1.3; x < world.E; x += 2.8) { const bl = box(2.6, 0.9, 0.6); place(bl, x, 0.45, world.E + 0.3); walls.push(bl); }
   } else {
-    const plinth = new THREE.CylinderGeometry(1.25, 1.45, 1.1, 8).toNonIndexed(); place(plinth, B.x, 0.55, B.z); walls.push(plinth);
-    for (let i = 0; i < 4; i++) {
-      const a = i * Math.PI / 2 + Math.PI / 4;
-      const leg = box(0.12, 2.6, 0.12); place(leg, B.x + Math.sin(a) * 0.8, 2.3, B.z + Math.cos(a) * 0.8, a, 1, 1, 1, 0.12 * (i % 2 ? 1 : -1)); walls.push(leg);
-    }
-    const bowl = new THREE.CylinderGeometry(1.0, 0.6, 0.5, 8).toNonIndexed(); place(bowl, B.x, 3.6, B.z); walls.push(bowl);
-    const flame = new THREE.CylinderGeometry(0.55, 0.75, 1.1, 8).toNonIndexed(); place(flame, B.x, 4.35, B.z);
-    B.part = glass.add(glassPart(flame, 5, 0.6));
+    B.part = glass.add(glassPart(beaconModel(B, walls), 5, 0.6)); // art3: caged fire basket
   }
 
   const wallMesh = new THREE.Mesh(merge(walls).geometry, wallMaterial());
@@ -474,6 +443,8 @@ function buildMeshes(world, rng) {
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(world.E / 2, 0, world.E / 2);
   group.add(ground);
+  // art3: city beyond the district, drifting smog bands, chimney smoke (3 draw calls)
+  group.add(buildSkyline(world), buildSmog(world), buildSmoke(world, deco.smoke));
   world.group = group;
 }
 
