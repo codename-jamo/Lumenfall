@@ -22,6 +22,7 @@
 // houseSaved, dawn, relink chimes are all C/G major); dark pulls it toward A phrygian (the Bb rub). Brightness also rises
 // with reclaimed ground and the night number.
 
+const AMB = { warmUp: 20, warmDown: 28, dread: 9 }; // v8.4 ambient pacing (seconds)
 const LOOK = 0.25;           // s scheduled ahead
 const MAX_VOICES = 44;
 const VOL_DEFAULT = 0.6;
@@ -320,12 +321,12 @@ function conduct(s) {
   if (s.inCut) wT *= 0.5;
   if (s.hearthD < 12) wT = Math.min(1, wT + 0.35 * (1 - s.hearthD / 12));
   if (!s.alive) wT = 0;
-  M.w += (wT - M.w) * Math.min(1, dt / (wT > M.w ? 2.0 : 3.5));
+  M.w += (wT - M.w) * Math.min(1, dt / (wT > M.w ? AMB.warmUp : AMB.warmDown)); // v8.4: slow ambient mood, not a light switch
   const danger = clamp01(s.near / 5) * 0.6 + (1 - s.oil) * 0.4;
-  const dT = clamp01((1 - M.w) * 0.75 + danger * 0.4);
-  M.dread += (dT - M.dread) * Math.min(1, dt / 2.5);
+  const dT = clamp01(0.3 + (1 - M.w) * 0.45 + danger * 0.35);
+  M.dread += (dT - M.dread) * Math.min(1, dt / AMB.dread);
   const prog = clamp01(s.reclaimed * 1.4) * 0.6 + Math.min(2, s.night) * 0.2;          // a run brightens slowly
-  M.bright = clamp01(0.12 + 0.5 * M.w + 0.25 * prog - 0.25 * danger);
+  M.bright = clamp01(0.05 + 0.3 * M.w + 0.25 * prog - 0.2 * danger);
   const tempo = 1 + 0.08 * prog;
   const w = M.w, d = M.dread, b = M.bright;
 
@@ -341,14 +342,14 @@ function conduct(s) {
   if (mode === 'title') { Object.assign(L, { drone: 0.2, pad: 0.75, keys: 1, glass: 0.6, bell: 0.7 }); padCut = 1400; }
   else if (mode === 'walk') {
     const tn = M.tension;
-    L.drone = ((0.35 + 0.65 * d) * (1 - 0.3 * tn) + 0.3 * tn) * 0.7;
-    L.pad = (0.15 + 0.85 * w) * (1 - 0.5 * tn);
-    L.keys = (0.25 + 0.75 * w) * (1 - 0.6 * tn);
-    L.glass = 0.35 + 0.5 * d;
+    L.drone = ((0.55 + 0.45 * d) * (1 - 0.3 * tn) + 0.3 * tn) * 0.75;
+    L.pad = (0.35 + 0.45 * w) * (1 - 0.5 * tn);
+    L.keys = (0.15 + 0.35 * w) * (1 - 0.6 * tn);
+    L.glass = 0.5 + 0.4 * d;
     L.bell = 0.5;
     L.perc = Math.max(clamp01(d * 1.3 - 0.25) * (0.5 + 0.5 * (1 - s.oil)) * (s.oil < 0.3 ? 0.6 : 1), tn);
     L.pluck = tn;
-    droneCut = 260 + 520 * d + 300 * tn;  // open enough that the drone's reedy harmonics carry on small speakers
+    droneCut = 260 + 520 * d + 300 * tn; padCut = 380 + 900 * b;  // open enough that the drone's reedy harmonics carry on small speakers
     if (s.hush) gateT = 0;
     if (!s.alive) gateT = 0.4;
   } else if (mode === 'stand') { const p = s.beacon; Object.assign(L, { drone: 0.5, pad: 0.6 + 0.4 * p, keys: 0.6 + 0.4 * p, glass: 0.5 + 0.5 * p, bell: 0.4, perc: 0.3 + 0.5 * p, pluck: 0.25 + 0.6 * p }); padCut = 700 + 1800 * p; droneCut = 250 + 500 * p; }
@@ -410,8 +411,8 @@ function title(now, horizon) {
 function walk(now, horizon, s, w, d, b, tempo) {
   const r = M.rng;
   if (M.chordEnd <= horizon) {
-    const t = Math.max(now, M.chordEnd), dur = (7 + r() * 5) / tempo;
-    const name = M.tension > 0.3 ? (M.chord === 'Am7' ? 'Bbmaj' : 'Am7') : pickChord(b, M.chord);
+    const t = Math.max(now, M.chordEnd), dur = (14 + r() * 8) / tempo;
+    const name = M.tension > 0.3 ? (M.chord === 'Am7' ? 'Bbmaj' : 'Am7') : pickChord(Math.min(b, 0.55), M.chord);
     schedChord(name, t, dur, 0.033, 4 + 14 * d);
     M.chordEnd = t + dur;
   }
@@ -419,36 +420,36 @@ function walk(now, horizon, s, w, d, b, tempo) {
   if (M.motifT <= horizon) {
     const t = Math.max(now, M.motifT);
     if (M.phrase <= 0) {
-      M.phrase = 3 + Math.floor(r() * (2 + 3 * w));
-      M.motifT = t + lerp(9, 3, w) * (0.6 + 0.8 * r()) / tempo; // rest
-      if (w > 0.6 && r() < 0.28) { // a fragment of the theme in reclaimed light
+      M.phrase = 2 + Math.floor(r() * (1 + 2 * w));
+      M.motifT = t + lerp(16, 9, w) * (0.7 + 0.8 * r()) / tempo; // rest (v8.4: long, ambient)
+      if (w > 0.75 && r() < 0.12) { // a fragment of the theme in reclaimed light
         const beat = 0.6 / tempo; let x = M.motifT;
         const up = b > 0.7 ? 12 : 0;
         for (const [mid, len] of THEME.slice(0, 4 + Math.floor(r() * 3))) { const xx = x; q(xx, () => keyNote(mid + up, xx, 0.07)); x += len * beat; }
         M.motifT = x + 3 + r() * 4;
       }
     } else {
-      const dark = r() > w;
+      const dark = r() > w * 0.6;
       const lo = dark ? 57 : 64, hi = dark ? 72 : 84;
       M.mel = Math.max(lo, Math.min(hi, nextMel(M.mel, lo, hi, M.chord, b)));
-      if (dark) glassNote(M.mel, t, 1.6 + r() * 1.6, 0.05, M.lay.glass, r() < 0.2 * d ? M.mel - 1 : 0);
+      if (dark) glassNote(M.mel, t, 2.2 + r() * 2.4, 0.05, M.lay.glass, r() < 0.45 * d ? M.mel - 1 : 0); // the Bb rub: uneasy
       else keyNote(M.mel, t, 0.07, M.lay.keys, (r() * 2 - 1) * 22 * d);
       M.phrase--;
-      M.motifT = t + (dark ? 1.4 + r() * 1.8 : [0.45, 0.6, 0.9, 1.2][Math.floor(r() * 4)]) / tempo;
+      M.motifT = t + (dark ? 2.2 + r() * 2.6 : [0.9, 1.2, 1.6, 2.0][Math.floor(r() * 4)]) / tempo;
     }
   }
   // distant bells: rarer in the dark, toll lower
   if (M.bellT <= horizon) {
     const t = Math.max(now, M.bellT);
-    if (M.bellT > 0) bellNote(d > 0.6 ? 41 : 45 + (r() < 0.5 ? 7 : 0), t, 0.035 + 0.02 * w);
-    M.bellT = t + 14 + r() * 22;
+    if (M.bellT > 0) { bellNote(r() < 0.6 ? 41 : 46, t, 0.04); if (r() < 0.3) bellNote(41, t + 2.8, 0.025); }
+    M.bellT = t + 10 + r() * 16;
   }
   // the low pulse in the dark: tightens as oil falls
   if (M.pulseT <= horizon) {
     const t = Math.max(now, M.pulseT), gap = lerp(0.85, 2.6, s.oil) / (1 + 0.15 * clamp01(s.near / 4));
     // a muffled timpani on A2, kept above the lantern's heartbeat (audio.js, 62->40 Hz) so it never masks it
     const hb = s.oil < 0.3 ? 0.55 : 1;
-    if (M.tension < 0.2 && d > 0.3) { thump(t, 0.13 * hb, 112, 104, 0.9, M.lay.perc, 0.35); if (s.oil < 0.45 && r() < 0.35) thump(t + gap * 0.5, 0.05 * hb, 112, 104, 0.6, M.lay.perc, 0.3); }
+    if (M.tension < 0.2 && s.oil < 0.45) { thump(t, 0.13 * hb, 112, 104, 0.9, M.lay.perc, 0.35); if (s.oil < 0.45 && r() < 0.35) thump(t + gap * 0.5, 0.05 * hb, 112, 104, 0.6, M.lay.perc, 0.3); }
     M.pulseT = t + gap;
   }
 }
