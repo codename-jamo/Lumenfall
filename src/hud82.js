@@ -32,12 +32,21 @@ function build(G) {
   addEventListener('blur', () => { G.tabHeld = false; });
 }
 
-let keyBar = '', keyTray = '', keyAb = '', keyOv = '';
+let keyBar = '', keyTray = '', keyAb = '', keyOv = '', lastPicks = null;
 export function updateHud82(G, dt) {
   build(G);
   const P = G.local || G.player, playing = !!G.world && ['walk', 'stand', 'boss', 'bossIntro'].includes(G.phase) && !$('hud').classList.contains('hidden');
   const hide = !playing || (G.ui && G.ui.hudMode === 2);
   document.body.style.setProperty('--cls', classOf(P).color);
+  // ---- v8.6: the bar just filled (host or client): a warm flash, and a nudge if you're out of the light
+  if (G.barPicks !== lastPicks) {
+    if (lastPicks !== null && G.barPicks > lastPicks && playing && G.ui) {
+      const gl = document.getElementById('cardglow') || (() => { const d = document.createElement('div'); d.id = 'cardglow'; document.body.appendChild(d); return d; })();
+      gl.classList.remove('on'); void gl.offsetWidth; gl.classList.add('on');
+      if (!((P.connLevel || 0) >= 1)) G.ui.toast('Cards ready: step into the light to choose', 'good');
+    }
+    lastPicks = G.barPicks ?? null;
+  }
   // ---- ember bar
   $('emberbar').classList.toggle('hidden', hide || !G.bar);
   if (!hide && G.bar) {

@@ -558,7 +558,13 @@ export class Audio {
     this.tine(f, 0.05, 0, this.ui, 0.3); void n;
   }
   emberSpawn(x, z) { if (!this.gate('emberSpawn', 0.25)) return; const [g, pan] = this.spatial(x, z, 10); this.T({ f: 1320, to: 1760, dur: 0.25, peak: 0.02 * g + 0.006, pan, verb: 0.4 }); }
-  barFull() { if (!this.gate('barFull', 1)) return; [523, 659, 784, 1047].forEach((f, i) => this.tine(f, 0.06, i * 0.07, this.ui, 0.4)); }
+  // v8.6: the ember bar filled: louder, unmistakable. A rising music-box run, a warm bell under it, a soft whoosh of sparks
+  barFull() {
+    if (!this.ctx || !this.gate('barFull', 1)) return;
+    [523, 659, 784, 1047, 1319].forEach((f, i) => this.tine(f, 0.13, i * 0.065, this.ui, 0.45));
+    this.churchBell(262, 0.07, 0.05, 2.6, this.ui, 0.5);
+    this.Nz({ type: 'bandpass', f: 1800, to: 5200, q: 1.2, dur: 0.55, peak: 0.05, a: 0.08, bus: this.ui, verb: 0.4 });
+  }
   cardTaken() { if (!this.gate('cardTaken', 0.2)) return; this.metal(1047, 0.06, 0.7, 0, [1, 2.0, 3.0], this.ui, 0.3); this.tine(1568, 0.04, 0.08, this.ui); }
   abilityReady() { if (!this.gate('abilityReady', 0.3)) return; this.tine(1760, 0.025, 0, this.ui, 0.2); }
   abilityDenied() { if (!this.gate('abilityDenied', 0.25)) return; this.T({ f: 180, dur: 0.08, type: 'square', peak: 0.03, lp: 900, bus: this.ui }); }

@@ -406,3 +406,8 @@ body.touch #plantlbl { top: 52%; }
 #tray.big .mcard .ico { font-size: 30px; }
 #tray.big .mcard .tx { font-size: 14px; line-height: 1.4; margin: 6px 0; }
 @media (max-width: 760px) { #tray .mcard { width: 140px; font-size: 11px; } #tray.big .mcard { width: 30vw; font-size: 12px; } #tray .mcard:hover { transform: none; } }
+
+/* v8.6 ember bar full: a warm glow around the screen edge for about a second */
+#cardglow { position: fixed; inset: 0; pointer-events: none; opacity: 0; box-shadow: inset 0 0 140px 40px rgba(255, 190, 90, 0.7); z-index: 5; }
+#cardglow.on { animation: cardglow 1.6s ease-out; }
+@keyframes cardglow { 0% { opacity: 0; } 15% { opacity: 1; } 100% { opacity: 0; } }
