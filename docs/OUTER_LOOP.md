@@ -2,6 +2,14 @@
 
 *Design options, 20 Dec 2026. Docs only; nothing in the project was changed.*
 
+## Developer's direction (20 Dec 2026)
+- **City map is the spine (A), made bigger with B and C.** Wanted: a **walkable base** (the Hearth / guild) with things to upgrade that help you, **replacing the Ledger** with permanent upgrades (percentage bonuses are fine), plus ideas from C later.
+- **Traps: one tool among several**, usable in different ways. Details TBD.
+- **Losses costing map ground: undecided.** Lead's suggested default: a loss never erases districts you've won; it only stalls the frontier (and maybe a later "hard mode" adds creep).
+- **Co-op: a shared city rebuilt as a group.** Technical note: with no game server, the shared city has to live somewhere: first in the host's browser save with a copyable "crew save code" others can import; a small online save service later if it gets published.
+- **Goal: publishable** if it feels good and worth it. That means a quality bar, a real name, and testers beyond the two of us.
+- Lead's caution: keep permanent % bonuses modest and capped, and make most base upgrades unlock options (traps, classes, district rewards, Hearth services), so runs don't just get easier over time (the replayability analyst's point).
+
 ## 1. Diagnosis
 
 The run loop is good at one thing: a tense 30–45 minute push from the Hearth into the dark, ending in a reclaimed district and a beacon ignition. Cards, classes and the ember bar give each run its own build. What's missing is **a reason to come back tomorrow**. Right now a run ends, the city resets to black, and the only thing that carries over is the Ledger, a counter of households that unlocks flat stat perks (the Dec 17 review called it "flat perks with a hard end"). Nothing you build lasts. Nothing on the map remembers you. The two things the developer first asked for (Orcs Must Die-style trap defense, and "clear zones, upgrade, expand") only happen *inside* one night, so they never pile up into something you own. Good long-running roguelites give you at least one of three things between runs: **a place that grows** (Hades' House, Dome Keeper's dome), **a map you are slowly winning** (Against the Storm, Darkest Dungeon's estate), or **new options to master** (Slay the Spire unlocks and Ascension, Into the Breach squads). The Lamplighters has none of these yet.
