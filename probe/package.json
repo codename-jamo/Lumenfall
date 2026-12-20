@@ -5,6 +5,8 @@
   "scripts": {
     "serve": "node tests/serve.js",
     "test": "node tests/run.js",
+    "check": "node tools/check-version.js",
+    "deploy": "node tools/deploy.js",
     "test:full": "node tests/run.js --full",
     "test:coop": "node tests/run.js coop",
     "golden:record": "node tests/run.js golden --record && node tests/run.js golden --full --record"
