@@ -1,7 +1,22 @@
 // Patch notes shown in the game ("What's new" on the title screen; opens once by itself after an update).
 // Newest first. When you bump VERSION in data.js, add an entry here with the same version string.
 // Write for players: what changed and what it means for them, a line each.
+import { DATA } from './data.js';
+const TK = DATA.classes.tinkerer.name;   // the 4th class's name lives in one place (data.js)
 export const CHANGELOG = [
+  {
+    v: 'v8.7', date: '2026-12-20', title: `The ${TK}`,
+    notes: [
+      `New class: the ${TK}, the fixer. Cheap repairs: relighting a lamp that was lit earlier tonight costs 10 oil and is 40% faster, restoring an ember is free, and it picks up its own lamps fast.`,
+      'Snap Trap: throw a trap; the first Murk to step on it is pinned in place for a few seconds and hurt. Traps only work in connected Lit light (grey means cold), and pin longer in Blazing light.',
+      'Splice: shoot a brass wire from the chain to a cut-off lamp to reconnect it for a while.',
+      'Decoy Lamp: a clockwork fake lamp that Snuffers, nearby surges and the Lamp-Eater go for first. It bursts when snuffed.',
+      `Two new lamps (the Spring Lamp's steam puff shoves Murk out; the rare Tripwire Post stuns Murk that cross its wire) and five new ${TK} cards.`,
+      `Co-op: 4 players can now each pick a different class.`,
+      'Three new cards for every class: Fleet Boots (faster sprint), Oilskin Tank (more oil) and Wide Lens (a wider beam).',
+      'Co-op: the ember bar needs a little less per extra player, so bigger teams still get plenty of cards.',
+    ],
+  },
   {
     v: 'v8.6.1', date: '2026-12-20', title: 'Sound fix',
     notes: [

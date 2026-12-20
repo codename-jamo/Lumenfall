@@ -289,8 +289,8 @@ input.vol, input.musvol { width: 140px; accent-color: #e6a64a; }
 .version { font-size: 12px; letter-spacing: 0.18em; opacity: 0.55; margin-top: -4px; }
 
 /* v8.2 class pick (title + co-op lobby) */
-.classpick { display: flex; gap: 10px; justify-content: center; margin: 10px auto 12px; flex-wrap: wrap; max-width: 760px; }
-.classpick .cp { flex: 1 1 200px; max-width: 240px; text-align: left; padding: 9px 11px; border: 1.5px solid rgba(230,166,74,0.35); border-radius: 8px;
+.classpick { display: flex; gap: 10px; justify-content: center; margin: 10px auto 12px; flex-wrap: wrap; max-width: 980px; }
+.classpick .cp { flex: 1 1 190px; max-width: 228px; text-align: left; padding: 9px 11px; border: 1.5px solid rgba(230,166,74,0.35); border-radius: 8px;
   background: rgba(10,16,18,0.55); color: #e8d9b0; cursor: pointer; font: inherit; font-size: 12px; line-height: 1.35; }
 .classpick .cp b { font-size: 15px; letter-spacing: 0.06em; display: block; }
 .classpick .cp .role { font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.75; }
@@ -299,7 +299,7 @@ input.vol, input.musvol { width: 140px; accent-color: #e6a64a; }
 .classpick .cp.taken { opacity: 0.38; cursor: not-allowed; }
 .classpick .cp .who { margin-top: 4px; font-size: 11px; color: var(--cc); }
 .coop-p .cl { margin-left: 6px; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; }
-body.touch .classpick .cp { flex-basis: 100%; max-width: none; padding: 6px 9px; }
+body.touch .classpick .cp { flex-basis: calc(50% - 5px); max-width: none; padding: 6px 9px; }
 body.touch .classpick .cp .bl { display: none; }
 
 /* v8.2 HUD: ember bar, card tray, ability slots, team overlay */

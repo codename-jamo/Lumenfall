@@ -7,13 +7,14 @@ import { BLAZING, beamReaches, segmentBlocked } from './light.js';
 import { paint, merge, place } from './util.js';
 import { flareOf } from './chain.js';
 import { lampLv, num, tlv, LAMP_CARD } from './cards.js';
-import { flareLights } from './abilities.js';
+import { flareLights, fxEvent } from './abilities.js';
+import { wirePartner, segDist } from './tinker.js';
 // v8.2 per-level lamp numbers: the owner's level of that lamp's card (cards.js lampLv)
 export const lampNum = (G, lamp, key) => num(LAMP_CARD[lamp.type], key, lampLv(G, lamp));
 void tlv;
 export function lampRing(G, lamp) { return lamp.type === 'long' ? lampNum(G, lamp, 'ring') || 1 : 1; }
 
-const HEAD_COLORS = { hearth: 0xffb070, long: 0xfff0b0, lamp: 0xffe2a0, arc: 0xcfefff, bell: 0xffd27a, furnace: 0xff9a4a, mirror: 0xe8fbff };
+const HEAD_COLORS = { hearth: 0xffb070, long: 0xfff0b0, lamp: 0xffe2a0, arc: 0xcfefff, bell: 0xffd27a, furnace: 0xff9a4a, mirror: 0xe8fbff, spring: 0xffa070, tripwire: 0xff8a5a };
 let postGeo = null, postMat = null;
 const headGeos = {};
 
@@ -31,6 +32,8 @@ function lampMesh(type) {
     if (type === 'bell') g = new THREE.CylinderGeometry(0.12, 0.28, 0.4, 8);
     else if (type === 'furnace') g = new THREE.CylinderGeometry(0.32, 0.2, 0.36, 8);
     else if (type === 'arc') g = new THREE.OctahedronGeometry(0.24);
+    else if (type === 'spring') g = new THREE.CylinderGeometry(0.2, 0.2, 0.34, 8);   // a squat brass boiler
+    else if (type === 'tripwire') g = new THREE.TetrahedronGeometry(0.22);
     else if (type === 'mirror') g = new THREE.BoxGeometry(0.62, 0.62, 0.05).rotateZ(Math.PI / 4); // a diamond pane of polished glass
     else g = new THREE.BoxGeometry(0.24, 0.38, 0.24);
     headGeos[type] = g;
@@ -186,7 +189,74 @@ export function updateLamps(G, dt, view = false) {
         const a = G.fx.rng() * Math.PI * 2, r = G.fx.rng() * lamp.litR * 0.9;
         G.fx.ember(lamp.x + Math.cos(a) * r, 0.1, lamp.z + Math.sin(a) * r, 0, 1.2, 0, 0.3, false);
       }
+    } else if (lamp.type === 'spring') {
+      updateSpring(G, lamp, dt);
+    } else if (lamp.type === 'tripwire') {
+      updateTripwire(G, lamp, T);
     }
+  }
+}
+
+// v8.7 Spring Lamp (Tinkerer): when Murk step into its Lit ring a steam puff shoves every Murk there push m out (no
+// damage), then it recharges for puff s. Spring Lamp III: a Snuffer it puffs loses its snuff progress. Never the boss.
+function updateSpring(G, lamp, dt) {
+  lamp.zapT -= dt;
+  if (lamp.zapT > 0) return;
+  const R = lamp.litR, hit = [];
+  for (const e of G.enemies) {
+    if (e.dead || e.rise < 1 || e.type === 'lampEater' || e.pinUntil > G.time) continue;
+    if ((e.x - lamp.x) ** 2 + (e.z - lamp.z) ** 2 < R * R) hit.push(e);
+  }
+  if (!hit.length) { lamp.zapT = 0.15; return; }
+  lamp.zapT = lampNum(G, lamp, 'puff') || 4;
+  const push = lampNum(G, lamp, 'push') || 4, l3 = lampLv(G, lamp) >= 3;
+  for (const e of hit) {
+    const dx = e.x - lamp.x, dz = e.z - lamp.z, d = Math.hypot(dx, dz) || 0.01;
+    // an impulse decays as v*(1 - 4dt) per step, so it travels about v/4 m: v = push*4 carries it push m
+    const v = push * 4;
+    e.px += dx / d * v; e.pz += dz / d * v; e.vx = e.vz = 0;
+    if (e.state === 'tell' || e.state === 'windup' || e.state === 'lunge') { e.state = 'approach'; e.cd = Math.max(e.cd || 0, 0.8); }
+    if (l3 && e.type === 'snuffer') { e.snuffT = 0; e.announced = false; }
+  }
+  lamp.puffAt = G.time;
+  G.stats.springPuffs = (G.stats.springPuffs || 0) + 1;
+  fxEvent(G, 'spring', lamp.x, lamp.z, lamp.litR);   // drawn here and on every client
+  G.audio.steamHiss && G.audio.steamHiss(lamp.x, lamp.z);
+}
+// white steam rolling out across the Lit ring (host and client draw the same)
+export function springPuffFx(G, lamp) {
+  const fx = G.fx, R = lamp.litR || 4;
+  for (let i = 0; i < 18; i++) {
+    const a = i / 18 * Math.PI * 2 + fx.rng() * 0.3, sp = R * (0.7 + 0.4 * fx.rng());
+    // steam: rolls out across the ring and billows up past head height (so it reads against the dark, not the lit floor)
+    fx.smoke.emit(lamp.x + Math.cos(a) * 0.4, 0.4 + fx.rng() * 0.8, lamp.z + Math.sin(a) * 0.4, Math.cos(a) * sp, 0.9 + fx.rng() * 1.1, Math.sin(a) * sp,
+      0.8 + fx.rng() * 0.3, 0.8, 0.79, 0.77, 0.8, 1.2, 2.8, -0.4);
+    fx.glow.emit(lamp.x + Math.cos(a) * 0.3, 0.6 + fx.rng() * 0.6, lamp.z + Math.sin(a) * 0.3, Math.cos(a) * sp * 0.9, 2 + fx.rng() * 1.5, Math.sin(a) * sp * 0.9,
+      0.5 + fx.rng() * 0.2, 0.8, 0.8, 0.76, 0.3, 0.7, 2.0, 0);
+  }
+  for (let k = 0; k < 6; k++) fx.smoke.emit(lamp.x, 2.6, lamp.z, (fx.rng() - 0.5) * 0.8, 3 + fx.rng() * 2, (fx.rng() - 0.5) * 0.8, 1.1, 0.85, 0.84, 0.82, 0.75, 0.6, 2.6, -1);   // a jet from the boiler head
+  // an expanding white ring on the ground for a moment (drawn by tinker.js drawTinker)
+  (G.puffRings || (G.puffRings = [])).push({ x: lamp.x, z: lamp.z, R, t0: G.time });
+}
+// v8.7 Tripwire Post (Tinkerer): a wire to the owner's nearest other lit lamp within wireRange m. A Murk that crosses
+// it is stunned for stun s and hurt (each Murk at most once every `every` s). Level 3: the wire links the chain (tinker.js).
+function updateTripwire(G, lamp, T) {
+  const o = wirePartner(G, lamp);
+  lamp.wireTo = o; lamp.wireLv = lampLv(G, lamp);
+  if (!o) return;
+  const dmg = lampNum(G, lamp, 'dmg') || 20;
+  for (const e of G.enemies) {
+    if (e.dead || e.rise < 1 || (e.tripT || 0) > G.time) continue;
+    if (segDist(e.x, e.z, lamp.x, lamp.z, o.x, o.z) > T.wireWidth + e.D.radius * 0.5) continue;
+    e.tripT = G.time + T.every;
+    if (e.type !== 'lampEater') {
+      e.stunUntil = Math.max(e.stunUntil || 0, G.time + T.stun);
+      if (['tell', 'lunge', 'windup'].includes(e.state)) e.state = 'approach';
+    }
+    G.damageEnemy(e, dmg, 'trip');
+    G.fx.sparks(e.x, 0.6, e.z, 10, true, 3);
+    G.audio.tripZap && G.audio.tripZap(e.x, e.z);
+    G.stats.trips = (G.stats.trips || 0) + 1;
   }
 }
 
@@ -322,7 +392,7 @@ export function collectHalos(G) {
     }
   }
   for (const l of G.lamps) {
-    const c = l.type === 'arc' ? [0.6, 0.85, 1] : l.type === 'furnace' ? [1, 0.5, 0.2] : l.type === 'mirror' ? [0.85, 0.95, 1] : [1, 0.75, 0.4];
+    const c = l.type === 'arc' ? [0.6, 0.85, 1] : l.type === 'furnace' ? [1, 0.5, 0.2] : l.type === 'mirror' ? [0.85, 0.95, 1] : l.type === 'spring' || l.type === 'tripwire' ? [1, 0.55, 0.32] : [1, 0.75, 0.4];
     const g = l.gutter || 0;
     const fl = (g > 0 ? (1 - 0.5 * g) * (0.7 + 0.3 * Math.sin(t * (14 + 26 * g) + l.x)) : 1) * flareOf(G, l);
     out.push({ x: l.x, y: 2.42, z: l.z, size: (1.8 + 0.1 * Math.sin(t * 9 + l.x)) * fl, r: c[0] * (1 - 0.55 * g), g: c[1], b: c[2] + (1 - c[2]) * 0.6 * g, a: 0.6 * fl });

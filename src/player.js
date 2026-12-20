@@ -9,6 +9,7 @@ import { clamp, radialTexture, lerp } from './util.js';
 import { plantLamp, removeLamp, relightStreetLamp, restoreStreetLamp } from './lamps.js';
 import { lv, pnum, num } from './cards.js';
 import { saveHouse } from './houses.js';
+import { placeTrap } from './tinker.js';
 import { drawStation } from './stations.js';
 
 // state: 'up' | 'down' (co-op: guttering, revivable) | 'out' (co-op: until dawn). alive = state === 'up' (solo: false once snuffed).
@@ -33,6 +34,9 @@ export function glowRadii(P, st) {
 }
 
 export const relightCost = (G) => (G.stats0 && G.stats0.relightCost !== undefined ? G.stats0.relightCost : DATA.streetLamps.relightCost);
+// v8.7 Tinkerer "Handy": a lamp already lit tonight (l.barDone) relights for relitCost oil
+export const relitLamp = (G, l) => !!(l && l.barDone && G.stats0 && G.stats0.relitCost !== null && G.stats0.relitCost !== undefined);
+export const relightCostFor = (G, l) => (relitLamp(G, l) ? Math.min(relightCost(G), G.stats0.relitCost) : relightCost(G));
 
 // v8.2 a lamp type's ring and link reach for player P (Long Lamp levels, Long Thread)
 export function plantRing(G, P, type) {
@@ -51,33 +55,33 @@ function interactCandidates(G) {
       if (!l.dimOnly) continue;
       const d = Math.hypot(l.x - P.x, l.z - P.z);
       if (d >= R) continue;
-      const S = DATA.streetLamps, cost = S.restoreCost, afford = P.oil > cost + 0.5 || G.god;
+      const S = DATA.streetLamps, cost = G.stats0.restoreCost ?? S.restoreCost, afford = P.oil > cost + 0.5 || G.god;
       out.push({ kind: 'restore', obj: l, d, hold: S.restoreHold, afford, cost,
-        label: afford ? `Restore the lamp \u00B7 ${cost} oil` : `Restoring needs ${cost} oil \u00B7 you have ${Math.floor(P.oil)}` });
+        label: afford ? (cost > 0 ? `Restore the lamp \u00B7 ${cost} oil` : 'Restore the lamp \u00B7 free') : `Restoring needs ${cost} oil \u00B7 you have ${Math.floor(P.oil)}` });
       continue;
     }
     const d = Math.hypot(l.x - P.x, l.z - P.z);
     if (d >= R) continue;
     // RELIGHTING COSTS OIL: you need more than the cost (it can't snuff you), paid when the relight completes
-    const cost = relightCost(G), afford = P.oil > cost + 0.5;
+    const cost = relightCostFor(G, l), afford = P.oil > cost + 0.5;
     const why = connectWhy(G, l.x, l.z, DATA.streetLamps.dimRadius * G.stats0.lampRadius + (G.stats0.linkBonus || 0));
     const links = why === 'ok';
     const label = !afford ? `Relighting needs ${cost} oil · you have ${Math.floor(P.oil)}`
       : links ? `Relight the street lamp · ${cost} oil` : why === 'blocked' ? `Relight · ${cost} oil · won’t touch the chain · blocked by a building`
       : `Relight · ${cost} oil · won’t touch the chain (starts cut off)`;
-    out.push({ kind: 'street', obj: l, d, hold: DATA.streetLamps.holdTime, label, afford, cost, links });
+    out.push({ kind: 'street', obj: l, d, hold: DATA.streetLamps.holdTime / (relitLamp(G, l) ? G.stats0.relitSpeed || 1 : 1), label, afford, cost, links });
   }
   // v8.2 pick up one of your own planted lamps (hold E): not with Murk close by
   for (const lamp of G.lamps) {
     if ((lamp.owner || 0) !== (P.id || 0) || !lamp.lit) continue;
     const d = Math.hypot(lamp.x - P.x, lamp.z - P.z);
     if (d >= R) continue;
-    const A = DATA.lamps.pickup;
+    const A = DATA.lamps.pickup, mr = G.stats0.pickupMurk ?? A.murkRange;   // Tinkerer: 0.6 s, Murk as close as 4 m
     let near = Infinity;
     for (const e of G.enemies) if (!e.dead && e.rise >= 0.5) near = Math.min(near, Math.hypot(e.x - lamp.x, e.z - lamp.z));
-    const safe = near > A.murkRange, n = lamp.cutValue || 0;
-    const label = !safe ? `Can’t pick up: Murk within ${A.murkRange} m` : `Pick up your lamp${n > 0 ? ` · it holds ${n} light${n === 1 ? '' : 's'}` : ''}`;
-    out.push({ kind: 'pickup', obj: lamp, d: d + 0.3, hold: A.hold, label, afford: safe });
+    const safe = near > mr, n = lamp.cutValue || 0;
+    const label = !safe ? `Can’t pick up: Murk within ${mr} m` : `Pick up your lamp${n > 0 ? ` · it holds ${n} light${n === 1 ? '' : 's'}` : ''}`;
+    out.push({ kind: 'pickup', obj: lamp, d: d + 0.3, hold: G.stats0.pickupHold ?? A.hold, label, afford: safe });
   }
   for (const h of W.houses) {
     if (h.state !== 'dark') continue;
@@ -283,7 +287,7 @@ export function updatePlayer(G, dt, input) {
       if (I.progress >= 1) {
         I.progress = 0;
         if (cand.kind === 'street') {
-          const cost = relightCost(G);
+          const cost = relightCostFor(G, cand.obj);
           if (P.oil > cost + 0.5 || G.god) {
             if (!G.god) P.oil -= cost;
             G.stats.oilSpent = (G.stats.oilSpent || 0) + cost;
@@ -292,7 +296,7 @@ export function updatePlayer(G, dt, input) {
           } else G.audio.denied();
         }
         else if (cand.kind === 'restore') {
-          const cost = DATA.streetLamps.restoreCost;
+          const cost = st.restoreCost ?? DATA.streetLamps.restoreCost;
           if (cand.obj.lit && cand.obj.dimOnly && (P.oil > cost + 0.5 || G.god)) {
             if (!G.god) P.oil -= cost;
             G.stats.oilSpent = (G.stats.oilSpent || 0) + cost;
@@ -309,7 +313,11 @@ export function updatePlayer(G, dt, input) {
             G.fx.sparks(lamp.x, 2.4, lamp.z, 10, true, 2);
             G.audio.lampPickup && G.audio.lampPickup();
             G.stats.lampsPickedUp = (G.stats.lampsPickedUp || 0) + 1;
-            G.ui.toast(`Lamp picked up (${P.lamps} carried)`, 'good');
+            // Salvage (Tinkerer): oil back; level 3 leaves a free Snap Trap where it stood
+            const so = pnum(P, 'salvage', 'oil');
+            if (so) { P.oil = Math.min(st.maxOil, P.oil + so); G.ui.pulseOil && G.ui.pulseOil(); }
+            if (lv(P, 'salvage') >= 3) { placeTrap(G, P, lamp.x, lamp.z, Math.max(1, lv(P, 'snap_trap'))); G.audio.ratchet && G.audio.ratchet(lamp.x, lamp.z, 2); }
+            G.ui.toast(`Lamp picked up (${P.lamps} carried)${so ? ` \u00B7 Salvage +${so} oil` : ''}`, 'good');
           }
         }
         else if (cand.kind === 'revive') {
