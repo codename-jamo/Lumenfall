@@ -77,7 +77,7 @@ export function startNight(G, idx) {
   G.night = idx;
   const N = DATA.nights[idx];
   G.rng = makeRng(hashSeed(G.seed, 'nightplay', idx));
-  if (G.world) { G.scene.remove(G.world.group); G.world.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); }
+  if (G.world) G.worldView.hide(G.world);
   for (const l of G.lamps.slice()) removeLamp(G, l, 'quiet');
   clearEnemies(G, false);
   G.pendingBursts.length = 0;
@@ -86,7 +86,7 @@ export function startNight(G, idx) {
   buildNav(G.world);
   G.world.reach = checkReachable(G.world);
   if (!G.world.reach.ok) console.warn('district reachability check failed', G.world.reach.unreachable);
-  G.scene.add(G.world.group);
+  G.worldView.show(G.world);
   G.chain = makeChain();
   nightBar(G);
   G.pickups = []; G.hearthLampT = 0;
