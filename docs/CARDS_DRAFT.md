@@ -1,4 +1,17 @@
-# Part 2 draft: cards and starting kits (for the developer to review, 20 Dec 2026)
+# Part 2: cards and starting kits (agreed 20 Dec 2026)
+
+## Decisions (these override the draft below where they differ)
+- **Keys:** abilities on **Q** and **F** (plant lamp stays on right mouse only). **Space = jump** (no longer beam; beam is left mouse). Mouse side buttons as extra ability keys. Touch: two ability buttons + a jump button.
+- **Kits are classes:** one player per kit in co-op. **Abilities are class-only:** each class has exactly 3; you start with one (fixed in the first slot) and the second slot holds one of the other two (picking the third later offers a swap).
+  - Keeper: Oil Flask (start), Mend, **Sanctuary** (new: place a small refill spot for 20 s that refills teammates, paid from your oil; solo: refills you).
+  - Lamplighter: Flare (start), Bridge Lamp, Bell.
+  - Arc-wright: Flash (start), Overcharge, **Shutter** (moved from "any").
+- **Arc-wright gets two more passives** (5 each class): **Ward Coils** (TEAM: lamps you beamed in the last ~20 s shock Snuffers trying to snuff them; level 3: surges that hit them take damage) and **Hunter's Eye** (TEAM: watchers and Snuffers shown on the minimap; level 3: Snuffers outlined through buildings).
+- **Class lamps:** each class plants its own base lamp; lamp cards level it up. Keeper: **Hearth Lamp** (its light refills players to 60% instead of 50%). Lamplighter: **Long Lamp** (bigger ring, links from further). Arc-wright: **Arc Lamp** (zaps Murk, smaller ring). Each class can find one alternative lamp card: Keeper Bell Lamp, Lamplighter Furnace Lamp, Arc-wright Mirror Post. R switches between your two lamps.
+- **Card offers come only from your class's cards plus the "any" cards** (Wide Glass). 3 levels per card.
+- **Picks:** the shared ember bar (~6 a run) plus dawn (2 a run). Dawn keeps the 2/3/4 choices by houses saved.
+
+
 
 Rules recap (from docs/LAMPLIGHTERS.md, "Next: v8 part 2"):
 - One shared team **bar**, filled by grabbing **embers** that drift a few metres into the dark when you light new ground, save a house or advance the beacon. Kills and relights give nothing. About 6 picks a run, plus the dawn pick.
