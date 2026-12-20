@@ -361,3 +361,13 @@ body.touch #tray { left: 50%; transform: translateX(-50%); bottom: auto; top: 18
 body.touch #tray .mcard { width: 112px; padding: 5px 6px; }
 body.touch #tray .mcard .delta { display: none; }
 body.touch #plantlbl { top: 52%; }
+
+/* What's new (patch notes) */
+#news-list { max-width: 640px; width: calc(100% - 32px); max-height: 60vh; overflow-y: auto; text-align: left; margin: 4px auto 16px; padding-right: 6px; }
+.news-entry { border-top: 1px solid rgba(232, 178, 92, 0.25); padding: 10px 2px 6px; opacity: 0.7; }
+.news-entry.fresh, .news-entry:first-child { opacity: 1; }
+.news-entry.fresh .news-head b { color: var(--gold); }
+.news-head { color: #e8d6ac; font-size: 15px; letter-spacing: 0.04em; }
+.news-date { color: #9c8c6a; font-size: 12px; margin-left: 6px; }
+.news-entry ul { margin: 6px 0 0; padding-left: 20px; color: #d8c9a4; font-size: 14px; line-height: 1.45; }
+.news-entry li { margin: 3px 0; }

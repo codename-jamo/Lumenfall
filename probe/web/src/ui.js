@@ -1,6 +1,7 @@
 // DOM overlay: banner, district map (corner + pause), hints (one line at a time), interact ring, lamps, heat arc,
 // surge marker, screens.
 import { DATA, VERSION } from './data.js';
+import { CHANGELOG } from './changelog.js';
 import { LEVEL_NAMES } from './light.js';
 import { stationList } from './stations.js';
 import * as Meta from './meta.js';
@@ -45,10 +46,30 @@ export class UI {
   resetHints() { this.hintShown.clear(); this.persist(); }
   clearHints() { this.hintQ.length = 0; this.hintT = 0; this.hintCur = null; const h = $('hint'); h.style.opacity = 0; }
 
+  // patch notes: open once by itself when a returning player loads a new version (never in test modes)
+  maybeShowNews() {
+    if (this.newsChecked || this.G.testMode) return;
+    this.newsChecked = true;
+    let seen = null;
+    try { seen = localStorage.getItem('lamplighters.seenVersion'); localStorage.setItem('lamplighters.seenVersion', VERSION); } catch (e) { return; }
+    if (seen && seen !== VERSION && CHANGELOG.some((c) => c.v === VERSION)) { this.newsSince = seen; setTimeout(() => { if (!$('title').classList.contains('hidden')) this.screen('news'); else this.newsSince = null; }, 0); }
+  }
+  renderNews() {
+    const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+    const since = this.newsSince; this.newsSince = null;
+    $('news-sub').textContent = since ? `Updated from ${since} to ${VERSION}` : `You are on ${VERSION}`;
+    let fresh = !!since;
+    $('news-list').innerHTML = CHANGELOG.map((c) => {
+      if (c.v === since) fresh = false;
+      return `<div class="news-entry${fresh ? ' fresh' : ''}"><div class="news-head"><b>${esc(c.v)}</b> · ${esc(c.title)} <span class="news-date">${esc(c.date)}</span></div><ul>${c.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul></div>`;
+    }).join('');
+  }
+
   show(id, on = true) { $(id).classList.toggle('hidden', !on); }
   screen(name) {
-    for (const s of ['title', 'pause', 'dawn', 'end', 'ledger', 'coop']) this.show(s, s === name);
-    if (name === 'title') this.renderTitleMeta();
+    for (const s of ['title', 'pause', 'dawn', 'end', 'ledger', 'coop', 'news']) this.show(s, s === name);
+    if (name === 'title') { this.renderTitleMeta(); this.maybeShowNews(); }
+    if (name === 'news') this.renderNews();
     if (name === 'pause') { renderFieldGuide(this.G); this.setMapRotate(this.mapRotate); }
     if (name === 'title' || name === 'pause' || name === 'end') refreshFeedbackLinks(this.G);
     if (name === 'dawn' || name === 'end') { $('toasts').innerHTML = ''; this.clearHints(); }
@@ -327,6 +348,8 @@ export class UI {
     $('daily').addEventListener('click', () => { $('seed').value = Meta.dailySeed(); $('start').click(); });
     $('open-ledger').addEventListener('click', () => { this.renderLedger(); this.screen('ledger'); });
     $('close-ledger').addEventListener('click', () => this.screen('title'));
+    $('open-news').addEventListener('click', () => this.screen('news'));
+    $('close-news').addEventListener('click', () => this.screen('title'));
     $('forget-ledger').addEventListener('click', (e) => {
       const b = e.currentTarget;
       if (b.dataset.armed) { Meta.forget(); delete b.dataset.armed; b.textContent = 'Forget the ledger'; this.renderLedger(); }

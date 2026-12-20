@@ -558,3 +558,7 @@ that kept careful in range. Off by default (knobs kept in `data.js`): `murk.snuf
 weakest link; 30 m made rush 0% but nights ~13 min) and `chain.burnoutMurk` (a burned-out cut-off lamp releases Murk; too
 punishing). Tune first: `murk.maxSnuffers`, `snuffTimeLamp`, `streetLamps.relightCost` / `player.oilRegenLit`
 (`oilRegenLit` 9 changed nothing measurable), `surge.cutWeight`.
+
+## Releasing a new version
+
+Bump `VERSION` in `src/data.js` and add an entry with the same version at the top of `src/changelog.js` (player-facing, one line per change). Players coming back see the notes once on the title screen; "What's new" shows them any time.
