@@ -13,7 +13,8 @@ import { spawnEnemy } from './enemies.js';
 import { clampWalkable } from './world.js';
 import { linkBlocked } from './light.js';
 import { lampNum } from './lamps.js';
-import { tlv, tnum } from './cards.js';
+import { tlv, tnum, lv } from './cards.js';
+import { extraLinks } from './tinker.js';
 
 export function makeChain() {
   return { nodes: [], sig: '', t: 0, reclaimT: 0, reclaimed: 0, blockFrac: [], hearthScale: 1, links: [], frontier: [],
@@ -130,6 +131,19 @@ export function updateChain(G, dt, view = false) {
     const dx = a.x - b.x, dz = a.z - b.z;
     if (dx * dx + dz * dz <= R * R && !linkBlockedNodes(W, a, b)) { const e = edges.length; edges.push([i, j]); adj[i].push({ to: j, e }); adj[j].push({ to: i, e }); }
   }
+  // v8.7 Tinkerer wires (Splice, Tripwire Post III): extra links, drawn as wires by tinker.js, not as ground links
+  const extraFrom = edges.length;
+  if (!view) {
+    const ex = extraLinks(G);
+    if (ex.length) {
+      const idx = new Map(nodes.map((nd, i) => [nd.obj, i]));
+      for (const [oa, ob] of ex) {
+        const i = idx.get(oa), j = idx.get(ob);
+        if (i === undefined || j === undefined || i === j) continue;
+        const e = edges.length; edges.push([i, j]); adj[i].push({ to: j, e }); adj[j].push({ to: i, e });
+      }
+    }
+  }
   const { hop, parent } = reachRoots(nodes, adj);
   let conn = 0, cut = 0;
   const H = W.hearth, wasConn = [];
@@ -179,10 +193,17 @@ export function updateChain(G, dt, view = false) {
           }
           else {
             removeLamp(G, o);
-            // its charge drops where it stood: walk over it to pick it up
-            const [px, pz] = clampWalkable(G.world, o.x, o.z, DATA.player.radius + 0.2);   // never inside a wall or a post
-            G.pickups.push({ x: px, z: pz, kind: 'charge', t: 0, from: 'lamp' });
-            G.ui.toast('A cut-off lamp burned out: its charge lies where it stood', 'bad');
+            const O = (G.players || []).find((Q) => (Q.id || 0) === (o.owner || 0));
+            if (O && lv(O, 'salvage')) {
+              // Salvage (Tinkerer): the charge comes straight back to its owner
+              O.lamps++;
+              G.withCtx(O, () => G.ui.toast('Salvage: a lamp of yours burned out, its charge is back in your pack', 'good'));
+            } else {
+              // its charge drops where it stood: walk over it to pick it up
+              const [px, pz] = clampWalkable(G.world, o.x, o.z, DATA.player.radius + 0.2);   // never inside a wall or a post
+              G.pickups.push({ x: px, z: pz, kind: 'charge', t: 0, from: 'lamp' });
+              G.ui.toast('A cut-off lamp burned out: its charge lies where it stood', 'bad');
+            }
           }
           G.stats.guttered = (G.stats.guttered || 0) + 1;
           // the dark takes it back: Murk rise where it burned out
@@ -234,7 +255,7 @@ export function updateChain(G, dt, view = false) {
     // links for drawing: every link between connected lights (bridge or looped), and links among cut-off islands
     const links = [];
     let nb = 0;
-    for (let e = 0; e < edges.length; e++) {
+    for (let e = 0; e < extraFrom; e++) {
       const [i, j] = edges[e], a = nodes[i], b = nodes[j];
       if (a.root && b.root) continue;
       if (a.connected && b.connected) {

@@ -8,7 +8,7 @@
 // =====================================================================================
 
 // Shown on the title screen, in the pause screen and in feedback reports. Bump on every deploy.
-export const VERSION = 'v8.6';
+export const VERSION = 'v8.7';
 
 export const DATA = {
   // Design A/B toggle (also on the title screen):
@@ -146,6 +146,10 @@ export const DATA = {
       furnace: { name: 'Furnace lamp', litRadius: 4.0, dimRadius: 5.8, burnDps: 9 },
       // beam the mirror: it splits your beam onto the nearest enemies (clear line of sight only)
       mirror:  { name: 'Mirror post',  litRadius: 2.8, dimRadius: 4.6, reflectRange: 10, reflectTargets: 2, reflectShare: 0.8 },
+      // v8.7 Tinkerer lamps. spring: a steam puff shoves Murk out of its Lit ring (push m / puff s per level: the card).
+      // tripwire: a wire to your nearest lamp within wireRange m; Murk crossing it are stunned stun s (each at most every s)
+      spring:  { name: 'Spring lamp',  litRadius: 4.8, dimRadius: 6.0 },
+      tripwire: { name: 'Tripwire post', litRadius: 3.0, dimRadius: 4.4, wireRange: 10, stun: 1, every: 3, wireWidth: 0.7 },
     },
   },
 
@@ -341,8 +345,14 @@ export const DATA = {
       bonus: { add: { maxLamps: 1 }, mul: { relightSpeed: 1.25 } }, blurb: '+1 lamp charge, relights 25% faster. Starts with Flare. Plants Long Lamps (bigger ring, link from further).' },
     arcwright:   { name: 'Arc-wright', role: 'the fighter', color: '#8fd8ff', start: 'flash', lamp: 'arc', alt: 'mirror',
       bonus: { mul: { beamDps: 1.2 } }, blurb: 'Beam +20% damage. Starts with Flash. Plants Arc Lamps (zap Murk, smaller ring).' },
+    // v8.7 the 4th class (docs/TINKERER.md). `name` is the ONE place the display name lives (the class may be renamed).
+    // bonus "Handy" (set): relitCost / relitSpeed: relighting a street lamp that was lit earlier tonight; restoreCost:
+    // restoring an ember (dim-only) lamp; pickupHold / pickupMurk: picking up your own planted lamp.
+    tinkerer:    { name: 'Tinkerer', role: 'the fixer', color: '#d9603b', start: 'snap_trap', lamp: 'spring', alt: 'tripwire',
+      bonus: { set: { relitCost: 10, relitSpeed: 1.4, restoreCost: 0, pickupHold: 0.6, pickupMurk: 4 } },
+      blurb: 'Cheap repairs: relighting a lamp lit earlier tonight costs 10 oil and is 40% faster; embers restore free; picks up its lamps fast. Starts with Snap Trap. Plants Spring Lamps (a steam puff shoves Murk out).' },
   },
-  classOrder: ['keeper', 'lamplighter', 'arcwright'],
+  classOrder: ['keeper', 'lamplighter', 'arcwright', 'tinkerer'],
   defaultClass: 'lamplighter',      // #test and first visit
 
   // ABILITIES (v8.2): two slots on Q and F (mouse side buttons too). Slot 1 = your class's starting ability (fixed);
@@ -355,6 +365,19 @@ export const DATA = {
     bellPullSpeed: 3.2, bellStun: 1.6,
     flashPush: 9, overTime: 5, shutBonus: 2, shutBonusTime: 1.5,
     lifelineRadius: 4, lifelineCap: 0.75, wardWindow: 20,
+    // v8.7 Tinkerer. Snap Trap: thrown trapRange m; springs on a Murk within its radius + trapReach m; only ARMED in
+    // connected Lit light (or a flare's Lit), OVERCLOCKED in Blazing (pins x trapBlazing); Gloams pinned x trapGloam;
+    // at most trapCapTotal traps out (all players), each gone after trapLife s. Pinned Murk can't move, attack or snuff.
+    trapRange: 10, trapReach: 0.55, trapLife: 90, trapCapTotal: 4, trapBlazing: 1.5, trapGloam: 0.5,
+    // Splice: aim at a cut-off light within the card's range (spliceCone degrees of your aim); the wire runs from the nearest
+    // connected light within that range of it. Level 3 shock: spliceShock damage, each Murk at most every spliceShockEvery s
+    spliceCone: 25, spliceShock: 20, spliceShockEvery: 2, wireReach: 0.7,
+    // Decoy Lamp: thrown decoyRange m. Snuffers within decoySnuffers m and surges whose target is within decoySurge m go for
+    // it first (so does the Lamp-Eater's lunge: wasted, no drink). After the card's time of being snuffed it bursts
+    // (decoyRadius m); level 3 pins what it hits for decoyPin s. One decoy at a time (a new one replaces it).
+    decoyRange: 12, decoySnuffers: 20, decoySurge: 25, decoyRadius: 5, decoyPin: 2,
+    // every snuff slowdown multiplied together (Brass Collars, ...) is capped here, so Snuffers can't be ignored
+    snuffSlowCap: 2.5,
   },
 
   // THE EMBER BAR (v8.2): one shared team bar. First-time reclaim drops embers that drift into the dark; walk into one to
@@ -363,7 +386,7 @@ export const DATA = {
     embers: { street: 1, house: 3, beaconStep: 1 },   // embers per source: a street lamp lit for the first time tonight,
                                                        // a house saved, each sixth of the beacon stand
     // the bar needs need[0] for the first pick, +grow per pick taken this run, x(1 + perPlayer x (players - 1))
-    need: 9, grow: 2.5, perPlayer: 0.35,
+    need: 9, grow: 2.5, perPlayer: 0.25,   // v8.7: 0.35 -> 0.25 so 4-player teams still get ~4+ hands a run
     drift: [2, 5],                // m the ember drifts away from connected light, into the dark
     driftTime: 1.4,               // s it takes to drift there
     grabRadius: 1.25,             // m: walk this close to grab it
@@ -375,7 +398,7 @@ export const DATA = {
     rareWeight: 0.6,              // bar offers: weight of a rare card you don't own yet
   },
 
-  // CARDS (v8.2). cls: 'keeper' | 'lamplighter' | 'arcwright' | 'any'. kind: 'ability' | 'passive' | 'lamp'.
+  // CARDS (v8.2). cls: 'keeper' | 'lamplighter' | 'arcwright' | 'tinkerer' | 'any'. kind: 'ability' | 'passive' | 'lamp'.
   // tag: 'you' (only you and the lamps you own) | 'team' (everyone: street lamps, houses, stations, the chain).
   // 3 levels: taking a card again levels it. L: the numbers per level [1, 2, 3] (shown as "now -> after" on the card).
   // start: the class's starting ability (owned at level 1). base: the class's base lamp (owned at level 1).
@@ -459,9 +482,43 @@ export const DATA = {
       twist: 'Level 3: each zap jumps to a second Murk.' },
     { id: 'mirror_lamp', cls: 'arcwright', kind: 'lamp', tag: 'you', name: 'Mirror Post', lamp: 'mirror', rare: true,
       text: 'Beam it and your beam splits onto nearby Murk. R switches lamps.', L: { targets: [2, 3, 4] } },
-    // ---- any class
+    // ---- Tinkerer (v8.7, docs/TINKERER.md): pin, splice and trick. Traps are control, not damage.
+    { id: 'snap_trap', cls: 'tinkerer', kind: 'ability', tag: 'you', name: 'Snap Trap', start: true,
+      text: 'Throw a trap (10 m). The first Murk to step on it is pinned and hurt (Gloams for half as long). It only works in connected Lit light; Blazing pins longer. Lasts 90 s.',
+      L: { pin: [2, 2.5, 3], dmg: [25, 40, 55], max: [2, 3, 3], cd: [14, 12, 10] }, twist: 'Level 3: a Murk killed while pinned bursts like a Blazing kill.' },
+    { id: 'splice', cls: 'tinkerer', kind: 'ability', tag: 'team', name: 'Splice',
+      text: 'Aim at a cut-off light: a brass wire from the nearest connected light reconnects it for a while. The wire gives no light of its own.',
+      L: { range: [18, 22, 26], time: [15, 20, 25], cd: [30, 25, 20] }, twist: 'Level 3: the wire shocks Murk that cross it (20 damage).' },
+    { id: 'decoy_lamp', cls: 'tinkerer', kind: 'ability', tag: 'team', name: 'Decoy Lamp',
+      text: 'Throw a clockwork fake lamp. Snuffers within 20 m, and a surge headed within 25 m of it, go for it first. Once snuffed it bursts (5 m).',
+      L: { holds: [4, 6, 8], dmg: [40, 60, 80], cd: [40, 35, 30] }, twist: 'Level 3: the burst also pins everything it hits for 2 s.' },
+    { id: 'brass_collars', cls: 'tinkerer', kind: 'passive', tag: 'team', name: 'Brass Collars',
+      text: 'Every lamp takes longer to snuff (all snuff slowdowns together stop at \u00D72.5).', L: { slow: [1.3, 1.6, 2.0] }, twist: 'Level 3: houses too.' },
+    { id: 'barbed_jaws', cls: 'tinkerer', kind: 'passive', tag: 'team', name: 'Barbed Jaws',
+      text: 'Pinned, tripped or stunned Murk take more damage from everyone.', L: { bonus: [1.3, 1.5, 1.7] }, twist: 'Level 3: pins last twice as long on Snuffers.' },
+    { id: 'linesman', cls: 'tinkerer', kind: 'passive', tag: 'team', name: 'Linesman\u2019s Map',
+      text: 'Cut-off lamps show their burn-out timer on everyone\u2019s map, and surges are announced earlier.', L: { warn: [2, 3, 4] },
+      twist: 'Level 3: the Snuffers\u2019 next target is marked on the map.' },
+    { id: 'spare_springs', cls: 'tinkerer', kind: 'passive', tag: 'you', name: 'Spare Springs',
+      text: 'More traps out at once; Snap Trap and Decoy Lamp recharge faster.', L: { traps: [1, 1, 2], cdcut: [0.85, 0.75, 0.65] } },
+    { id: 'salvage', cls: 'tinkerer', kind: 'passive', tag: 'you', name: 'Salvage', rare: true,
+      text: 'A lamp of yours that burns out comes straight back to you. Picking up your own lamp refunds oil.', L: { oil: [10, 15, 20] },
+      twist: 'Level 3: a lamp you pick up leaves a free Snap Trap where it stood.' },
+    { id: 'spring_lamp', cls: 'tinkerer', kind: 'lamp', tag: 'you', name: 'Spring Lamp', base: true, lamp: 'spring',
+      text: 'When Murk step into your lamp\u2019s bright ring, a steam puff shoves them back out. No damage.', L: { push: [4, 5, 6], puff: [4, 3.2, 2.5] },
+      twist: 'Level 3: a Snuffer it puffs loses its snuff progress.' },
+    { id: 'tripwire_lamp', cls: 'tinkerer', kind: 'lamp', tag: 'you', name: 'Tripwire Post', lamp: 'tripwire', rare: true,
+      text: 'A small post with a wire to your nearest lamp within 10 m: Murk that cross it are stunned for 1 s and hurt. R switches lamps.',
+      L: { dmg: [20, 30, 40] }, twist: 'Level 3: the wire links the chain like light.' },
+    // ---- any class (v8.7: three more, so four players can each find one)
     { id: 'wide_glass', cls: 'any', kind: 'passive', tag: 'you', name: 'Wide Glass',
       text: 'A bigger ring of light around you at the same oil.', L: { ring: [1.15, 1.3, 1.45] } },
+    { id: 'fleet_boots', cls: 'any', kind: 'passive', tag: 'you', name: 'Fleet Boots',
+      text: 'You sprint faster.', L: { sprint: [1.1, 1.2, 1.3] } },
+    { id: 'oilskin', cls: 'any', kind: 'passive', tag: 'you', name: 'Oilskin Tank',
+      text: 'Your lantern holds more oil (and its ring grows with it).', L: { oilmax: [10, 20, 30] } },
+    { id: 'wide_lens', cls: 'any', kind: 'passive', tag: 'you', name: 'Wide Lens',
+      text: 'Your beam is wider, so it is easier to keep Murk in it.', L: { cone: [1.15, 1.3, 1.45] } },
   ],
 
   // First-run hints (one line at a time). Keys are referenced by code; edit the text freely.
@@ -494,6 +551,7 @@ export const DATA = {
     drag: 'THE NIGHT DRAGS ON \u2014 the Murk grows restless: surges come bigger and more often until you light the beacon.',
     watcher: 'Eyes at the edge of your light. They wait for your ring to shrink. Burn them, or get back to the light.',
     surgeQuiet: 'The surge is spent. A short quiet before the dark stirs again.',
+    trapCold: 'That trap is COLD (grey): traps only work in connected Lit light. A Flare arms one out in the dark.',
   },
 
   // Onboarding words (src/guide.js). Plain language; numbers come from the stats above.
@@ -513,6 +571,9 @@ export const DATA = {
       ember: 'EMBERS \u2014 a cut-off street lamp burned out but keeps embers until dawn. Reconnect the chain to it and it comes back dim; tap E on it to restore it.',
       surge: 'SURGE \u2014 a wave of Murk rolls out of the dark at your furthest lamps (teal marker at the screen edge). Burn them before they snuff the light, or relight what they take.',
       reclaimed: 'RECLAIMED \u2014 ground inside your chain\u2019s light is yours again. Watch the map turn from teal to amber.',
+      pinned: 'PINNED \u2014 a Snap Trap holds this Murk: it can\u2019t move, strike or snuff. Burn it now.',
+      decoy: 'DECOY LAMP \u2014 a clockwork fake: Snuffers and surges go for it first. Once snuffed, it bursts.',
+      splice: 'SPLICE \u2014 a brass wire carries the chain to a cut-off light for a while. It gives no light of its own.',
       hearthLow: 'THE HEARTH BURNS LOW \u2014 it shrinks a little every minute. Waiting won\u2019t bring dawn: only the lit beacon does.',
     },
     // the live light chip answers two questions only: is my oil refilling or draining, and am I in a burst zone?
@@ -545,6 +606,7 @@ export const DATA = {
       ['Lamps', 'A planted lamp that burns out drops its charge where it stood. Out of lamps? The Hearth kindles a spare every 40 s.'],
       ['Surges', 'Every ~2 min a wave hits one of your furthest lamps (ringed in teal; the chain flickers toward it). Burn it, or relight after. A quiet spell follows. Nights that drag on get bigger surges.'],
       ['Snuffers', 'Go for the lamp whose loss cuts off the most (teal tether). Loops leave them little to cut.'],
+      ['Traps', 'Snap Traps (copper rings) only work in connected Lit light; grey = cold. A pinned Murk can\u2019t move, strike or snuff.'],
       ['The Hearth', 'Safe, but burns lower every minute. Only the beacon brings dawn.'],
     ],
     blazingRule: 'BLAZING is rare: it needs the bright (Lit) cores of TWO placed lights to overlap \u2014 two lamps planted close, a lamp beside a street lamp, a flare by a house. Lanterns and beams never count, in solo or co-op.',

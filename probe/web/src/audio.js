@@ -155,7 +155,7 @@ export class Audio {
   // rate limit: true if `name` may fire now
   gate(name, gap) { const t = this.ctx.currentTime; if (t - (this.last[name] ?? -1e9) < gap) return false; this.last[name] = t; return true; }
   voice(dur) {
-    const t = this.ctx.currentTime; if (this.ends.length > MAX_VOICES) this.ends = this.ends.filter((e) => e > t);
+    const t = this.ctx.currentTime; if (this.ends.length >= MAX_VOICES) this.ends = this.ends.filter((e) => e > t); // v8.6.1: was ">" so a full list never emptied and all sound stopped
     if (this.ends.length >= MAX_VOICES) return false; this.ends.push(t + dur); return true;
   }
   route(g, bus, verb, pan) {
@@ -579,6 +579,13 @@ export class Audio {
   shutter() { if (!this.gate('shutter', 0.4)) return; this.Nz({ type: 'bandpass', f: 2400, q: 4, dur: 0.05, peak: 0.08 }); this.Nz({ type: 'bandpass', f: 1500, q: 4, dur: 0.05, peak: 0.07, delay: 0.06 }); this.T({ f: 300, to: 150, dur: 0.3, peak: 0.03 }); }
   unshutter() { if (!this.gate('unshutter', 0.4)) return; this.Nz({ type: 'bandpass', f: 1800, q: 4, dur: 0.05, peak: 0.07 }); this.T({ f: 150, to: 400, dur: 0.25, peak: 0.03 }); }
   lampPickup() { if (!this.gate('lampPickup', 0.3)) return; this.metal(740, 0.05, 0.3, 0, [1, 2.7], this.sfx, 0.1); this.T({ f: 500, to: 260, dur: 0.25, peak: 0.03 }); }
+  // v8.7 the Tinkerer: ratchet clicks (a trap wound and set), a spring thunk (a trap snaps shut), a steam hiss (Spring Lamp)
+  ratchet(x, z, n = 3) { if (!this.gate('ratchet', 0.2)) return; const [g, pan] = this.spatial(x, z, 10); for (let i = 0; i < n; i++) this.Nz({ type: 'bandpass', f: 3200 - i * 150, q: 6, dur: 0.025, peak: 0.07 * g + 0.02, delay: i * 0.07, pan }); }
+  springThunk(x, z) { if (!this.gate('springThunk', 0.12)) return; const [g, pan] = this.spatial(x, z, 12); this.T({ f: 140, to: 55, dur: 0.22, peak: 0.12 * g + 0.03, pan }); this.metal(520, 0.05 * g + 0.015, 0.35, 0.01, [1, 1.9, 3.1], this.sfx, 0.15, pan); this.T({ f: 900, to: 300, dur: 0.18, type: 'triangle', peak: 0.03 * g, pan, delay: 0.02 }); }
+  steamHiss(x, z) { if (!this.gate('steamHiss', 0.25)) return; const [g, pan] = this.spatial(x, z, 12); this.Nz({ type: 'highpass', f: 2600, to: 4200, q: 0.6, dur: 0.6, peak: 0.07 * g + 0.015, a: 0.02, pan }); this.T({ f: 90, to: 60, dur: 0.15, peak: 0.05 * g, pan }); }
+  splice(x, z) { if (!this.gate('splice', 0.3)) return; const [g, pan] = this.spatial(x, z, 16); this.Nz({ type: 'bandpass', f: 900, to: 2600, q: 2, dur: 0.3, peak: 0.05 * g + 0.02, pan }); this.metal(880, 0.04 * g + 0.015, 0.8, 0.25, [1, 2.0, 3.0], this.sfx, 0.3, pan); }
+  decoyBurst(x, z) { if (!this.gate('decoyBurst', 0.3)) return; const [g, pan] = this.spatial(x, z, 14); this.Nz({ type: 'lowpass', f: 1600, to: 300, dur: 0.5, peak: 0.12 * g + 0.03, pan, a: 0.005 }); this.T({ f: 80, to: 40, dur: 0.4, peak: 0.1 * g, pan }); this.metal(660, 0.04 * g, 0.6, 0.05, [1, 2.3, 3.7], this.sfx, 0.3, pan); }
+  tripZap(x, z) { if (!this.gate('tripZap', 0.12)) return; const [g, pan] = this.spatial(x, z, 10); this.T({ f: 1400, to: 500, dur: 0.12, type: 'sawtooth', peak: 0.04 * g + 0.01, lp: 3500, pan }); this.Nz({ type: 'bandpass', f: 2600, q: 3, dur: 0.06, peak: 0.05 * g, pan }); }
   nightStart() { this.churchBell(196, 0.14, 0, 4); this.churchBell(146.8, 0.11, 0.7, 4); }
   win() { this.dawn(); this.churchBell(523, 0.12, 1.6, 4); this.churchBell(784, 0.08, 1.8, 4); }
 }

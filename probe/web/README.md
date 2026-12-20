@@ -51,13 +51,40 @@ If mouse capture is refused (sandboxed host, or Chrome's short re-lock cooldown 
 plain mouse movement plus **edge turning** (hold the cursor in the outer 10% of the screen) and the left/right arrows,
 and asks for capture again on your next click. The game pauses when the window loses focus or the tab is hidden.
 
+## v8.7: the Tinkerer, a 4th class (changes on top of v8.2 below)
+
+Design: `docs/TINKERER.md` (deviations: `docs/CARDS_DRAFT.md`, "As built in v8.7"). Code: `src/tinker.js` (traps,
+decoy, splices, their drawing), the two lamps in `src/lamps.js` (`updateSpring`, `updateTripwire`), the pinned state
+and decoy targeting in `src/enemies.js`, extra chain links in `src/chain.js` (`extraLinks`). The class's display name
+is one value, `DATA.classes.tinkerer.name`; every UI string reads it.
+
+- **4 players, 4 classes**: `DATA.classOrder` is keeper, lamplighter, arcwright, tinkerer; the title and the co-op
+  lobby show four class cards (2 x 2 on touch), and a 4-player lobby can start with one of each.
+- **Handy** (class bonus, `classes.tinkerer.bonus.set`): relighting a street lamp that was lit earlier tonight costs
+  10 oil (not 20) and is 40% faster; restoring an ember is free; picking up your own lamp takes 0.6 s and works with
+  Murk as close as 4 m.
+- **Traps are control, not damage.** A Snap Trap is armed only inside connected Lit light (or a Lamplighter's flare);
+  cold traps are grey. Two or more connected Lit lights over it (Blazing) overclock it: pins x1.5. The first Murk
+  (never the Lamp-Eater) to step on it is **pinned**: it can't move, strike or snuff (snuff progress pauses), and
+  copper jaws ring its feet. At most 4 traps (per player: the card's cap + Spare Springs) and 1 decoy; traps fold
+  up after 90 s and at dawn.
+- **Decoy Lamp**: Snuffers within 20 m pick it before any lamp; surge Murk whose target lamp is within 25 m switch to
+  it (and go back to their lamp after it bursts); the Lamp-Eater lunges at it first, which wastes the lunge (no drink,
+  no heal). Snuffing it takes 4/6/8 s (any number of Murk), then it bursts.
+- **Splice**: aim at a cut-off light (25 degree cone); a brass wire runs to the nearest connected light within range
+  with line of sight. It is an extra chain link (it reconnects everything past it) until it runs out or either end
+  goes dark. It never makes light or Blazing.
+- **Snuff slowdowns** stack to at most x2.5 (`abilities.snuffSlowCap`).
+- **Ember bar**: +25% per extra player (was +35%), so a 4-player team gets about one more hand a run.
+- **3 new "any" cards** (Fleet Boots, Oilskin Tank, Wide Lens): 4 in the any pool, so with 4 players each can own one.
+
 ## v8.2: classes, the ember bar and cards (changes on top of v8 and the older rules below)
 
 Design: `docs/CARDS_DRAFT.md` (its "Decisions" section). Every number is in `src/data.js` (`classes`, `abilities`,
 `bar`, `cards`); card logic in `src/cards.js`, the bar in `src/bar.js`, abilities in `src/abilities.js`, the new HUD
 in `src/hud82.js`.
 
-- **Classes** (`DATA.classes`): pick one before the run (solo: three cards on the title above Play; co-op: in the lobby,
+- **Classes** (`DATA.classes`): pick one before the run (solo: four cards on the title above Play; co-op: in the lobby,
   one player per class, the class shows beside each name, and the host can't start until everyone has chosen). The
   last choice is remembered in this browser (`localStorage`, guarded). `#test` is always Lamplighter unless a hook
   sets it (`class(c)`).
@@ -67,16 +94,17 @@ in `src/hud82.js`.
   | Keeper (the medic, orange) | Oil tank 130 | Oil Flask | Hearth Lamp: its Lit light trickles you past half (60%) | Bell Lamp |
   | Lamplighter (the builder, gold) | +1 lamp charge, relights 25% faster | Flare | Long Lamp: bigger ring, links from further | Furnace Lamp |
   | Arc-wright (the fighter, blue) | Beam +20% damage | Flash | Arc Lamp: zaps the nearest Murk, smaller ring | Mirror Post |
+  | Tinkerer (the fixer, copper #d9603b, v8.7) | Handy: re-relights 10 oil and 40% faster, embers restore free, fast lamp pickup | Snap Trap | Spring Lamp: a steam puff shoves Murk out of its Lit ring | Tripwire Post |
 
   Each class plants its own lamp type (its card starts at level 1); a rare lamp card adds a second type (R switches).
   In co-op a planted lamp's post carries a band in its owner's colour.
 - **The ember bar** (shared in co-op, host-owned): the first time you take something back — a street lamp's first
   relight (1 ember), a house saved (3), each beacon step (1) — embers burst out and drift 2-5 m into the dark
   (preferring unlit ground). Walk into them (they pull in from 2.4 m). Kills and relighting the same lamp again give
-  nothing. A full bar (9, then +2.5 per fill, +35% per extra player) deals every player 3 cards; ~6 bar fills a run.
+  nothing. A full bar (9, then +2.5 per fill, +25% per extra player since v8.7) deals every player 3 cards; ~6 bar fills a run.
   The bar is the slim strip at the top; it pulses and says CARDS! when full.
-- **Cards** (`DATA.cards`, 31 of them; table below): each has levels 1-3 (a card you already own comes back as its next
-  level; level 3 adds a twist), a **YOU** or **TEAM** tag, and a class (one card, Wide Glass, is for anyone).
+- **Cards** (`DATA.cards`, 44 of them since v8.7; table below): each has levels 1-3 (a card you already own comes back as its next
+  level; level 3 adds a twist), a **YOU** or **TEAM** tag, and a class (four cards, Wide Glass and the v8.7 three, are for anyone).
   Dealing: 3 cards from your class + any, weighted toward cards you own (x3), rares x0.6; co-op players' hands never
   overlap, and an "any" card someone takes leaves the pool. Ability slots: two (Q, F); a third ability offers a swap
   (the swapped card keeps its level). **The tray**: your hand shows bottom-left as 3 mini cards; press 1/2/3 (or tap)
@@ -84,7 +112,7 @@ in `src/hud82.js`.
   to 6 s when a hand arrives (1/2/3, X = later); co-op never pauses. At most 2 hands wait; more bar fills queue.
   **Dawn** still deals 2 / 3 / 4 cards (and a rare when every house is saved) on the dawn screen, with levels, tags,
   pips and now -> after lines. Taking a card toasts (solo) or posts team news (co-op).
-- **Abilities** (9, three per class; table below): Q/F, mouse side buttons, or the two touch buttons. A ring on the
+- **Abilities** (12 since v8.7, three per class; table below): Q/F, mouse side buttons, or the two touch buttons. A ring on the
   slot shows the cooldown and the name sits above it; denied uses say why (no target, no charge, on cooldown).
   Each has its own sound and effect and a solo version (e.g. Oil Flask: solo it's a flask you drink, refilled at
   stations; co-op it pours into the teammate you look at for half the cost).
@@ -138,7 +166,20 @@ in `src/hud82.js`.
 | Hunter's Eye | Arc-wright | passive | TEAM | Snuffers (L2: + watchers) on everyone's minimap | | Snuffers outlined through buildings |
 | Arc Lamp (base) | Arc-wright | lamp | YOU | Lamps zap the nearest Murk | 20/26/32 every 1.1/0.9/0.75 s, 8/9/10 m | zap jumps to a second Murk |
 | Mirror Post (rare) | Arc-wright | lamp | YOU | Beam it: your beam splits onto nearby Murk | 2/3/4 targets | |
+| Snap Trap | Tinkerer (start) | ability | YOU | Throw a trap (10 m); first Murk on it is pinned and hurt (Gloams half as long). Armed only in connected Lit, x1.5 pin in Blazing; 90 s | pin 2/2.5/3 s, 25/40/55, up to 2/3/3 out, cd 14/12/10 | a Murk killed while pinned bursts like a Blazing kill |
+| Splice | Tinkerer | ability | TEAM | Wire a cut-off light to the nearest connected one: reconnected for a while | 18/22/26 m, 15/20/25 s, cd 30/25/20 | the wire shocks Murk that cross it (20, once per 2 s each) |
+| Decoy Lamp | Tinkerer | ability | TEAM | Clockwork fake lamp: Snuffers (20 m), surges (target within 25 m) and the boss's lunge go for it; bursts when snuffed (5 m) | holds 4/6/8 s, 40/60/80, cd 40/35/30 | the burst pins for 2 s |
+| Brass Collars | Tinkerer | passive | TEAM | Lamps take longer to snuff (all slowdowns cap at x2.5) | x1.3/1.6/2.0 | houses too |
+| Barbed Jaws | Tinkerer | passive | TEAM | Pinned, tripped or stunned Murk take more damage from everyone | x1.3/1.5/1.7 | pins last twice as long on Snuffers |
+| Linesman's Map | Tinkerer | passive | TEAM | Cut-off lamps show their burn-out timer on the map; surges announced earlier | +2/3/4 s | Snuffers' next target marked on the map |
+| Spare Springs | Tinkerer | passive | YOU | More traps out; trap and decoy cooldowns shorter | +1/1/2, x0.85/0.75/0.65 | |
+| Salvage (rare) | Tinkerer | passive | YOU | Your lamp that burns out comes back to you; picking up your lamp refunds oil | 10/15/20 oil | a picked-up lamp leaves a free Snap Trap |
+| Spring Lamp (base) | Tinkerer | lamp | YOU | Murk entering its Lit ring get a steam puff that shoves them out; no damage; never the boss | 4/5/6 m, every 4/3.2/2.5 s | a puffed Snuffer loses its snuff progress |
+| Tripwire Post (rare) | Tinkerer | lamp | YOU | Lit 3 m; a wire to your nearest lamp within 10 m stuns crossers 1 s and hurts them (once per 3 s each) | 20/30/40 | the wire links the chain |
 | Wide Glass | any | passive | YOU | Bigger ring round you at the same oil | x1.15/1.3/1.45 | |
+| Fleet Boots (v8.7) | any | passive | YOU | Faster sprint | x1.1/1.2/1.3 | |
+| Oilskin Tank (v8.7) | any | passive | YOU | Bigger oil tank (ring grows with it) | +10/20/30 | |
+| Wide Lens (v8.7) | any | passive | YOU | Wider beam | x1.15/1.3/1.45 | |
 
 ## v8: the dark bites back (changes on top of the v6/v7 rules below)
 
@@ -448,6 +489,15 @@ Lamps / links: `pickupLamp(i)` (your nearest planted lamp, or own[i], with the p
 `losBlocked(x1, z1, x2, z2)` (would a building block that link). Jump: `jump()` (one hop through the forced input),
 `playerY(id)`. Co-op summary: `coopState()` (per player class, cards, offers, y, oil, lamps; bar; flares).
 `hold()` / forced input also take `jump`, `ab: [q, f]` and `pick` (one-shot).
+
+**v8.7 additions** (the Tinkerer; on a co-op client the lists read the snapshot copies): `traps()` ([{id, x, z,
+power 0 cold / 1 armed / 2 overclocked, owner, left}]), `decoys()` ([{id, x, z, f snuffed fraction, owner}]),
+`splices()` ([{id, ax, az, bx, bz, left, l3, bConnected}]), `pinned()` ([{id, type, x, z, left}]),
+`placeTrap(x, z, level)` / `placeDecoy(x, z, level)` (host, as the local player), `pinEnemy(id, secs)`,
+`trapPower(x, z)`, `snuffSlow(kind)` (the capped snuff-time multiplier, 'lamp' or 'house'), `surgeWarn()` (warning
+seconds incl. Linesman's Map), `relitCost(i)` (what relighting street lamp i costs you now), `lampWire(i)` (the i-th
+Tripwire Post and where its wire runs). `state.stats` adds `traps`, `pins`, `decoyBursts`, `decoyLunges`, `splices`,
+`springPuffs`, `trips`. Snapshot channels `tr`, `dc`, `sp`; enemy flag 64 = pinned; `sg[14]` = warning seconds.
 
 ## Balance (v8.2, bot runs)
 

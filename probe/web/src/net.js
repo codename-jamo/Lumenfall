@@ -9,7 +9,7 @@
 // Signaling: the public PeerJS server (0.peerjs.com) with Google STUN. `#signal=host:port[/path][,secure]` in the URL
 // points it somewhere else (tests use a local `peerjs --port 9000`). There is NO TURN relay: two strict NATs can fail.
 import { DATA } from './data.js';
-import { abilitySlots } from './cards.js';
+import { abilitySlots, snuffSlow } from './cards.js';
 import { plantLamp, removeLamp, streetGlass } from './lamps.js';
 import { spawnEnemy, enemyVisual, markSnuff } from './enemies.js';
 
@@ -339,12 +339,12 @@ export class Net {
       if (e.state === 'windup') sp = 1 - Math.max(0, e.windEnd - e.t) / D.windup;
       else if (e.state === 'tell') sp = 1 - Math.max(0, e.tellEnd - e.t) / D.tellTime;
       else if (e.state === 'lampTell') sp = 1 - Math.max(0, e.tellEnd - e.t) / e.tellDur;
-      const flags = (e.beamed ? 1 : 0) | (e.surge ? 2 : 0) | (e.dead ? 4 : 0) | (e.phase2 ? 8 : 0) | ((e.gutter || 0) > 0 ? 16 : 0) | ((e.strikeT || 0) > 0 ? 32 : 0);
+      const flags = (e.beamed ? 1 : 0) | (e.surge ? 2 : 0) | (e.dead ? 4 : 0) | (e.phase2 ? 8 : 0) | ((e.gutter || 0) > 0 ? 16 : 0) | ((e.strikeT || 0) > 0 ? 32 : 0) | (e.pinUntil > G.time ? 64 : 0);
       const row = [e.id, ETYPES.indexOf(e.type), r2(e.x), r2(e.z), r2(e.yaw), r2(Math.max(0, e.hp) / e.maxHp), ESTATES.indexOf(e.state), e.lvl, r2(e.rise), flags, r2(sp), r2(e.scale)];
       if (e.type === 'gloam' && e.state === 'windup') row.push(r2(e.windYaw));
       else if (e.type === 'snuffer' && e.target && e.rise >= 1) {
         const o = e.target.obj, k = e.target.kind;
-        const need = k === 'house' ? D.snuffTimeHouse : D.snuffTimeLamp;
+        const need = (k === 'house' ? D.snuffTimeHouse : D.snuffTimeLamp) * snuffSlow(G, k === 'house' ? 'house' : 'lamp');
         row.push(r2(k === 'house' ? (o.lanternX ?? o.x) : o.x), r2(k === 'house' ? (o.lanternZ ?? o.z) : o.z), k === 'street' ? 1 : 0, r2(Math.min(1, e.snuffT / need)));
       } else if (e.type === 'lampEater' && (e.state === 'lampTell' || e.state === 'lampLunge' || e.state === 'drink')) {
         const l = e.state === 'drink' ? e.drinkLamp : e.lungeLamp;
@@ -369,7 +369,7 @@ export class Net {
     if (s) {
       const o = s.target.obj, kind = s.target.kind;
       const key = kind === 'street' ? o.id : kind === 'lamp' ? o.uid : kind === 'house' ? o.id : 0;
-      m.sg = [r2(s.ox), r2(s.oz), r3(s.dx), r3(s.dz), r2(s.len), r2(s.front), r2(s.alpha), s.phase === 'warn' ? 0 : 1, r2(s.t), kind, key, r2(s.target.x), r2(s.target.z), r1(s.target.y || 3)];
+      m.sg = [r2(s.ox), r2(s.oz), r3(s.dx), r3(s.dz), r2(s.len), r2(s.front), r2(s.alpha), s.phase === 'warn' ? 0 : 1, r2(s.t), kind, key, r2(s.target.x), r2(s.target.z), r1(s.target.y || 3), r1(s.warn || DATA.surge.warn)];
     }
     m.sc = G.surge.count;
     // v8: station reservoirs (shared), surge staging (hush, quiet window left, drag step)
@@ -387,6 +387,10 @@ export class Net {
     if (G.offersDirty || full) { m.of = Object.fromEntries(G.players.map((P) => [P.id, (P.offers || []).map((o) => o.cards), P.owed || 0])); G.offersDirty = false; }
     m.fl = (G.flares || []).map((f) => [f.id, r2(f.x), r2(f.z), r1(f.until - G.time), f.connected ? 1 : 0]);
     m.sa = (G.sanct || []).map((q) => [q.id, r2(q.x), r2(q.z), r1(q.res), r1(q.cap), q.owner, r1(q.until - G.time)]);
+    // v8.7 Tinkerer: traps [id, x, z, power, owner], the decoy [id, x, z, snuff fraction], splices [id, a xyz, b xyz, left, l3]
+    m.tr = (G.traps || []).map((t) => [t.id, r2(t.x), r2(t.z), t.power, t.owner]);
+    m.dc = (G.decoys || []).map((d) => [d.id, r2(d.x), r2(d.z), r2(d.p / d.hold)]);
+    m.sp = (G.splices || []).map((q) => [q.id, r2(q.ax), r2(q.ay), r2(q.az), r2(q.bx), r2(q.by), r2(q.bz), r1(q.until - G.time), q.l3 ? 1 : 0]);
     if (this.events.length) { m.ev = this.events; this.events = []; }
     // per-player messages (their own captions, sounds, oil ticks) ride on their copy
     const base = JSON.stringify(m);
@@ -505,13 +509,13 @@ export class Net {
     // surge
     const S = G.surge;
     if (m.sg) {
-      const [ox, oz, dx, dz, len, front, alpha, ph, t, kind, key, tx, tz, ty] = m.sg;
+      const [ox, oz, dx, dz, len, front, alpha, ph, t, kind, key, tx, tz, ty, wt] = m.sg;
       let obj = W.hearth;
       if (kind === 'street') obj = W.streetLamps.find((l) => l.id === key) || W.hearth;
       else if (kind === 'lamp') obj = G.lamps.find((l) => l.uid === key) || { lit: false, kind: 'planted' };
       else if (kind === 'house') obj = W.houses.find((h) => h.id === key) || W.hearth;
       const cur = S.cur || { foes: [] };
-      Object.assign(cur, { ox, oz, dx, dz, len, front, alpha, phase: ph ? 'roll' : 'warn', t, target: { obj, x: tx, z: tz, kind, y: ty } });
+      Object.assign(cur, { ox, oz, dx, dz, len, front, alpha, phase: ph ? 'roll' : 'warn', t, warn: wt || DATA.surge.warn, target: { obj, x: tx, z: tz, kind, y: ty } });
       if (!S.cur) { S.cur = cur; S.group.visible = true; }
     } else S.cur = null;
     S.count = m.sc;
@@ -535,6 +539,9 @@ export class Net {
     if (m.of) for (const P of G.players) { const o = m.of[P.id]; if (o) { P.offers = o.map((cards, i) => ({ id: i, cards })); } }
     if (m.fl) G.flares = m.fl.map(([id, x, z, left, c]) => ({ id, x, z, until: G.time + left, connected: !!c, lit: true, kind: 'flare', t0: (G.flares || []).find((f) => f.id === id)?.t0 ?? G.time }));
     if (m.sa) G.sanct = m.sa.map(([id, x, z, res, cap, owner, left]) => ({ id, x, z, res, cap, owner, until: G.time + left }));
+    if (m.tr) G.traps = m.tr.map(([id, x, z, power, owner]) => ({ id, x, z, power, owner }));
+    if (m.dc) G.decoys = m.dc.map(([id, x, z, f]) => ({ id, x, z, f, kind: 'decoy', lit: true }));
+    if (m.sp) G.splices = m.sp.map(([id, ax, ay, az, bx, by, bz, left, l3]) => ({ id, ax, ay, az, bx, by, bz, until: G.time + left, l3: !!l3 }));
     for (const ev of m.ev || []) this.hooks.onEvent(ev, false);
     for (const ev of m.pv || []) this.hooks.onEvent(ev, true);
   }
@@ -602,6 +609,7 @@ export class Net {
     const st = ESTATES[r[6]] || 'approach', sp = r[10];
     e.state = st; e.lvl = r[7]; e.rise = Math.min(1, Math.max(e.rise, r[8])); e.beamed = !!(r[9] & 1); e.surge = !!(r[9] & 2); e.phase2 = !!(r[9] & 8);
     e.scale = r[11];
+    e.pinUntil = r[9] & 64 ? G.time + 0.25 : 0;
     if (r[9] & 32) e.strikeT = Math.max(e.strikeT || 0, 0.2); else e.strikeT = Math.max(0, (e.strikeT || 0) - dt);
     if (st === 'windup') e.windEnd = e.t + (1 - sp) * D.windup;
     if (st === 'tell') e.tellEnd = e.t + (1 - sp) * D.tellTime;
@@ -617,6 +625,7 @@ export class Net {
       fx.groundArc(e.x, e.z, 0.9 + (R - 0.9) * w, yaw, half, 0.09, 1, 0.55, 0.2, 0.35 + 0.4 * w, 1);
     } else if (e.type === 'snuffer' && r.length > 14) {
       const ex = r[12], ez = r[13], ey = r[14] ? 3.4 : 2.4, f = r[15];
+      e.snuffTgt = { x: ex, z: ez };   // v8.7 Linesman's Map III marks it on the map
       if (f > 0.02) markSnuff(G, e.id, ex, ez, f);
       const close = Math.hypot(ex - e.x, ez - e.z) < 1.6, pulse = close ? 0.5 + 0.5 * Math.sin(G.time * 14) : 0;
       const s = Math.sin(e.yaw), c = Math.cos(e.yaw);

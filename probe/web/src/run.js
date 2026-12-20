@@ -8,6 +8,7 @@ import { makeChain, reclaimedAt } from './chain.js';
 import { worldLevelAt, DARK } from './light.js';
 import { spawnEnemy, clearEnemies, startWatch, watcherCount } from './enemies.js';
 import { removeLamp, relightStreetLamp } from './lamps.js';
+import { clearTinker } from './tinker.js';
 import { applyMeta, tallyNight, dailySeed } from './meta.js';
 import { loseHouse } from './houses.js';
 import { makePlayer, glowRadii, KEEP } from './player.js';
@@ -42,7 +43,7 @@ function makePlayers(G) {
     const P = makePlayer();
     P.id = r.id; P.name = r.name || C.names[r.id % C.names.length]; P.color = r.color || C.colors[r.id % C.colors.length];
     P.remote = !!r.remote; P.replica = !!r.replica; P.peer = r.peer;
-    P.cls = DATA.classes[r.cls] ? r.cls : (G.coop ? DATA.classOrder[r.id % 3] : (G.cls || DATA.defaultClass));
+    P.cls = DATA.classes[r.cls] ? r.cls : (G.coop ? DATA.classOrder[r.id % DATA.classOrder.length] : (G.cls || DATA.defaultClass));
     P.cards = startCards(P.cls); P.unlocked = []; P.beam.P = P; P.offers = []; P.owed = 0;
     P.lampType = classOf(P).lamp;
     return P;
@@ -85,6 +86,7 @@ export function startNight(G, idx) {
   G.chain = makeChain();
   nightBar(G);
   G.pickups = []; G.hearthLampT = 0;
+  clearTinker(G);   // v8.7: the Tinkerer's traps, decoy and splices fold up at dawn
   G.surge.reset(N);
   const H = G.world.hearth;
   for (const P of G.players) {

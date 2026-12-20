@@ -53,6 +53,8 @@ export function baseStats() {
     beamHalfAngle: b.halfAngleDeg * Math.PI / 180, beamPush: b.push, beamSlow: b.slow, critMult: b.critMult,
     burstRadius: b.burstRadius, burstDamage: b.burstDamage, trickleCap: p.oilTrickleCap,
     maxLamps: DATA.lamps.maxCharges, lampRadius: 1, houseLamps: 0, houseRadius: 1,
+    // v8.7 Tinkerer "Handy" (class bonus set): relitCost null = same as relightCost
+    relitCost: null, relitSpeed: 1, restoreCost: DATA.streetLamps.restoreCost, pickupHold: DATA.lamps.pickup.hold, pickupMurk: DATA.lamps.pickup.murkRange,
     // TEAM numbers (the same for everyone)
     linkBonus: 0, gutterExtra: 0, stationHold: 1, stationRecover: 1, teamHouseLamps: 0,
   };
@@ -62,7 +64,11 @@ export function baseStats() {
 export function computeStats(cards = [], cls = DATA.defaultClass, team = null, solo = true) {
   const s = baseStats();
   const C = DATA.classes[cls];
-  if (C && C.bonus) { for (const k in C.bonus.add || {}) s[k] += C.bonus.add[k]; for (const k in C.bonus.mul || {}) s[k] *= C.bonus.mul[k]; }
+  if (C && C.bonus) {
+    for (const k in C.bonus.add || {}) s[k] += C.bonus.add[k];
+    for (const k in C.bonus.mul || {}) s[k] *= C.bonus.mul[k];
+    for (const k in C.bonus.set || {}) s[k] = C.bonus.set[k];
+  }
   const L = (id, k) => num(id, k, lvIn(cards, id));
   const T = (id, k) => num(id, k, team ? team[id] || 0 : lvIn(cards, id));
   let v;
@@ -74,6 +80,10 @@ export function computeStats(cards = [], cls = DATA.defaultClass, team = null, s
   if ((v = L('lamp_crate', 'lamps'))) s.maxLamps += v;
   if ((v = L('tithe_wick', 'cost')) !== null) s.relightCost = v;
   if ((v = L('tithe_wick', 'speed'))) s.relightSpeed *= v;
+  // v8.7 'any' cards
+  if ((v = L('fleet_boots', 'sprint'))) s.sprintSpeed *= v;
+  if ((v = L('oilskin', 'oilmax'))) s.maxOil += v;
+  if ((v = L('wide_lens', 'cone'))) s.beamHalfAngle *= v;
   if (solo && (v = L('lifeline', 'soloCap'))) s.trickleCap = Math.max(s.trickleCap, v);
   // TEAM
   if ((v = T('household', 'radius'))) s.houseRadius *= v;
@@ -146,6 +156,14 @@ export function applyCard(P, c) {
   } else P.cards.push(c.id);
   if (c.kind === 'lamp' && !c.base && lv(P, c.id) === 1) P.lampType = c.lamp;
   return { level: lv(P, c.id), swapped: ok.swap };
+}
+
+// v8.7 every snuff slowdown together (Brass Collars; level 3 also houses), capped at DATA.abilities.snuffSlowCap
+export function snuffSlow(G, kind = 'lamp') {
+  const l = tlv(G, 'brass_collars');
+  let m = 1;
+  if (l && (kind !== 'house' || l >= 3)) m *= num('brass_collars', 'slow', l);
+  return Math.min(DATA.abilities.snuffSlowCap, m);
 }
 
 // the bar: embers needed for the next pick

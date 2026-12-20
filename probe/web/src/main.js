@@ -11,12 +11,13 @@ import { levelAt } from './light.js';
 import { buildLights, updateLamps, collectHalos, plantLamp, relightStreetLamp, snuffStreetLamp, updatePickups } from './lamps.js';
 import { saveHouse } from './houses.js';
 import { updateEnemies, damageEnemy, doBurst, spawnEnemy } from './enemies.js';
-import { updatePlayer, hurtPlayer, Viewmodel, makePlayer, relightCost, movePlayer, plantPreview } from './player.js';
+import { updatePlayer, hurtPlayer, Viewmodel, makePlayer, relightCost, relightCostFor, movePlayer, plantPreview } from './player.js';
 import { updateChain, drawLinks, makeChain, poweredAt, updateCascade } from './chain.js';
 import { fieldTo, stepAlong, pathDist } from './nav.js';
 import { updateGuide, endTutorial, feedbackUrl, runStats } from './guide.js';
-import { CARD, lv, abilitySlots, classOf, barNeed, applyCard } from './cards.js';
+import { CARD, lv, abilitySlots, classOf, barNeed, applyCard, snuffSlow } from './cards.js';
 import { useAbility, updateAbilities, freeFlash, playFx, cooldowns, aimPoint } from './abilities.js';
+import { drawTinker, placeTrap, throwDecoy, pinEnemy, trapPower } from './tinker.js';
 import { updateHud82, teamHTML } from './hud82.js';
 import { spawnBarEmbers } from './bar.js';
 import { linkBlocked } from './light.js';
@@ -234,6 +235,7 @@ function simStep(dt, first) {
     if (G.phase === 'walk' || G.phase === 'stand') G.surge.update(G, dt);
     updateRun(G, dt);
     drawLinks(G);
+    drawTinker(G, dt);
     drawStations(G);
     if (['walk', 'stand', 'boss', 'bossIntro'].includes(G.phase)) updateGuide(G, dt);
     for (const b of G.pendingBursts) b.t -= dt;
@@ -300,6 +302,7 @@ function clientStep(dt, inp) {
     updateCascade(G);
     G.surge.viewUpdate(G, dt);
     drawLinks(G);
+    drawTinker(G, dt);
     drawStations(G);
     if (ACT.includes(G.phase)) updateGuide(G, dt);
   }
@@ -570,7 +573,8 @@ if (isCoarse) G.input.setTouch(true);
 // Sounds every client should hear when the host's world makes them (the rest are one player's own: denied, hurt, ...).
 const BROADCAST = new Set(['relight', 'plant', 'snuff', 'houseSaved', 'houseLost', 'burst', 'crit', 'sizzle', 'zap', 'bellLamp', 'enemyDie',
   'growl', 'telegraph', 'mirror', 'phase', 'slam', 'gulp', 'snufferHiss', 'beaconStart', 'beaconBell', 'dawn', 'surgeWarn', 'win', 'ledger',
-  'watcherCue', 'watcherScatter', 'watcherCommit', 'surgeSpent', 'emberSpawn', 'barFull', 'mend', 'sanctuary', 'flare', 'bellAbility', 'flash', 'lampPickup']);
+  'watcherCue', 'watcherScatter', 'watcherCommit', 'surgeSpent', 'emberSpawn', 'barFull', 'mend', 'sanctuary', 'flare', 'bellAbility', 'flash', 'lampPickup',
+  'ratchet', 'springThunk', 'steamHiss', 'splice', 'decoyBurst', 'tripZap']);
 const UI_EVENTS = ['toast', 'hint', 'caption', 'hurt', 'flash', 'pulseOil', 'oilSpent', 'banner', 'fade', 'clearHints'];
 const $ = (id) => document.getElementById(id);
 const net = new Net(G, {
@@ -1073,6 +1077,19 @@ window.__game = {
   coopState() { return { players: G.players.map((P) => ({ id: P.id, cls: P.cls, cards: P.cards.slice(), offers: (P.offers || []).map((o) => o.cards.slice()), y: +(P.y || 0).toFixed(2), oil: +P.oil.toFixed(1), lamps: P.lamps })), bar: this.bar(), flares: this.flares() }; },
   volume(v) { if (v !== undefined) setVolume(v); return realAudio.vol; },
   music(v, on) { if (v !== undefined && v !== null) setMusicVol(v); if (on !== undefined) G.noMusic = !on; return musicInfo(); }, // MUSIC HOOK (QA)
+  // ---- v8.7 the Tinkerer (tinker.js). Host-side state; on a co-op client these read the snapshot copies.
+  traps() { return (G.traps || []).map((t) => ({ id: t.id, x: t.x, z: t.z, power: t.power, owner: t.owner, left: t.until ? +(t.until - G.time).toFixed(1) : null })); },
+  decoys() { return (G.decoys || []).map((d) => ({ id: d.id, x: d.x, z: d.z, f: +(d.hold ? d.p / d.hold : d.f || 0).toFixed(2), owner: d.owner })); },
+  splices() { return (G.splices || []).map((q) => ({ id: q.id, ax: q.ax, az: q.az, bx: q.bx, bz: q.bz, left: +(q.until - G.time).toFixed(1), l3: !!q.l3, bConnected: q.b ? !!q.b.connected : null })); },
+  pinned() { return G.enemies.filter((e) => !e.dead && e.pinUntil > G.time).map((e) => ({ id: e.id, type: e.type, x: +e.x.toFixed(2), z: +e.z.toFixed(2), left: +(e.pinUntil - G.time).toFixed(2) })); },
+  placeTrap(x, z, level = 1) { if (G.netRole === 'client') return null; const t = placeTrap(G, G.player, x, z, level); return { id: t.id, x: t.x, z: t.z, power: t.power }; },
+  placeDecoy(x, z, level = 1) { if (G.netRole === 'client') return null; const d = throwDecoy(G, G.player, x, z, level); return { id: d.id, x: d.x, z: d.z }; },
+  pinEnemy(id, secs = 2) { const e = G.enemies.find((q) => q.id === id); return e ? pinEnemy(G, e, secs) : false; },
+  trapPower(x, z) { return trapPower(G, x, z); },
+  snuffSlow(kind = 'lamp') { return snuffSlow(G, kind); },
+  surgeWarn() { return G.surge.warnTime(G); },
+  relitCost(i) { const l = G.world.streetLamps[i]; return l ? relightCostFor(G, l) : null; },
+  lampWire(i = 0) { const l = G.lamps.filter((q) => q.type === 'tripwire')[i]; return l ? { x: l.x, z: l.z, to: l.wireTo ? { x: l.wireTo.x, z: l.wireTo.z } : null } : null; },
 };
 
 // ------------------------------------------------------------------ boot

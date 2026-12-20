@@ -3,15 +3,16 @@
 // and DATA.abilities. Host-authoritative: a client sends {k:'ab', s}; the host runs useAbility inside that player's
 // context (G.withCtx), so their sounds / captions reach them and world effects reach everyone (net events 'fx').
 import { DATA } from './data.js';
-import { CARD, lv, num, abilitySlots } from './cards.js';
+import { CARD, lv, num, pnum, abilitySlots } from './cards.js';
 import { walkableAt, clampWalkable } from './world.js';
 import { segmentBlocked, LIT } from './light.js';
-import { plantLamp, restoreStreetLamp } from './lamps.js';
+import { plantLamp, restoreStreetLamp, springPuffFx } from './lamps.js';
+import { placeTrap, throwDecoy, spliceTarget, spliceAnchor, makeSplice, updateTinker } from './tinker.js';
 
 const A = () => DATA.abilities;
 
 // a world effect everyone sees (the host draws it, clients get it in the next snapshot)
-const FX_OK = new Set(['burst', 'sparks', 'puff', 'addShake', 'ring', 'flashOut']);
+const FX_OK = new Set(['burst', 'sparks', 'puff', 'addShake', 'ring', 'flashOut', 'spring']);
 export function fxEvent(G, kind, ...args) {
   playFx(G, kind, args);
   if (G.netRole === 'host' && G.netEvent) G.netEvent(['fx', kind, ...args]);
@@ -19,6 +20,7 @@ export function fxEvent(G, kind, ...args) {
 export function playFx(G, kind, args) {
   if (!FX_OK.has(kind)) return;
   const fx = G.fx;
+  if (kind === 'spring') { springPuffFx(G, { x: args[0], z: args[1], litR: args[2] }); return; }
   if (kind === 'ring') { const [x, z, r, cr, cg, cb] = args; for (let i = 0; i < 3; i++) fx.groundArc(x, z, r * (0.7 + i * 0.15), 0, Math.PI, 0.18, cr, cg, cb, 0.9 - i * 0.25, 28, 0.08); fx.sparks(x, 1, z, 14, true, 4); return; }
   if (kind === 'flashOut') {
     const [x, z, r] = args;
@@ -72,7 +74,8 @@ export function useAbility(G, P, slot) {
   const l = Math.max(1, lv(P, id));
   const why = FN[id](G, P, l);
   if (why) return deny(why);
-  const cd = num(id, 'cd', l) || 10;
+  let cd = num(id, 'cd', l) || 10;
+  if (id === 'snap_trap' || id === 'decoy_lamp') cd *= pnum(P, 'spare_springs', 'cdcut') || 1;   // Spare Springs
   P.cd = P.cd || {}; P.cdMax = P.cdMax || {};
   P.cd[id] = G.time + cd; P.cdMax[id] = cd; P.gcd = G.time + A().globalCd;
   P.abUsed = (P.abUsed || 0) + 1;
@@ -81,7 +84,7 @@ export function useAbility(G, P, slot) {
   return { ok: true };
 }
 
-// ---- the nine abilities. Each returns a reason string to refuse (no cooldown spent), or nothing.
+// ---- the twelve abilities. Each returns a reason string to refuse (no cooldown spent), or nothing.
 const FN = {
   // KEEPER
   oil_flask(G, P, l) {
@@ -188,6 +191,31 @@ const FN = {
     fxEvent(G, 'puff', P.x, 1.2, P.z, 6, 1, true, 0.6);
     return null;
   },
+  // TINKERER (tinker.js)
+  snap_trap(G, P, l) {
+    const [x, z] = aimPoint(G, P, A().trapRange);
+    const t = placeTrap(G, P, x, z, l);
+    G.audio.ratchet && G.audio.ratchet(x, z, 3);
+    if (!t.power) G.ui.hint(DATA.hints.trapCold, 'trapCold');
+    return null;
+  },
+  splice(G, P, l) {
+    const R = num('splice', 'range', l), tgt = spliceTarget(G, P, R);
+    if (!tgt) return `Aim at a cut-off lamp within ${R} m`;
+    const a = spliceAnchor(G, tgt, R);
+    if (!a) return `No connected light within ${R} m of that lamp`;
+    makeSplice(G, P, a, tgt, l);
+    G.audio.splice && G.audio.splice(tgt.x, tgt.z);
+    fxEvent(G, 'sparks', tgt.x, 2.6, tgt.z, 14, true, 3);
+    return null;
+  },
+  decoy_lamp(G, P, l) {
+    const [x, z] = aimPoint(G, P, A().decoyRange);
+    const d = throwDecoy(G, P, x, z, l);
+    G.audio.ratchet && G.audio.ratchet(d.x, d.z, 4);
+    fxEvent(G, 'sparks', d.x, 1.2, d.z, 12, true, 3);
+    return null;
+  },
 };
 
 function pour(G, T, amt) {
@@ -271,6 +299,7 @@ export function updateAbilities(G, dt) {
     for (const b of G.bells) if (G.fx.rng() < dt * 8) G.fx.groundArc(b.x, b.z, 1.2 + 2 * ((t * 1.5) % 1), 0, Math.PI, 0.1, 1, 0.8, 0.4, 0.5, 16, 0.07);
     G.bells = G.bells.filter((b) => b.until > t);
   }
+  updateTinker(G, dt);
   for (const P of G.players) {
     if (P.shutT && P.shutT <= t && P.shutT > 0) G.withCtx(P, () => openShutter(G, P));
     if (G.players.length < 2 && P.station && (P.flask ?? 1) <= 0) { P.flask = 1; G.ui.toast('Flask refilled at the station', 'good'); }

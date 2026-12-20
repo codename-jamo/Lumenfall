@@ -550,6 +550,35 @@ function drawMap(G, cv, big) {
     c.fillStyle = e.type === 'snuffer' ? '#7fffe0' : 'rgba(127,255,224,0.6)';
     c.beginPath(); c.moveTo(sx, sy - r); c.lineTo(sx + r, sy); c.lineTo(sx, sy + r); c.lineTo(sx - r, sy); c.closePath(); c.fill();
   }
+  // v8.7 the Tinkerer: traps (copper ticks, grey when cold) and the decoy (a copper ring)
+  for (const t of G.traps || []) {
+    const [sx, sy] = proj(t.x, t.z), r = big ? 3.5 : 2.8;
+    c.fillStyle = t.power ? '#d9603b' : '#777'; c.fillRect(sx - r, sy - r, r * 2, r * 2);
+  }
+  for (const dc of G.decoys || []) {
+    const [sx, sy] = proj(dc.x, dc.z);
+    c.strokeStyle = '#d9603b'; c.lineWidth = big ? 2.5 : 2; c.beginPath(); c.arc(sx, sy, big ? 7 : 5.5, 0, Math.PI * 2); c.stroke();
+    c.fillStyle = '#ffd2a0'; c.beginPath(); c.arc(sx, sy, big ? 2.5 : 2, 0, Math.PI * 2); c.fill();
+  }
+  // Linesman's Map (TEAM): every cut-off lamp shows its burn-out timer; level 3: each Snuffer's next target is marked
+  const lm = tlv(G, 'linesman');
+  if (lm) {
+    const life = DATA.chain.gutterTime + ((G.stats0 && G.stats0.gutterExtra) || 0);
+    c.font = `bold ${big ? 12 : 10}px Georgia`; c.textAlign = 'center'; c.textBaseline = 'middle';
+    for (const l of [...W.streetLamps, ...G.lamps]) {
+      if (!l.lit || l.connected !== false) continue;
+      const left = Math.max(0, Math.ceil(life - (l.gutterT || 0))), [sx, sy] = proj(l.x, l.z);
+      c.fillStyle = 'rgba(10,8,4,0.8)'; c.beginPath(); c.arc(sx, sy - (big ? 12 : 10), big ? 9 : 7.5, 0, Math.PI * 2); c.fill();
+      c.fillStyle = left <= 5 ? '#ff7050' : '#ffcf7a'; c.fillText(String(left), sx, sy - (big ? 12 : 10));
+    }
+    if (lm >= 3) for (const e of G.enemies) {
+      if (e.dead || e.type !== 'snuffer') continue;
+      const tg = e.target || e.snuffTgt; if (!tg) continue;
+      const [sx, sy] = proj(tg.x, tg.z), r = big ? 9 : 7;
+      c.strokeStyle = '#ff7050'; c.lineWidth = 2;
+      c.beginPath(); c.moveTo(sx - r, sy - r); c.lineTo(sx + r, sy + r); c.moveTo(sx + r, sy - r); c.lineTo(sx - r, sy + r); c.stroke();
+    }
+  }
   // dropped lamp charges
   for (const p of G.pickups || []) {
     const [sx, sy] = proj(p.x, p.z);

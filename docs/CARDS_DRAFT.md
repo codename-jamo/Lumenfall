@@ -92,3 +92,14 @@ Total: 8 abilities, 14 passives, 4 lamp types (26).
 - **Second Wind** level 3 also gives the once-a-night save in co-op. **Mend**'s cooldown drops 25 → 18 s with levels. **Bell** pulls from 15 → 20 m for 4 → 5 s with levels (cooldown 30 → 22 s). **Long Thread** level 3: each lamp (rather than each link) survives one Snuffer per night.
 - **Hearth Lamp** is a YOU card: only your own lamps' Lit light refills past half (60 → 80% with levels).
 - Ability keys are Q and F (see Decisions), not F and G. Offers weight cards you already own x3 (not "your kit x2": offers are class-only now).
+
+## As built in v8.7: the Tinkerer (differences from `docs/TINKERER.md`)
+- **Splice** targets the cut-off light you aim at (25 degree cone, or right beside you) within range, and the wire runs from the **nearest connected light within that same range** of it, with line of sight. It is an extra chain link until it runs out or either end goes dark.
+- **Decoy Lamp** counts snuff time once, however many Murk are at it (4/6/8 s of being snuffed, not Murk-seconds). It has no time limit; a new throw folds up the old one. Surge Murk sent at it go back to their lamp after the burst if it still burns.
+- **Snap Trap**: throwing past your cap folds up your oldest trap. "Overclocked" = two or more connected Lit lights over the trap; a trap armed only by a Flare never overclocks. Trap damage itself gets Barbed Jaws (the pin lands first).
+- **Spring Lamp**: the shove is an impulse that carries a Murk about 4/5/6 m (it then walks back); it skips pinned Murk and the Lamp-Eater.
+- **Tripwire Post**: its stun skips the Lamp-Eater (it still takes the damage). Level 3 adds the wire as a chain link.
+- **Brass Collars** also slows surge snuffing (it is "every lamp"). All snuff slowdowns stop at x2.5.
+- **Salvage** level 3: the free trap uses your Snap Trap level and counts toward your cap.
+- **"Any" cards**: Fleet Boots (sprint x1.1/1.2/1.3), Oilskin Tank (+10/20/30 oil) and Wide Lens (beam width x1.15/1.3/1.45), YOU-tagged, one owner each like Wide Glass.
+- **Ember bar** `perPlayer` 0.35 -> 0.25. `coop.scalePerExtraPlayer` stays 0.6 (no 4-player play data yet).

@@ -6,7 +6,8 @@ import { cardHTML } from './ui.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const AB_ICON = { oil_flask: '\u26B1', mend: '\u2695', sanctuary: '\u25CE', flare: '\u2738', bridge_lamp: '\u27B6', bell: '\u237E', flash: '\u2735', overcharge: '\u26A1', shutter: '\u25D0' };
+const AB_ICON = { oil_flask: '\u26B1', mend: '\u2695', sanctuary: '\u25CE', flare: '\u2738', bridge_lamp: '\u27B6', bell: '\u237E', flash: '\u2735', overcharge: '\u26A1', shutter: '\u25D0',
+  snap_trap: '\u2699', splice: '\u21AF', decoy_lamp: '\u2316' };
 
 let built = false;
 function build(G) {

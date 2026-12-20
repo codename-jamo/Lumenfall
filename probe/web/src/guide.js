@@ -186,6 +186,8 @@ export const LAMP_LINES = {
   bell: `Rings every ${LT.bell.ringEvery} s and pulls Murk within ${LT.bell.lureRange} m into its light.`,
   furnace: `Burns the ground: Murk in its ring take ${LT.furnace.burnDps} fire damage per second.`,
   mirror: `Beam it and it splits your beam onto the ${LT.mirror.reflectTargets} nearest Murk within ${LT.mirror.reflectRange} m.`,
+  spring: `${DATA.classes.tinkerer.name} lamp: when Murk step into its Lit ring, a steam puff shoves them out (no damage).`,
+  tripwire: `A wire runs to your nearest lamp within ${LT.tripwire.wireRange} m: Murk that cross it are stunned for ${LT.tripwire.stun} s and hurt.`,
 };
 export const KIND_LABEL = { ability: 'Ability', passive: 'Passive', lamp: 'Lamp' };
 export const TAG_LABEL = { you: 'YOU', team: 'TEAM' };
@@ -196,8 +198,11 @@ const KEY_LABEL = {
   range: ['Range', ' m'], time: ['Lasts', ' s'], link: ['Links further', ' m'], dmg: ['Damage', ''], mult: ['Beam', '\u00D7'],
   speed: ['Relight speed', '\u00D7'], ring: ['Ring', '\u00D7'], size: ['Burst', '\u00D7'], longer: ['Beam runs', '\u00D7 longer'],
   dps: ['Burn', ' /s'], level: ['Sight level', ''], every: ['Zaps every', ' s'], targets: ['Targets', ''],
+  pin: ['Pins for', ' s'], max: ['Traps out', ''], push: ['Shoves', ' m'], puff: ['Puffs every', ' s'], slow: ['Snuffing takes', '\u00D7 longer'],
+  bonus: ['Damage taken', '\u00D7'], warn: ['Surge warning', ' s earlier'], traps: ['Traps out', ''], cdcut: ['Trap/decoy cooldown', '\u00D7'],
+  holds: ['Holds out', ' s'], sprint: ['Sprint', '\u00D7'], oilmax: ['Max oil', ''], cone: ['Beam width', '\u00D7'],
 };
-const PCT = new Set(['soloCap', 'cap']), PLUS = new Set(['link', 'extra', 'oil', 'lamps']);
+const PCT = new Set(['soloCap', 'cap']), PLUS = new Set(['link', 'extra', 'oil', 'lamps', 'warn', 'traps', 'oilmax']);
 const fmtK = (k, v) => { if (v === null || v === undefined) return '\u2014'; const L = KEY_LABEL[k] || [k, '']; return PCT.has(k) ? Math.round(v * 100) + L[1] : (PLUS.has(k) ? '+' : '') + (Math.round(v * 100) / 100) + L[1]; };
 // "now -> after" lines for taking card c (level l -> l+1). P: the player it is offered to.
 export function cardDelta(G, c, P = G.player) {

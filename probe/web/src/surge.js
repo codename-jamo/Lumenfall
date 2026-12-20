@@ -9,6 +9,7 @@ import { fieldTo, cellX, cellZ, pathDist } from './nav.js';
 import { reclaimedAt } from './chain.js';
 import { spawnEnemy } from './enemies.js';
 import { snufferScale } from './run.js';
+import { tnum } from './cards.js';
 
 const LAYERS = [{ off: -0.6, op: 0.95 }, { off: 1.6, op: 0.95 }, { off: 4.5, op: 1.0 }, { off: 9, op: 1.0 }, { off: 16, op: 1.0 }];
 
@@ -43,6 +44,8 @@ export class Surges {
   // v8 anti-drag: the step for a night time (0 before DATA.surge.dragAfter)
   dragStep(t) { const SD = DATA.surge; return t < SD.dragAfter ? 0 : Math.min(SD.dragMax, 1 + Math.floor((t - SD.dragAfter) / SD.dragEvery)); }
   quiet(G) { return G.time < this.quietUntil; }
+  // v8.7 Linesman's Map (TEAM): the warning comes a few seconds earlier
+  warnTime(G) { return DATA.surge.warn + (tnum(G, 'linesman', 'warn') || 0); }
   // QA + tutorial: announce one now
   force(G) { if (!this.cur) this.nextT = Math.min(this.nextT, DATA.surge.warn); void G; }
 
@@ -58,18 +61,19 @@ export class Surges {
       if (!this.cur && this.nextT < 1e8) this.nextT = Math.min(this.nextT, Math.max(SD.warn + SD.hush + 1, this.gap(G) * 0.5));
     }
     this.hush = false;
+    const WT = this.warnTime(G);
     if (G.phase === 'walk' && !this.cur) {
       const held = G.tut && !G.tut.surgeOk;
       if (!held) this.nextT -= dt;
-      else this.nextT = Math.max(this.nextT, SD.warn + 0.5);
+      else this.nextT = Math.max(this.nextT, WT + 0.5);
       // the hush: ambience cuts out a few seconds before the horn
-      this.hush = this.nextT <= SD.warn + SD.hush && !held;
-      if (this.nextT <= SD.warn) this.announce(G);
+      this.hush = this.nextT <= WT + SD.hush && !held;
+      if (this.nextT <= WT) this.announce(G);
     }
     const s = this.cur;
     if (s) {
       s.t += dt;
-      if (s.phase === 'warn' && s.t >= SD.warn) this.release(G, s);
+      if (s.phase === 'warn' && s.t >= (s.warn || SD.warn)) this.release(G, s);
       if (s.phase === 'roll') {
         s.front = Math.min(s.len, s.front + SD.speed * dt);
         const alive = s.foes.filter((e) => !e.dead).length;
@@ -168,7 +172,7 @@ export class Surges {
     }
     if (!best) { this.nextT = 20; return; }
     const dx = tgt.x - best.x, dz = tgt.z - best.z, len = Math.hypot(dx, dz) || 1;
-    this.cur = { phase: 'warn', t: 0, ox: best.x, oz: best.z, dx: dx / len, dz: dz / len, len: Math.max(0, len - 7), front: 0, alpha: 0,
+    this.cur = { phase: 'warn', t: 0, warn: this.warnTime(G), ox: best.x, oz: best.z, dx: dx / len, dz: dz / len, len: Math.max(0, len - 7), front: 0, alpha: 0,
       target: tgt, foes: [], n: Math.round((this.night.surges.size + this.night.surges.grow * this.count) * (G.coopScale || 1) * (1 + SD.dragSize * this.drag)) };
     this.flickT = 0.4;
     this.nextT = 1e9;
@@ -232,7 +236,7 @@ export class Surges {
   marker() {
     const s = this.cur; if (!s) return null;
     const G = this.G, o = s.target.obj, alive = !(o.lit === false || (o.kind === 'planted' && G && !G.lamps.includes(o)));
-    return { x: s.ox + s.dx * s.front, z: s.oz + s.dz * s.front, warn: s.phase === 'warn', t: Math.max(0, DATA.surge.warn - s.t), tx: s.target.x, tz: s.target.z,
+    return { x: s.ox + s.dx * s.front, z: s.oz + s.dz * s.front, warn: s.phase === 'warn', t: Math.max(0, (s.warn || DATA.surge.warn) - s.t), tx: s.target.x, tz: s.target.z,
       targetKind: s.target.kind, targetAlive: alive, targetCut: o.cutValue || 0 };
   }
 
@@ -241,7 +245,7 @@ export class Surges {
     if (!s || s.alpha < 0.01) { this.group.visible = false; return; }
     this.group.visible = true;
     const yaw = Math.atan2(s.dx, s.dz);
-    const rise = s.phase === 'warn' ? 0.35 + 0.65 * Math.min(1, s.t / DATA.surge.warn) : 1;
+    const rise = s.phase === 'warn' ? 0.35 + 0.65 * Math.min(1, s.t / (s.warn || DATA.surge.warn)) : 1;
     LAYERS.forEach((L, i) => {
       const m = this.planes[i];
       const f = s.front - L.off;
