@@ -28,6 +28,7 @@ import { Net, cleanCode } from './net/net.js';
 import { Avatars } from './view/avatars.js';
 import { updateStations, drawStations, stationInfo } from './rules/stations.js';
 import { watcherCount, startWatch } from './rules/enemies/index.js';
+import { drawEnemies } from './view/enemyView.js';
 import { initMusic, updateMusic, setMusicVolume, gameMusicState, musicInfo } from './audio/music.js'; // MUSIC HOOK
 
 // ------------------------------------------------------------------ renderer / scene
@@ -319,6 +320,7 @@ function netInput(P) {
 }
 
 function syncVisuals(dt) {
+  drawEnemies(G, dt, G.netRole !== 'client');   // co-op clients: net.js poses the replicas
   const P = G.player;
   if (!G.world) return;
   uploadLights(G);   // visual only: G.lights (gameplay) is rebuilt by the sim step
