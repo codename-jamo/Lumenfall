@@ -8,6 +8,7 @@
 - **Losses costing map ground: undecided.** Lead's suggested default: a loss never erases districts you've won; it only stalls the frontier (and maybe a later "hard mode" adds creep).
 - **Co-op: a shared city rebuilt as a group.** Technical note: with no game server, the shared city has to live somewhere: first in the host's browser save with a copyable "crew save code" others can import; a small online save service later if it gets published.
 - **Goal: publishable** if it feels good and worth it. That means a quality bar, a real name, and testers beyond the two of us.
+- **Update (same day): upgrades belong to a campaign, not forever.** A campaign = winning back one city. Between districts you're in the city/Hearth spending what you saved on upgrades that help for the rest of that campaign (they can be strong, incl. % bonuses). A new campaign starts a new city from scratch. Open: how long a campaign is, whether anything small carries over between campaigns (e.g. unlocked classes, cards, district types), and how a campaign is lost.
 - Lead's caution: keep permanent % bonuses modest and capped, and make most base upgrades unlock options (traps, classes, district rewards, Hearth services), so runs don't just get easier over time (the replayability analyst's point).
 
 ## 1. Diagnosis
