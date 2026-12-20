@@ -9,6 +9,8 @@
 - **Co-op: a shared city rebuilt as a group.** Technical note: with no game server, the shared city has to live somewhere: first in the host's browser save with a copyable "crew save code" others can import; a small online save service later if it gets published.
 - **Goal: publishable** if it feels good and worth it. That means a quality bar, a real name, and testers beyond the two of us.
 - **Update (same day): upgrades belong to a campaign, not forever.** A campaign = winning back one city. Between districts you're in the city/Hearth spending what you saved on upgrades that help for the rest of that campaign (they can be strong, incl. % bonuses). A new campaign starts a new city from scratch. Open: how long a campaign is, whether anything small carries over between campaigns (e.g. unlocked classes, cards, district types), and how a campaign is lost.
+- **Campaign length: 6-8 districts**, as long as districts are genuinely different, not the same grid every time. Needs district archetypes with their own layouts, hazards, enemies and landmark/boss (e.g. docks with piers and tides, a market of winding lanes, a foundry with furnaces and gantries, hillside terraces with stairs, a cathedral quarter, a canal maze), not only a 6x6 grid with a plaza or canal.
+- **Something small carries over between campaigns: yes** (e.g. new classes, cards or district types unlocked by finishing a city).
 - Lead's caution: keep permanent % bonuses modest and capped, and make most base upgrades unlock options (traps, classes, district rewards, Hearth services), so runs don't just get easier over time (the replayability analyst's point).
 
 ## 1. Diagnosis
