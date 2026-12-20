@@ -7,7 +7,7 @@
 // All player-facing words live in DATA.guide (src/data.js).
 import { DATA, VERSION } from './data.js';
 import { levelAt, DIM, LIT, BLAZING } from './light.js';
-import { computeStats } from './run.js';
+import { CARD, lv, abilitySlots } from './cards.js';
 import { relightCost } from './player.js';
 
 const $ = (id) => document.getElementById(id);
@@ -22,18 +22,24 @@ const key = (G, desk, tch) => (touch(G) ? tch : desk);
 const off = (G) => G.phase !== 'walk';
 const linkedLights = (G) => G.chain.nodes.filter((n) => n.connected && (n.kind === 'street' || n.kind === 'lamp')).length;
 const STEPS = [
-  { id: 'leave', text: (G) => key(G, 'This is the HEARTH, the last light in the city. WASD to walk, mouse to look: walk out into the dark.', 'This is the HEARTH, the last light. Left thumb to walk, drag right to look: walk out into the dark.'),
+  { id: 'leave', text: (G) => key(G, 'This is the HEARTH, the last light in the city. WASD to walk, mouse to look, Space to jump: walk out into the dark.', 'This is the HEARTH, the last light. Left thumb to walk, drag right to look, JUMP hops: walk out into the dark.'),
     done: (G) => G.player.inMurk || off(G) },
   { id: 'oil', text: () => 'Out here your oil DRAINS: watch the gauge by your lantern and the ring round your feet shrink. Oil is your health. Light only HOLDS it: the Hearth\u2019s ring refills it.',
     done: (G, T) => T.stepT > 6 || G.player.oil < G.stats0.maxOil * 0.85 || off(G) },
   { id: 'relight', text: (G) => key(G, `Hold E at a dead street lamp near the light. Relighting costs ${relightCost(G)} oil. If its ring touches the Hearth\u2019s ring it joins the CHAIN: it burns steady and stops your oil draining.`, `Hold USE at a dead street lamp near the light. Relighting costs ${relightCost(G)} oil. If its ring touches the Hearth\u2019s ring it joins the CHAIN: it burns steady and stops your oil draining.`),
     done: (G) => G.world.streetLamps.some((l) => l.lit && l.connected) || off(G) },
-  { id: 'beam', text: (G) => key(G, 'Murk! Hold LEFT MOUSE (or Space) to burn it with your lantern beam.', 'Murk! Hold BEAM to burn it with your lantern beam.'),
+  { id: 'beam', text: (G) => key(G, 'Murk! Hold LEFT MOUSE to burn it with your lantern beam.', 'Murk! Hold BEAM to burn it with your lantern beam.'),
     done: (G) => G.stats.kills > 0 || off(G) },
-  { id: 'plant', text: (G) => key(G, `Some lamp posts are broken: gaps in the chain. RIGHT CLICK or Q plants a lamp (you carry ${G.player.lamps}). Plant where the ring at your feet turns AMBER: it links to the chain.`, `Some lamp posts are broken: gaps in the chain. LAMP plants a lamp (you carry ${G.player.lamps}). Plant where the ring turns AMBER: it links to the chain.`),
+  { id: 'ability', text: (G) => { const a = CARD[abilitySlots(G.player)[0]]; return key(G, `Your class ability: Q uses ${a.name}. ${a.text} A second ability goes on F once you pick one.`, `Your class ability: the ${a.name.toUpperCase()} button. ${a.text}`); },
+    done: (G, T) => (G.player.abUsed || 0) > 0 || T.stepT > 25 || off(G) },
+  { id: 'plant', text: (G) => key(G, `Some lamp posts are broken: gaps in the chain. RIGHT CLICK plants a lamp (you carry ${G.player.lamps}). Plant where the ring at your feet turns AMBER: it links to the chain.`, `Some lamp posts are broken: gaps in the chain. LAMP plants a lamp (you carry ${G.player.lamps}). Plant where the ring turns AMBER: it links to the chain.`),
     done: (G) => G.lamps.some((l) => l.connected) || G.player.lamps <= 0 || off(G) },
   { id: 'grow', text: (G) => `Push the chain out along a street: relight lamps one after another (${linkedLights(G)} of 4 linked). Each costs ${relightCost(G)} oil; lit chain only trickles oil back to half.`,
     done: (G) => linkedLights(G) >= 4 || off(G) },
+  { id: 'embers', text: (G) => `Taking ground back for the first time shakes loose EMBERS: little sparks that drift into the dark. Walk into them to fill the EMBER BAR (top). A full bar deals you cards (${Math.round((G.bar ? G.bar.v : 0))} of ${G.bar ? G.bar.need : '?'}).`,
+    done: (G, T) => (G.barPicks || 0) > 0 || (G.player.offers && G.player.offers.length > 0) || T.stepT > 60 || off(G) },
+  { id: 'cards', text: (G) => key(G, 'Cards! Stand in connected light and press 1, 2 or 3 to take one. It lasts the whole run. YOU cards change you; TEAM cards change the street.', 'Cards! Stand in connected light and tap one to take it. It lasts the whole run.'),
+    done: (G, T) => !(G.player.offers && G.player.offers.length) || T.stepT > 45 || off(G) },
   { id: 'station', text: () => 'Light HOLDS your oil but only trickles it back to half. To refill, stand inside the ring round the HEARTH: a STATION. The ring shows how much its reservoir holds.',
     done: (G, T) => (G.stats.stationRefills || 0) > 0 || T.stepT > 30 || off(G) },
   { id: 'cut', text: (G, T) => (T.cutDone ? DATA.guide.tutCut : 'A SNUFFER! It puts out the lamp whose loss cuts off the most of your chain (teal tether). Watch what happens.'),
@@ -173,24 +179,38 @@ const STAT_LINES = {
   sprintSpeed: ['Sprint speed', (s) => s.sprintSpeed, fmt.ms],
 };
 export const LAMP_LINES = {
+  hearth: 'Keeper lamp: its Lit core trickles oil back into you past half.',
+  long: 'Lamplighter lamp: a wider ring that links from further away.',
   lamp: 'Plain lamp: a pool of light. Murk in it take +25% damage.',
   arc: `Zaps the nearest Murk within ${LT.arc.zapRange} m every ${LT.arc.zapEvery} s (${LT.arc.zapDamage} damage).`,
   bell: `Rings every ${LT.bell.ringEvery} s and pulls Murk within ${LT.bell.lureRange} m into its light.`,
   furnace: `Burns the ground: Murk in its ring take ${LT.furnace.burnDps} fire damage per second.`,
   mirror: `Beam it and it splits your beam onto the ${LT.mirror.reflectTargets} nearest Murk within ${LT.mirror.reflectRange} m.`,
 };
-export const KIND_LABEL = { lantern: 'Lantern \u00B7 your gear', lamp: 'Lamp \u00B7 your towers', household: 'Household \u00B7 house rewards' };
-
-export function cardDelta(G, c) {
-  if (c.unlock) return [`New lamp: ${LT[c.unlock].name}. ${LAMP_LINES[c.unlock]}`];
-  const now = G.stats0, after = computeStats([...G.cards, c.id]);
-  const out = [];
-  for (const k of Object.keys({ ...(c.mul || {}), ...(c.add || {}) })) {
-    const L = STAT_LINES[k];
-    if (!L || k === 'glowMinRadius') continue;
-    const a = L[1](now), b = L[1](after);
-    out.push(`${L[0]} ${L[2](a)} \u2192 ${L[2](b)}`);
+export const KIND_LABEL = { ability: 'Ability', passive: 'Passive', lamp: 'Lamp' };
+export const TAG_LABEL = { you: 'YOU', team: 'TEAM' };
+const KEY_LABEL = {
+  amount: ['Oil poured', ''], cd: ['Cooldown', ' s'], extra: ['Extra time', ' s'], pool: ['Ring holds', ' oil'], cost: ['Costs', ' oil'],
+  rate: ['Refill', ' /s'], soloCap: ['Refills up to', '%'], hold: ['Stations hold', '\u00D7'], recover: ['Stations recover', '\u00D7'],
+  oil: ['Oil', ''], revive: ['Revive cost', '\u00D7'], radius: ['Radius', ''], lamps: ['Lamps', ''], cap: ['Trickles up to', '%'],
+  range: ['Range', ' m'], time: ['Lasts', ' s'], link: ['Links further', ' m'], dmg: ['Damage', ''], mult: ['Beam', '\u00D7'],
+  speed: ['Relight speed', '\u00D7'], ring: ['Ring', '\u00D7'], size: ['Burst', '\u00D7'], longer: ['Beam runs', '\u00D7 longer'],
+  dps: ['Burn', ' /s'], level: ['Sight level', ''], every: ['Zaps every', ' s'], targets: ['Targets', ''],
+};
+const PCT = new Set(['soloCap', 'cap']), PLUS = new Set(['link', 'extra', 'oil', 'lamps']);
+const fmtK = (k, v) => { if (v === null || v === undefined) return '\u2014'; const L = KEY_LABEL[k] || [k, '']; return PCT.has(k) ? Math.round(v * 100) + L[1] : (PLUS.has(k) ? '+' : '') + (Math.round(v * 100) / 100) + L[1]; };
+// "now -> after" lines for taking card c (level l -> l+1). P: the player it is offered to.
+export function cardDelta(G, c, P = G.player) {
+  const l = lv(P, c.id), out = [];
+  const sw = c.kind === 'ability' && !c.start && l === 0 ? abilitySlots(P)[1] : null;
+  if (sw && sw !== c.id) out.push(`Replaces ${CARD[sw].name} (keeps its level)`);
+  if (c.kind === 'lamp' && !c.base && l === 0) out.push(`New lamp: ${LT[c.lamp].name}. R switches lamps.`);
+  const nl = sw ? Math.max(1, lv(P, sw)) : l + 1;
+  for (const k of Object.keys(c.L || {})) {
+    const L = KEY_LABEL[k] || [k, ''];
+    out.push(`${L[0]} ${fmtK(k, l ? c.L[k][l - 1] : null)} \u2192 ${fmtK(k, c.L[k][Math.min(3, nl) - 1])}`);
   }
+  if (nl === 3 && c.twist) out.push(c.twist);
   return out;
 }
 
@@ -219,8 +239,8 @@ export function renderFieldGuide(G) {
   }).join('');
   const lamps = G.unlockedLamps.map((k) => `<div class="fg-row"><b>${esc(LT[k].name)}${G.player.lampType === k && G.unlockedLamps.length > 1 ? ' \u25C0' : ''}</b><span>${esc(LAMP_LINES[k])}</span></div>`).join('');
   const ctl = touch(G)
-    ? 'Left thumb walk \u00B7 drag right side look \u00B7 BEAM burn \u00B7 LAMP plant \u00B7 USE relight / save \u00B7 TYPE switch lamp'
-    : 'WASD walk \u00B7 mouse look \u00B7 Shift sprint \u00B7 LMB/Space beam \u00B7 RMB/Q plant lamp \u00B7 hold E relight / save \u00B7 R/wheel switch lamp \u00B7 M map \u00B7 H hide hints';
+    ? 'Left thumb walk \u00B7 drag right side look \u00B7 BEAM burn \u00B7 LAMP plant \u00B7 USE relight / save / pick up \u00B7 the two round buttons are your abilities \u00B7 JUMP hops \u00B7 tap a card to take it \u00B7 TYPE switch lamp'
+    : 'WASD walk \u00B7 mouse look \u00B7 Shift sprint \u00B7 Space jump \u00B7 LMB beam \u00B7 RMB plant lamp \u00B7 Q / F abilities (mouse side buttons too) \u00B7 hold E relight / save / pick up your lamp \u00B7 1 2 3 take a card (in light) \u00B7 R/wheel switch lamp \u00B7 Tab team (co-op) \u00B7 M map \u00B7 H hide hints';
   const pct = G.chain ? Math.round(G.chain.reclaimed * 100) : 0;
   $('fieldguide').innerHTML =
     `<div class="fg-col fg-map"><div class="fg-h caps">The district \u00B7 ${pct}% reclaimed</div><canvas id="bigmap" width="360" height="360"></canvas>` +
@@ -245,7 +265,7 @@ export function runStats(G) {
   const S = G.stats || {}, P = G.player;
   const t = S.time || 0, mm = Math.floor(t / 60), ss = String(Math.floor(t % 60)).padStart(2, '0');
   const dmg = Object.entries(S.dmgBy || {}).map(([k, v]) => `${k} ${Math.round(v)}`).join(', ') || 'none';
-  const cards = (G.cards || []).map((id) => (DATA.cards.find((c) => c.id === id) || { name: id }).name).join(', ') || 'none';
+  const cards = (G.cards || []).map((id) => (CARD[id] || { name: id }).name).join(', ') || 'none';
   const lines = [
     `Version: ${VERSION}`,
     `Seed: ${G.seed}${G.daily ? ' (today\u2019s street)' : ''}`,

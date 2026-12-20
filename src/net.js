@@ -9,6 +9,7 @@
 // Signaling: the public PeerJS server (0.peerjs.com) with Google STUN. `#signal=host:port[/path][,secure]` in the URL
 // points it somewhere else (tests use a local `peerjs --port 9000`). There is NO TURN relay: two strict NATs can fail.
 import { DATA } from './data.js';
+import { abilitySlots } from './cards.js';
 import { plantLamp, removeLamp, streetGlass } from './lamps.js';
 import { spawnEnemy, enemyVisual } from './enemies.js';
 
@@ -17,8 +18,23 @@ const ETYPES = ['wisp', 'gloam', 'snuffer', 'lampEater'];
 const ESTATES = ['approach', 'retreat', 'tell', 'lunge', 'windup', 'roar', 'drink', 'lampTell', 'lampLunge', 'watch', 'scatter'];
 const LTYPES = Object.keys(DATA.lamps.types);
 const PSTATES = ['up', 'down', 'out'];
-const IKINDS = [null, 'street', 'house', 'beacon', 'revive', 'restore'];
-const SKINDS = [null, 'hearth', 'house', 'beacon'];
+const IKINDS = [null, 'street', 'house', 'beacon', 'revive', 'restore', 'pickup'];
+const SKINDS = [null, 'hearth', 'house', 'beacon', 'sanctuary'];
+// v8.2 per-player ability state on the snapshot row: [28] slot-1 cooldown left, [29] slot-2 left, [30] flags
+// (1 overcharged, 2 shuttered, 4 solo flask full), [31] [32] the slots' full cooldowns
+function abilityRow(G, P) {
+  const s = abilitySlots(P), cd = P.cd || {}, mx = P.cdMax || {};
+  const left = (id) => (id ? r1(Math.max(0, (cd[id] || 0) - G.time)) : 0);
+  return [left(s[0]), left(s[1]), (P.overT > G.time ? 1 : 0) | (P.shutT > G.time ? 2 : 0) | ((P.flask ?? 1) > 0 ? 4 : 0), r1(mx[s[0]] || 0), r1(mx[s[1]] || 0)];
+}
+function applyAbilityRow(G, P, r) {
+  if (r.length < 33) return;
+  const s = abilitySlots(P);
+  P.cd = P.cd || {}; P.cdMax = P.cdMax || {};
+  if (s[0]) { P.cd[s[0]] = G.time + r[28]; if (r[31]) P.cdMax[s[0]] = r[31]; }
+  if (s[1]) { P.cd[s[1]] = G.time + r[29]; if (r[32]) P.cdMax[s[1]] = r[32]; }
+  P.overT = r[30] & 1 ? G.time + 1 : 0; P.shutT = r[30] & 2 ? G.time + 1 : 0; P.flask = r[30] & 4 ? 1 : 0;
+}
 const r1 = (x) => Math.round(x * 10) / 10, r2 = (x) => Math.round(x * 100) / 100, r3 = (x) => Math.round(x * 1000) / 1000;
 const now = () => performance.now() / 1000;
 
@@ -160,6 +176,7 @@ export class Net {
   }
   dropPeer(p, why) {
     if (!this.peers.includes(p)) return;
+    this.lastDrop = { id: p.id, why, at: now() };
     this.peers = this.peers.filter((q) => q !== p);
     try { p.conn.close(); } catch (e) { /* ignore */ }
     this.pushLobby();
@@ -167,12 +184,21 @@ export class Net {
     if (!this.inGame) this.setStatus(this.peers.length ? `${this.peers.length + 1} lamplighters ready` : 'Waiting for your friend to join\u2026');
   }
   pushLobby() {
-    this.lobby = [{ id: 0, name: C.names[0] }, ...this.peers.map((p) => ({ id: p.id, name: p.name }))];
+    this.lobby = [{ id: 0, name: C.names[0], cls: this.hostCls || null }, ...this.peers.map((p) => ({ id: p.id, name: p.name, cls: p.cls || null }))];
     this.broadcast({ k: 'lobby', players: this.lobby });
     if (this.hooks.onLobby) this.hooks.onLobby();
   }
   roster() {
-    return this.lobby.map((r) => ({ id: r.id, name: r.name, color: C.colors[r.id % C.colors.length] }));
+    return this.lobby.map((r) => ({ id: r.id, name: r.name, cls: r.cls, color: C.colors[r.id % C.colors.length] }));
+  }
+  // v8.2 class pick in the lobby: one lamplighter per class (null clears); the host decides
+  setClass(id, cls) {
+    if (cls !== null && !DATA.classes[cls]) return false;
+    const taken = cls && this.lobby.some((r) => r.id !== id && r.cls === cls);
+    if (taken) { this.pushLobby(); return false; }
+    if (id === 0) this.hostCls = cls; else { const p = this.peers.find((q) => q.id === id); if (!p) return false; p.cls = cls; }
+    this.pushLobby();
+    return true;
   }
   onHostData(p, raw) {
     let m; try { m = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (e) { return; }
@@ -181,6 +207,8 @@ export class Net {
     else if (m.k === 'pong') p.rtt = (now() - m.t) * 1000;
     else if (m.k === 'in') { if (this.hooks.onInput) this.hooks.onInput(p.id, m); }
     else if (m.k === 'pick') { if (this.hooks.onPick) this.hooks.onPick(p.id, m.id); }
+    else if (m.k === 'cls') { if (!this.inGame) this.setClass(p.id, m.c); }
+    else if (m.k === 'cpick' || m.k === 'ab' || m.k === 'later') { if (this.hooks.onIntent) this.hooks.onIntent(p.id, m); }
     else if (m.k === 'bye') this.dropPeer(p, 'left');
   }
 
@@ -243,6 +271,7 @@ export class Net {
   }
   lost(msg) {
     if (this.role !== 'client') return;
+    this.lostWhy = msg;
     const was = this.inGame;
     this.inGame = false;
     try { if (this.peer) this.peer.destroy(); } catch (e) { /* ignore */ }
@@ -301,7 +330,8 @@ export class Net {
       return [P.id, r2(P.x), r2(P.z), r3(P.yaw), r3(P.pitch), r1(P.oil), r2(P.glowR), r2(P.litR), r2(P.heat), P.lock > 0 ? 1 : 0, P.beamOn ? 1 : 0,
         PSTATES.indexOf(P.state), r1(P.downT || 0), P.lamps, LTYPES.indexOf(P.lampType), P.connLevel || 0, r1(P.oilRate || 0), P.inCut ? 1 : 0, r2(P.reviveP || 0),
         t ? IKINDS.indexOf(t.kind) : 0, t ? r2(I.progress) : 0, t ? t.label : '', t && t.afford === false ? 1 : 0,
-        SKINDS.indexOf(P.station || null), P.stationDry ? 1 : 0, P.refilling ? 1 : 0, P.atCap ? 1 : 0];
+        SKINDS.indexOf(P.station || null), P.stationDry ? 1 : 0, P.refilling ? 1 : 0, P.atCap ? 1 : 0, r2(P.y || 0),
+        ...abilityRow(G, P)];
     });
     m.E = G.enemies.map((e) => {
       const D = e.D;
@@ -350,7 +380,13 @@ export class Net {
     m.pk = G.pickups.map((p) => [r2(p.x), r2(p.z), p.from === 'hearth' ? 1 : 0]);
     const ns = G.nightStats;
     m.ns = [ns.saved, ns.lost, ns.houses, r3(ns.reclaimed || 0)];
-    if (G.cardsDirty || full) { m.cards = Object.fromEntries(G.players.map((P) => [P.id, P.cards])); G.cardsDirty = false; }
+    if (G.cardsDirty || full) { m.cards = Object.fromEntries(G.players.map((P) => [P.id, P.cards])); m.cls = Object.fromEntries(G.players.map((P) => [P.id, P.cls])); G.cardsDirty = false; }
+    // v8.2: the ember bar, its embers, everyone's waiting offers (card ids), flares and sanctuaries
+    if (G.bar) m.bar = [G.bar.v, G.bar.need, G.barPicks || 0, r1(G.bar.full || -1)];
+    m.be = []; for (const e of G.barEmbers || []) m.be.push(e.id, r2(e.x), r2(e.z));
+    if (G.offersDirty || full) { m.of = Object.fromEntries(G.players.map((P) => [P.id, (P.offers || []).map((o) => o.cards), P.owed || 0])); G.offersDirty = false; }
+    m.fl = (G.flares || []).map((f) => [f.id, r2(f.x), r2(f.z), r1(f.until - G.time), f.connected ? 1 : 0]);
+    m.sa = (G.sanct || []).map((q) => [q.id, r2(q.x), r2(q.z), r1(q.res), r1(q.cap), q.owner, r1(q.until - G.time)]);
     if (this.events.length) { m.ev = this.events; this.events = []; }
     // per-player messages (their own captions, sounds, oil ticks) ride on their copy
     const base = JSON.stringify(m);
@@ -383,7 +419,7 @@ export class Net {
     if (this.inT < 1 / C.inputHz) return;
     this.inT = 0;
     const P = this.G.player, I = this.inp;
-    this.send({ k: 'in', x: r2(P.x), z: r2(P.z), y: r3(P.yaw), p: r3(P.pitch), b: I.beam ? 1 : 0, u: I.use ? 1 : 0, s: I.sprint ? 1 : 0, my: r2(I.my), pl: I.plantN, cy: I.cycleN, ni: this.G.night });
+    this.send({ k: 'in', x: r2(P.x), z: r2(P.z), y: r3(P.yaw), p: r3(P.pitch), b: I.beam ? 1 : 0, u: I.use ? 1 : 0, s: I.sprint ? 1 : 0, my: r2(I.my), pl: I.plantN, cy: I.cycleN, h: r2(P.y || 0), ni: this.G.night });
     I.plantN = 0; I.cycleN = 0;
   }
 
@@ -419,6 +455,7 @@ export class Net {
       P.downT = r[12]; P.lamps = r[13]; P.lampType = LTYPES[r[14]] || 'lamp'; P.connLevel = r[15]; P.oilRate = r[16]; P.inCut = !!r[17]; P.reviveP = r[18];
       P.inMurk = P.connLevel === 0 && ps === 'up';
       P.station = SKINDS[r[23] | 0] || null; P.stationDry = !!r[24]; P.refilling = !!r[25]; P.atCap = !!r[26];
+      applyAbilityRow(G, P, r);
       if (P === G.player) {
         const kind = IKINDS[r[19]];
         P.interact = { target: kind ? { kind, label: r[21], afford: !r[22], obj: null } : null, progress: r[20] };
@@ -486,7 +523,18 @@ export class Net {
     G.pickups = m.pk.map(([x, z, f]) => ({ x, z, kind: 'charge', t: 0, from: f ? 'hearth' : 'lamp' }));
     const ns = G.nightStats;
     ns.saved = m.ns[0]; ns.lost = m.ns[1]; ns.houses = m.ns[2]; ns.reclaimed = m.ns[3];
+    if (m.cls) for (const P of G.players) if (m.cls[P.id]) P.cls = m.cls[P.id];
     if (m.cards && this.hooks.onCards) this.hooks.onCards(m.cards);
+    // v8.2 bar / embers / offers / flares / sanctuaries
+    if (m.bar) { G.bar = G.bar || { v: 0, need: 9, full: 0 }; const wasFull = G.bar.full; G.bar.v = m.bar[0]; G.bar.need = m.bar[1]; G.barPicks = m.bar[2]; G.bar.full = m.bar[3] >= 0 ? G.time - Math.max(0, m.tm - m.bar[3]) : 0; if (m.bar[2] > (this.lastPicks ?? m.bar[2])) G.bar.full = G.time; this.lastPicks = m.bar[2]; void wasFull; }
+    if (m.be) {
+      const old = new Map((G.barEmbers || []).map((e) => [e.id, e])), list = [];
+      for (let i = 0; i < m.be.length; i += 3) { const e = old.get(m.be[i]) || { id: m.be[i], seed: (m.be[i] * 0.618) % 10, x: m.be[i + 1], z: m.be[i + 2] }; e.tx = m.be[i + 1]; e.tz = m.be[i + 2]; list.push(e); }
+      G.barEmbers = list;
+    }
+    if (m.of) for (const P of G.players) { const o = m.of[P.id]; if (o) { P.offers = o.map((cards, i) => ({ id: i, cards })); } }
+    if (m.fl) G.flares = m.fl.map(([id, x, z, left, c]) => ({ id, x, z, until: G.time + left, connected: !!c, lit: true, kind: 'flare', t0: (G.flares || []).find((f) => f.id === id)?.t0 ?? G.time }));
+    if (m.sa) G.sanct = m.sa.map(([id, x, z, res, cap, owner, left]) => ({ id, x, z, res, cap, owner, until: G.time + left }));
     for (const ev of m.ev || []) this.hooks.onEvent(ev, false);
     for (const ev of m.pv || []) this.hooks.onEvent(ev, true);
   }
@@ -510,7 +558,7 @@ export class Net {
       if (!ra || !rb) continue;
       const nx = lerp(ra[1], rb[1]), nz = lerp(ra[2], rb[2]);
       P.moving = Math.min(1.5, Math.hypot(nx - P.x, nz - P.z) / Math.max(1e-3, dt) / 4.4);
-      P.x = nx; P.z = nz; P.yaw = lerpA(ra[3], rb[3]); P.pitch = lerp(ra[4], rb[4]);
+      P.x = nx; P.z = nz; P.yaw = lerpA(ra[3], rb[3]); P.pitch = lerp(ra[4], rb[4]); P.y = lerp(ra[27] || 0, rb[27] || 0);
       const B2 = P.beam, st = P.stats0 || G.stats0;
       B2.on = !!rb[10] && P.state === 'up'; B2.ox = P.x; B2.oz = P.z; B2.dx = -Math.sin(P.yaw); B2.dz = -Math.cos(P.yaw);
       B2.range = st.beamRange; B2.cos = Math.cos(st.beamHalfAngle);

@@ -68,10 +68,10 @@ export class Avatars {
         u.uTick.value.set(Math.min(1, DATA.streetLamps.relightCost / max), DATA.player.oilTrickleCap);
         u.uMode.value = (P.oil || 0) < DATA.player.lowOil ? 3 : r > 0.05 ? 1 : r < -0.05 ? 2 : 0;
         u.uAlpha.value = 0.95;
-        A.arc.position.set(P.x, 2.42, P.z);
+        A.arc.position.set(P.x, 2.42 + (P.y || 0), P.z);
         A.arc.rotation.set(0, G.player.yaw, 0);
       }
-      A.g.position.set(P.x, 0, P.z);
+      A.g.position.set(P.x, P.y || 0, P.z);
       A.g.rotation.y = P.yaw;
       const down = P.state === 'down';
       A.body.rotation.x = down ? -1.35 : 0;

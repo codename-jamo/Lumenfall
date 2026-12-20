@@ -15,40 +15,48 @@ export function doorstep(h) {
 export function stationList(G) {
   const W = G.world, S = DATA.stations, out = [];
   if (!W) return out;
+  const hold = (G.stats0 && G.stats0.stationHold) || 1;   // Wellspring (TEAM)
   const H = W.hearth;
   if (H.res === undefined) H.res = S.hearth.capacity;
-  out.push({ kind: 'hearth', obj: H, x: H.x, z: H.z, r: S.hearth.ring, res: H.res, cap: S.hearth.capacity, id: 0 });
+  out.push({ kind: 'hearth', obj: H, x: H.x, z: H.z, r: S.hearth.ring, res: H.res, cap: S.hearth.capacity * hold, id: 0 });
   for (const h of W.houses) {
     if (h.state !== 'saved' || !h.anchor) continue;
     if (h.res === undefined) h.res = S.house.capacity;
     const [x, z] = doorstep(h);
-    out.push({ kind: 'house', obj: h, x, z, r: S.house.ring, res: h.res, cap: S.house.capacity, id: h.id });
+    out.push({ kind: 'house', obj: h, x, z, r: S.house.ring, res: h.res, cap: S.house.capacity * hold, id: h.id });
   }
   // the great beacon, once lit and while your chain reaches it: the stand's own station (at its hold spot)
   const B = W.beacon;
   if (B.progress > 0 && B.connected) {
     if (B.res === undefined) B.res = S.beacon.capacity;
-    out.push({ kind: 'beacon', obj: B, x: B.useX, z: B.useZ, r: S.beacon.ring, res: B.res, cap: S.beacon.capacity, id: -1 });
+    out.push({ kind: 'beacon', obj: B, x: B.useX, z: B.useZ, r: S.beacon.ring, res: B.res, cap: S.beacon.capacity * hold, id: -1 });
   }
+  // v8.2 the Keeper's Sanctuary: a temporary refill ring paid from their oil (does not recover)
+  for (const q of G.sanct || []) out.push({ kind: 'sanctuary', obj: q, x: q.x, z: q.z, r: DATA.abilities.sanctRadius, res: q.res, cap: q.cap, id: -100 - q.id, owner: q.owner });
   return out;
 }
 
 // the station whose inner ring (x, z) stands in, or null
-export function stationAt(G, x, z) {
-  for (const s of stationList(G)) if ((x - s.x) ** 2 + (z - s.z) ** 2 <= s.r * s.r) return s;
+// (co-op: a Sanctuary is for teammates, not the Keeper who set it down)
+export function stationAt(G, x, z, P = null) {
+  const coop = G.players && G.players.length > 1;
+  for (const s of stationList(G)) {
+    if (s.kind === 'sanctuary' && coop && P && s.owner === P.id) continue;
+    if ((x - s.x) ** 2 + (z - s.z) ** 2 <= s.r * s.r) return s;
+  }
   return null;
 }
 
 // draw oil from the station P stands in. Returns the oil moved (0 if none / dry / full).
 export function drawStation(G, P, dt, maxOil) {
-  const s = stationAt(G, P.x, P.z);
+  const s = stationAt(G, P.x, P.z, P);
   P.station = s ? s.kind : null; P.stationDry = false;
   if (!s) return 0;
   const S = DATA.stations;
   if (s.res < S.minToUse) { P.stationDry = true; return 0; }
   const want = Math.max(0, maxOil - P.oil);
   if (want <= 0.001) return 0;
-  const take = Math.min(S.refillRate * dt, s.res, want);
+  const take = Math.min((s.kind === 'sanctuary' ? DATA.abilities.sanctRate : S.refillRate) * dt, s.res, want);
   s.obj.res = s.res - take;
   s.obj.drawT = G.time;
   G.stats.stationOil = (G.stats.stationOil || 0) + take;
@@ -62,7 +70,8 @@ export function drawStation(G, P, dt, maxOil) {
 export function updateStations(G, dt) {
   const S = DATA.stations;
   for (const s of stationList(G)) {
-    const o = s.obj, rec = S[s.kind].recover;
+    if (s.kind === 'sanctuary') continue;
+    const o = s.obj, rec = S[s.kind].recover * ((G.stats0 && G.stats0.stationRecover) || 1);
     if (!(G.time - (o.drawT ?? -9) < 0.4)) o.res = Math.min(s.cap, o.res + rec * dt);
   }
   for (const P of G.players || [G.player]) if (P.refilling && G.time - (P.refillT ?? -9) > 0.6) P.refilling = false;

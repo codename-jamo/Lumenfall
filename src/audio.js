@@ -548,6 +548,30 @@ export class Audio {
     if (!this.gate('partnerDown', 2)) return;
     this.metal(880, 0.08, 0.6, 0, [1, 2.4, 3.9], this.ui, 0.3); this.metal(660, 0.07, 0.8, 0.22, [1, 2.4, 3.9], this.ui, 0.3);
   }
+  // ---- v8.2: jump, embers, cards, abilities
+  jump() { if (!this.gate('jump', 0.2)) return; this.Nz({ type: 'bandpass', f: 900, to: 1600, q: 0.8, dur: 0.12, peak: 0.03 }); }
+  land() { if (!this.gate('land', 0.2)) return; this.Nz({ type: 'lowpass', f: 400, q: 0.7, dur: 0.12, peak: 0.06, buf: this.brownBuf }); this.T({ f: 90, to: 60, dur: 0.1, peak: 0.04 }); }
+  emberGrab(n = 1) {
+    if (!this.gate('emberGrab', 0.05)) return;
+    const f = 880 * Math.pow(2, ((this.emberStep = ((this.emberStep || 0) + 1) % 5) * 2) / 12);
+    this.tine(f, 0.05, 0, this.ui, 0.3); void n;
+  }
+  emberSpawn(x, z) { if (!this.gate('emberSpawn', 0.25)) return; const [g, pan] = this.spatial(x, z, 10); this.T({ f: 1320, to: 1760, dur: 0.25, peak: 0.02 * g + 0.006, pan, verb: 0.4 }); }
+  barFull() { if (!this.gate('barFull', 1)) return; [523, 659, 784, 1047].forEach((f, i) => this.tine(f, 0.06, i * 0.07, this.ui, 0.4)); }
+  cardTaken() { if (!this.gate('cardTaken', 0.2)) return; this.metal(1047, 0.06, 0.7, 0, [1, 2.0, 3.0], this.ui, 0.3); this.tine(1568, 0.04, 0.08, this.ui); }
+  abilityReady() { if (!this.gate('abilityReady', 0.3)) return; this.tine(1760, 0.025, 0, this.ui, 0.2); }
+  abilityDenied() { if (!this.gate('abilityDenied', 0.25)) return; this.T({ f: 180, dur: 0.08, type: 'square', peak: 0.03, lp: 900, bus: this.ui }); }
+  oilFlask() { if (!this.gate('oilFlask', 0.3)) return; for (let i = 0; i < 5; i++) this.T({ f: 400 + i * 90, to: 300 + i * 80, dur: 0.07, peak: 0.04, delay: i * 0.06, type: 'sine' }); this.Nz({ type: 'bandpass', f: 1800, q: 3, dur: 0.4, peak: 0.02, a: 0.05 }); }
+  mend(x, z) { if (!this.gate('mend', 0.3)) return; const [g, pan] = this.spatial(x, z, 12); [660, 880, 990].forEach((f, i) => this.T({ f, dur: 0.6, peak: 0.03 * g + 0.01, a: 0.05, delay: i * 0.08, pan, verb: 0.4 })); }
+  sanctuary(x, z) { if (!this.gate('sanctuary', 0.5)) return; const [g, pan] = this.spatial(x, z, 12); this.churchBell(392, 0.06 * g + 0.02, 0, 2.5, this.sfx, 0.5); this.Nz({ type: 'lowpass', f: 600, dur: 0.8, peak: 0.04 * g, pan, buf: this.brownBuf, a: 0.2 }); }
+  flare(x, z) { if (!this.gate('flare', 0.3)) return; const [g, pan] = this.spatial(x, z, 14); this.Nz({ type: 'highpass', f: 2500, to: 1200, q: 0.7, dur: 1.2, peak: 0.05 * g + 0.015, pan, a: 0.02 }); this.T({ f: 220, to: 110, dur: 0.3, peak: 0.05 * g, pan }); }
+  throwWhoosh() { if (!this.gate('throw', 0.15)) return; this.Nz({ type: 'bandpass', f: 600, to: 1800, q: 1.2, dur: 0.25, peak: 0.04 }); }
+  bellAbility(x, z) { if (!this.gate('bellAbility', 0.5)) return; const [g] = this.spatial(x, z, 20); this.churchBell(330, 0.1 * g + 0.04, 0, 3, this.sfx, 0.6); this.churchBell(330, 0.06 * g + 0.02, 0.6, 2.5, this.sfx, 0.6); }
+  flash(x, z) { if (!this.gate('flash', 0.2)) return; const [g, pan] = this.spatial(x, z, 10); this.Nz({ type: 'highpass', f: 3000, q: 0.5, dur: 0.18, peak: 0.12 * g + 0.04, pan }); this.T({ f: 1200, to: 200, dur: 0.35, type: 'sawtooth', peak: 0.05 * g + 0.02, lp: 3000, pan }); this.T({ f: 60, dur: 0.4, peak: 0.08 * g, pan }); }
+  overcharge() { if (!this.gate('overcharge', 0.4)) return; this.T({ f: 110, to: 440, dur: 0.5, type: 'sawtooth', peak: 0.05, lp: 1800 }); this.T({ f: 220, to: 880, dur: 0.5, type: 'square', peak: 0.02, lp: 2500, delay: 0.05 }); }
+  shutter() { if (!this.gate('shutter', 0.4)) return; this.Nz({ type: 'bandpass', f: 2400, q: 4, dur: 0.05, peak: 0.08 }); this.Nz({ type: 'bandpass', f: 1500, q: 4, dur: 0.05, peak: 0.07, delay: 0.06 }); this.T({ f: 300, to: 150, dur: 0.3, peak: 0.03 }); }
+  unshutter() { if (!this.gate('unshutter', 0.4)) return; this.Nz({ type: 'bandpass', f: 1800, q: 4, dur: 0.05, peak: 0.07 }); this.T({ f: 150, to: 400, dur: 0.25, peak: 0.03 }); }
+  lampPickup() { if (!this.gate('lampPickup', 0.3)) return; this.metal(740, 0.05, 0.3, 0, [1, 2.7], this.sfx, 0.1); this.T({ f: 500, to: 260, dur: 0.25, peak: 0.03 }); }
   nightStart() { this.churchBell(196, 0.14, 0, 4); this.churchBell(146.8, 0.11, 0.7, 4); }
   win() { this.dawn(); this.churchBell(523, 0.12, 1.6, 4); this.churchBell(784, 0.08, 1.8, 4); }
 }
