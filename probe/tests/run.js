@@ -2,14 +2,14 @@
 //   no test names: smoke, mapcheck, golden (quick).  --full also runs coop and the full golden set.
 //   Always starts with tools/check-version.js (VERSION = newest changelog entry, every JS file parses), which fails fast.
 const lib = require('./lib');
-const ALL = { smoke: './smoke', mapcheck: './mapcheck', golden: './golden', coop: './coop' };
+const ALL = { smoke: './smoke', mapcheck: './mapcheck', snuffer: './snuffer', golden: './golden', coop: './coop' };
 (async () => {
   if (require('child_process').spawnSync(process.execPath, [require('path').join(__dirname, '..', 'tools', 'check-version.js')], { stdio: 'inherit' }).status !== 0) {
     console.log('FAIL check-version (fix it before the browser tests run)'); process.exit(1);
   }
   const argv = process.argv.slice(2), args = argv.filter((a) => a.startsWith('--')), full = args.includes('--full');
   let names = argv.filter((a) => !a.startsWith('--'));
-  if (!names.length) names = full ? ['smoke', 'mapcheck', 'golden', 'coop'] : ['smoke', 'mapcheck', 'golden'];
+  if (!names.length) names = full ? ['smoke', 'mapcheck', 'snuffer', 'golden', 'coop'] : ['smoke', 'mapcheck', 'snuffer', 'golden'];
   const srv = await lib.serve(), browser = await lib.launch();
   const results = [];
   for (const n of names) {

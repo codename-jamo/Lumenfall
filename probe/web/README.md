@@ -92,6 +92,17 @@ and asks for capture again on your next click. The game pauses when the window l
   without a placed light never do (two players side by side are Lit). Co-op: every standing player's glow counts, on
   the host (rules) and on each screen (each client uploads every player's glow); a guttering player has no Lit core.
   This supersedes v8.2's "Rarer Blazing" below.
+- **The stuck Snuffer** (`src/rules/enemies/index.js`, `snuffer.js`; check: `npm test` runs `tests/snuffer.js`). Causes
+  found with the balance bot and a stuck-Murk monitor: (1) **inside a house**: where houses touch (a seam narrower than
+  a Murk, common in rows), `clampWalkable` pushed a Murk whose centre was inside one box into the next box and back,
+  every step, so it stayed inside the wall for good (it gets there e.g. from a surge or group spawn whose spread puts it
+  in a facade). Now a Murk whose centre ends up inside a building, the water or an obstacle is put on the nearest
+  walkable cell. (2) **pacing**: Snuffers re-picked their target every 1.2 s by straight-line distance, so two lights on
+  opposite sides of a block (or two lights whose cut value kept changing) made one walk back and forth on one street.
+  Now they score targets by walking distance (one BFS each re-pick; unreachable targets are skipped) and keep their
+  current target unless another beats it by `enemies.snuffer.keepTarget` (1.5 = 10 m of walking). (3) A Snuffer with
+  nothing to snuff lurks round you on walkable ground (the lurk point could sit inside a house). (4) Any Murk whose
+  straight line to its target clips a building corner the 1 m nav grid missed, and stalls there, follows the nav field.
 
 ## v8.7: the Tinkerer, a 4th class (changes on top of v8.2 below)
 

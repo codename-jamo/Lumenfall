@@ -3,8 +3,8 @@
 // (meshes, poses, dissolve) is drawn by view/enemyView.js. No three.js here.
 import { DATA } from '../../core/data.js';
 import { sample, beamsReaching, BLAZING, DARK, DIM, LIT } from '../light.js';
-import { clampWalkable } from '../world.js';
-import { fieldTo, stepAlong, clearLine } from '../nav.js';
+import { clampWalkable, walkableAt } from '../world.js';
+import { fieldTo, stepAlong, clearLine, nearestWalkable, cellX, cellZ } from '../nav.js';
 import { angleWrap } from '../../core/math.js';
 import { removeLamp, snuffStreetLamp, lampNum } from '../lamps.js';
 import { lampLv, tlv, tnum, lvIn, snuffSlow } from '../cards.js';
@@ -404,6 +404,10 @@ export function updateEnemies(G, dt) {
     const ww = wx * wx + wz * wz;
     if (want && ww > 1e-4 && (nx - e.x) ** 2 + (nz - e.z) ** 2 < ww * 0.09) e.stallT = Math.min(2, (e.stallT || 0) + dt);
     else if (e.stallT) e.stallT = Math.max(0, e.stallT - dt * 0.25);
+    // v8.8 STUCK INSIDE A HOUSE: two buildings that touch (a seam narrower than the Murk) made clampWalkable push it out of
+    // one box straight into the other and back, every step, so it stayed inside the wall for good. If its centre ends up
+    // inside a building / the water / an obstacle, put it on the nearest walkable cell.
+    if (e.type !== 'lampEater' && !walkableAt(G.world, nx, nz, 0.05)) { const nav = G.world.nav, c = nearestWalkable(nav, nx, nz); nx = cellX(nav, c); nz = cellZ(nav, c); }
     e.x = nx; e.z = nz;
     // face movement / player
     let faceX = dpx, faceZ = dpz;
