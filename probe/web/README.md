@@ -42,7 +42,6 @@ URL hash options (only `#name` hashes pass through the claude.ai artifact host):
 | Hash | Does |
 | --- | --- |
 | `#seed-123` | Pre-fills the seed (or type it on the title screen) |
-| `#overlap` | Starts with the "Overlap only" kill rule selected |
 | `#test` | QA mode: skips the title, seed 1, deterministic, no saved hint state, **no night 1 tutorial** (so bots play the normal night). `#test-seed-7` for another seed |
 | `#test-tutorial` | QA mode with the night 1 taught street switched on |
 | `#join-ABCDE` | Invite link: opens straight into joining co-op game `ABCDE` |
@@ -65,7 +64,7 @@ URL hash options (only `#name` hashes pass through the claude.ai artifact host):
 | Tab (hold) | | (v8.2, co-op) Team overlay: everyone's class, abilities and cards |
 | M | | Bigger minimap |
 | H | | Cycles: normal (light chip + controls strip) / + test HUD (oil and oil rate, heat, light, chain, surge timer, fps) / clean |
-| Esc / P | II button | Pause: field guide (district map, chain rules, light tiers, Murk you've met, your lamps, houses, controls), kill-rule toggle, look speed, volume, "Map turns with you", Send feedback; in co-op also the team panel |
+| Esc / P | II button | Pause: field guide (district map, chain rules, light tiers, Murk you've met, your lamps, houses, controls), your cards (co-op: everyone's) grouped ONLY YOU / WHOLE TEAM and by kind, look speed, volume, "Map turns with you", Send feedback |
 
 If mouse capture is refused (sandboxed host, or Chrome's short re-lock cooldown after Esc), the probe falls back to
 plain mouse movement plus **edge turning** (hold the cursor in the outer 10% of the screen) and the left/right arrows,
@@ -124,7 +123,7 @@ in `src/hud82.js`.
   nothing. A full bar (9, then +2.5 per fill, +25% per extra player since v8.7) deals every player 3 cards; ~6 bar fills a run.
   The bar is the slim strip at the top; it pulses and says CARDS! when full.
 - **Cards** (`DATA.cards`, 44 of them since v8.7; table below): each has levels 1-3 (a card you already own comes back as its next
-  level; level 3 adds a twist), a **YOU** or **TEAM** tag, and a class (four cards, Wide Glass and the v8.7 three, are for anyone).
+  level; level 3 adds a twist), a **YOU** or **TEAM** tag (shown as ONLY YOU / WHOLE TEAM since v8.8; see below), and a class (four cards, Wide Glass and the v8.7 three, are for anyone).
   Dealing: 3 cards from your class + any, weighted toward cards you own (x3), rares x0.6; co-op players' hands never
   overlap, and an "any" card someone takes leaves the pool. Ability slots: two (Q, F); a third ability offers a swap
   (the swapped card keeps its level). **The tray**: your hand shows bottom-left as 3 mini cards; press 1/2/3 (or tap)
@@ -151,6 +150,15 @@ in `src/hud82.js`.
   houses still block. Honest note: those low obstacles are 3.4-4.4 m wide, so one hop (~2.6 m walking) lands you on
   them and you are pushed back off; today the jump is mostly feel. Synced in co-op (snapshot y; teammates see it).
 - **Taught night 1** adds three steps: your class ability (Q), embers, and taking a card. Field guide controls updated.
+
+**Card wording (v8.8).** Every card face says what changes, with its numbers, from the data: `text` / `twist` take
+`{name}` placeholders (numbers from `DATA.abilities` or a `DATA` path), and `say` gives one line per level key
+("Flare burns 8 s -> 10 s", "Your sprint speed +10% -> +20%"); `ui/guide.js` renders them (`cardText`, `cardDelta`). The
+tag reads **ONLY YOU** (your lantern, your lamps, your abilities) or **WHOLE TEAM** (every player); `who: 'team'` shows
+WHOLE TEAM on Oil Flask and Lifeline, whose numbers are yours but which help teammates. The co-op tray shows the
+description too (small, the full text as tooltip). The card list (Tab overlay, pause, end screen) groups each player's
+cards into ONLY YOU / WHOLE TEAM columns, then abilities (with Q / F), lamps and passives; All cards groups by kind.
+The table below is the v8.7 summary; the data is the source of truth.
 
 **Cards as built** (L1 / L2 / L3; twist = level 3 extra):
 
@@ -399,27 +407,24 @@ section is relinked or has burned out) -> loops: "LOOPS PROTECT ..." (done at 4 
 (anchor) -> a taught surge (the target ringed in teal) -> the beacon. Captions name each new thing the first time it
 happens, including (v6) loops and anchors.
 
-## Design A/B: kill rule
-
-Title screen or pause menu: **Beam sears** (default) vs **Overlap only** (the beam can't finish an enemy outside
-Blazing). Also `DATA.killRule` in `src/data.js`.
-
 ## Tuning
 
 **Every number lives in `src/data.js`**: district (grid, block, street, alley, lamp spacing), chain (link slack, gutter
 time, cut-off house scale, reclaimed halo), Hearth (radii, shrink), oil, lamps, street lamps, houses, beacon, Murk
 spawning, surges, enemies, per-night spawn/surge/stand tables, the dawn draft, cards, pacts, text and palette.
 
-## What to look for in a playtest (the gates in `docs/LAMPLIGHTERS.md`)
+## What to look for in a playtest
 
-1. Solo, 10 minutes: are you grinning?
-2. Can you tell how hurt you are with no HUD (ring + lantern only)?
-3. Does pushing into the dark feel tense, and does taking ground back feel good (the map turning amber)?
-4. Did a surge or a cut chain make you change plans?
-5. Fun log: every laugh, yell and moment of confusion.
+The Send feedback issue (v8.8, `GATES` in `src/ui/guide.js`) opens with a free "What happened?" box, then asks:
 
-These are also the questions in the Send feedback issue. Watch whether testers read the amber links and the teal
-cut-off flicker without being told, whether they plant lamps to bridge gaps, and whether surges send them back.
+1. Fun: was there a moment you grinned or yelled? What was it (or what stopped the fun)?
+2. Cards: was it clear what each card does, and whether it helps only you or the whole team? Any card you never pick, and why?
+3. Which class did you play, and how did it feel? Anything it was missing?
+4. Difficulty: solo or co-op (how many players)? Too easy, about right, or too hard, and where?
+5. Sound and music: anything you loved, missed, or that got on your nerves?
+
+Run stats (version, seed, class, solo/co-op, cards with levels, damage by source, oil, FPS...) are added automatically.
+The original design gates (grinning in 10 minutes, tension pushing into the dark) are in `docs/LAMPLIGHTERS.md`.
 
 ## Files
 

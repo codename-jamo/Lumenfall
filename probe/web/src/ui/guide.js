@@ -95,21 +95,36 @@ export const LAMP_LINES = {
   tripwire: `A wire runs to your nearest lamp within ${LT.tripwire.wireRange} m: Murk that cross it are stunned for ${LT.tripwire.stun} s and hurt.`,
 };
 export const KIND_LABEL = { ability: 'Ability', passive: 'Passive', lamp: 'Lamp' };
-export const TAG_LABEL = { you: 'YOU', team: 'TEAM' };
-const KEY_LABEL = {
-  amount: ['Oil poured', ''], cd: ['Cooldown', ' s'], extra: ['Extra time', ' s'], pool: ['Ring holds', ' oil'], cost: ['Costs', ' oil'],
-  rate: ['Refill', ' /s'], soloCap: ['Refills up to', '%'], hold: ['Stations hold', '\u00D7'], recover: ['Stations recover', '\u00D7'],
-  oil: ['Oil', ''], revive: ['Revive cost', '\u00D7'], radius: ['Radius', ''], lamps: ['Lamps', ''], cap: ['Trickles up to', '%'],
-  range: ['Range', ' m'], time: ['Lasts', ' s'], link: ['Links further', ' m'], dmg: ['Damage', ''], mult: ['Beam', '\u00D7'],
-  speed: ['Relight speed', '\u00D7'], ring: ['Ring', '\u00D7'], size: ['Burst', '\u00D7'], longer: ['Beam runs', '\u00D7 longer'],
-  dps: ['Burn', ' /s'], level: ['Sight level', ''], every: ['Zaps every', ' s'], targets: ['Targets', ''],
-  pin: ['Pins for', ' s'], max: ['Traps out', ''], push: ['Shoves', ' m'], puff: ['Puffs every', ' s'], slow: ['Snuffing takes', '\u00D7 longer'],
-  bonus: ['Damage taken', '\u00D7'], warn: ['Surge warning', ' s earlier'], traps: ['Traps out', ''], cdcut: ['Trap/decoy cooldown', '\u00D7'],
-  holds: ['Holds out', ' s'], sprint: ['Sprint', '\u00D7'], oilmax: ['Max oil', ''], cone: ['Beam width', '\u00D7'],
+// v8.8 who a card helps: ONLY YOU (your lantern, your lamps, your abilities) or WHOLE TEAM (every player).
+// c.who overrides c.tag for display (a YOU card whose effect goes to teammates). Rules read c.tag only.
+export const TAG_LABEL = { you: 'ONLY YOU', team: 'WHOLE TEAM' };
+export const TAG_TIP = { you: 'Changes only you: your lantern, your lamps, your abilities. Teammates are not affected.',
+  team: 'Works for every player in co-op (street lamps, houses, stations, the chain, all Murk).' };
+export const scopeOf = (c) => c.who || c.tag;
+export const tagHTML = (c) => { const t = scopeOf(c); return `<span class="tag ${t}" title="${esc(TAG_TIP[t])}">${TAG_LABEL[t]}</span>`; };
+// {name}: DATA.abilities.name; {a.b.c}: a path from DATA; {%...}: the number as a percent
+const dataAt = (path) => (path.includes('.') ? path.split('.').reduce((o, k) => (o == null ? o : o[k]), DATA) : DATA.abilities[path]);
+export function fillText(t) {
+  return String(t || '').replace(/\{(%?)([\w.]+)\}/g, (m, pc, path) => { const v = dataAt(path); return typeof v !== 'number' ? m : pc ? `${Math.round(v * 100)}%` : r2(v); });
+}
+export const cardText = (c) => fillText(c.text);
+export const cardTwist = (c) => (c.twist ? fillText(c.twist) : '');
+// a card's stat lines: c.say[key] = 'Label {token}' (or words per level); see the comment on DATA.cards
+const r2 = (x) => String(Math.round(x * 100) / 100);
+const TOK = {
+  n: r2, s: (v) => `${r2(v)} s`, m: (v) => `${r2(v)} m`, oil: (v) => `${r2(v)} oil`, ps: (v) => `${r2(v)}/s`, 'oil/s': (v) => `${r2(v)} oil/s`, '%': (v) => `${Math.round(v * 100)}%`,
+  x: (v) => `\u00D7${r2(v)}`, '+n': (v) => `+${r2(v)}`, '+s': (v) => `+${r2(v)} s`, '+m': (v) => `+${r2(v)} m`,
+  '+%': (v) => (Math.abs(v - 1) < 1e-6 ? 'normal' : `+${Math.round((v - 1) * 100)}%`), '-%': (v) => `\u2212${Math.round((1 - v) * 100)}%`,
 };
-const PCT = new Set(['soloCap', 'cap']), PLUS = new Set(['link', 'extra', 'oil', 'lamps', 'warn', 'traps', 'oilmax']);
-const fmtK = (k, v) => { if (v === null || v === undefined) return '\u2014'; const L = KEY_LABEL[k] || [k, '']; return PCT.has(k) ? Math.round(v * 100) + L[1] : (PLUS.has(k) ? '+' : '') + (Math.round(v * 100) / 100) + L[1]; };
-// "now -> after" lines for taking card c (level l -> l+1). P: the player it is offered to.
+const DEFAULT_SAY = { cd: 'Cooldown {s}' };
+// { label, fmt(level 1-3) } for card c's key k
+function sayOf(c, k) {
+  const say = (c.say && c.say[k]) || DEFAULT_SAY[k] || `${k} {n}`;
+  if (Array.isArray(say)) return { label: '', fmt: (l) => say[Math.min(3, l) - 1] };
+  const m = say.match(/^(.*?)\s*\{([^}]+)\}\s*$/), f = TOK[m ? m[2] : 'n'] || TOK.n;
+  return { label: m ? m[1] : say, fmt: (l) => f(c.L[k][Math.min(3, l) - 1]) };
+}
+// "now -> after" lines for taking card c (level l -> l+1). P: the player it is offered to. Unchanged numbers are left out.
 export function cardDelta(G, c, P = G.player) {
   const l = lv(P, c.id), out = [];
   const sw = c.kind === 'ability' && !c.start && l === 0 ? abilitySlots(P)[1] : null;
@@ -117,10 +132,11 @@ export function cardDelta(G, c, P = G.player) {
   if (c.kind === 'lamp' && !c.base && l === 0) out.push(`New lamp: ${LT[c.lamp].name}. R switches lamps.`);
   const nl = sw ? Math.max(1, lv(P, sw)) : l + 1;
   for (const k of Object.keys(c.L || {})) {
-    const L = KEY_LABEL[k] || [k, ''];
-    out.push(`${L[0]} ${fmtK(k, l ? c.L[k][l - 1] : null)} \u2192 ${fmtK(k, c.L[k][Math.min(3, nl) - 1])}`);
+    const S = sayOf(c, k), b = S.fmt(nl), a = l ? S.fmt(l) : null;
+    if (a === b) continue;
+    out.push(`${S.label}${S.label ? ' ' : ''}${a === null ? b : `${a} \u2192 ${b}`}`);
   }
-  if (nl === 3 && c.twist) out.push(c.twist);
+  if (nl === 3 && c.twist) out.push(cardTwist(c));
   return out;
 }
 
@@ -164,22 +180,24 @@ export function renderFieldGuide(G) {
 
 // ------------------------------------------------------------------ feedback link (mirrors Unity FeedbackLink.cs)
 export const FEEDBACK_URL = 'https://github.com/codename-jamo/Lumenfall/issues/new';
+// v8.8 questions for the current game (cards, classes, co-op). The free "What happened?" box comes first; run stats are added.
 const GATES = [
-  'Solo, 10 minutes: were you grinning? (what made you, or what stopped you)',
-  'Could you tell how hurt you were with no HUD (ring + lantern only)?',
-  'Did pushing into the dark feel tense, and did taking ground back feel good (the map turning amber)?',
-  'Did a surge or a cut chain make you change plans?',
-  'Fun log: every moment you laughed, yelled, or were confused.',
+  'Fun: was there a moment you grinned or yelled? What was it (or what stopped the fun)?',
+  'Cards: was it clear what each card does, and whether it helps only you or the whole team? Any card you never pick, and why?',
+  'Which class did you play, and how did it feel? Anything it was missing?',
+  'Difficulty: solo or co-op (how many players)? Too easy, about right, or too hard, and where?',
+  'Sound and music: anything you loved, missed, or that got on your nerves?',
 ];
 export function runStats(G) {
   const S = G.stats || {}, P = G.player;
   const t = S.time || 0, mm = Math.floor(t / 60), ss = String(Math.floor(t % 60)).padStart(2, '0');
   const dmg = Object.entries(S.dmgBy || {}).map(([k, v]) => `${k} ${Math.round(v)}`).join(', ') || 'none';
-  const cards = (G.cards || []).map((id) => (CARD[id] || { name: id }).name).join(', ') || 'none';
+  const cards = [...new Set(G.cards || [])].map((id) => `${(CARD[id] || { name: id }).name} ${['', 'I', 'II', 'III'][Math.min(3, lv(P, id))] || ''}`.trim()).join(', ') || 'none';
+  const cls = P && DATA.classes[P.cls] ? DATA.classes[P.cls].name : '?';
   const lines = [
     `Version: ${VERSION}`,
     `Seed: ${G.seed}${G.daily ? ' (today\u2019s street)' : ''}`,
-    `Kill rule: ${G.killRule === 'beam' ? 'Beam sears' : 'Overlap only'}`,
+    `Class: ${cls}, ${G.coop ? `co-op, ${(G.players || []).length} players` : 'solo'}`,
     `Screen: ${G.phase}, night ${G.night + 1} of 3${G.phase === 'win' ? ' (won)' : G.phase === 'lose' ? ' (snuffed)' : ''}`,
     `Houses: ${S.saved || 0} saved, ${S.lost || 0} lost`,
     `Reclaimed (best this run): ${Math.round((S.reclaimedMax || 0) * 100)}%, surges ${S.surges || 0}, lamps snuffed by surges ${S.surgeSnuffed || 0}, cut-off lamps burned out ${S.guttered || 0}`,
@@ -226,20 +244,25 @@ export function renderCodex(G, cls) {
     return `<button data-cls="${k}" class="${k === cls ? 'on' : ''}" style="${C ? `color:${C.color}` : ''}">${C ? esc(C.name) : 'Any class'}</button>`;
   }).join('');
   const C = DATA.classes[cls];
-  const rows = DATA.cards.filter((c) => c.cls === cls).map((c) => {
+  // v8.8 grouped by kind: abilities, lamps, passives (each with a small heading)
+  const KORDER = ['ability', 'lamp', 'passive'], KHEAD = { ability: 'Abilities', lamp: 'Lamps', passive: 'Passives' };
+  const list = DATA.cards.filter((c) => c.cls === cls).sort((a, b) => KORDER.indexOf(a.kind) - KORDER.indexOf(b.kind));
+  const rows = list.map((c, i) => {
+    const head = i === 0 || list[i - 1].kind !== c.kind ? `<div class="cx-kh caps">${KHEAD[c.kind]}</div>` : '';
     const own = P ? lv(P, c.id) : 0;
     const marks = [c.start ? 'starting ability' : '', c.base ? 'starting lamp' : '', c.rare ? 'rare' : ''].filter(Boolean).join(' \u00B7 ');
     const lvls = Object.keys(c.L || {}).map((k) => {
-      const L = KEY_LABEL[k] || [k, ''];
-      return `<div class="cx-l"><span>${esc(L[0])}</span>${c.L[k].map((v, i) => `<b class="${own >= i + 1 ? 'own' : ''}">${esc(fmtK(k, v))}</b>`).join('')}</div>`;
+      const S = sayOf(c, k);
+      return `<div class="cx-l"><span>${esc(S.label)}</span>${[1, 2, 3].map((i) => `<b class="${own >= i ? 'own' : ''}">${esc(S.fmt(i))}</b>`).join('')}</div>`;
     }).join('');
     const lampLine = c.kind === 'lamp' && LAMP_LINES[c.lamp] ? `<div class="cx-t">${esc(LAMP_LINES[c.lamp])}</div>` : '';
-    return `<div class="cx-card${c.rare ? ' rare' : ''}"><div class="cx-h"><b>${esc(c.name)}</b>${own ? ` <span class="cx-own">you have ${['', 'I', 'II', 'III'][own]}</span>` : ''}` +
-      `<span class="cx-k caps"><span class="tag ${c.tag}">${TAG_LABEL[c.tag]}</span> ${KIND_LABEL[c.kind]}${marks ? ' \u00B7 ' + marks : ''}</span></div>` +
-      `<div class="cx-t">${esc(c.text)}</div>${lampLine}${lvls ? `<div class="cx-lv"><div class="cx-l hd"><span></span><b>I</b><b>II</b><b>III</b></div>${lvls}</div>` : ''}` +
-      `${c.twist ? `<div class="cx-tw">${esc(c.twist)}</div>` : ''}</div>`;
+    return `${head}<div class="cx-card${c.rare ? ' rare' : ''}"><div class="cx-h"><b>${esc(c.name)}</b>${own ? ` <span class="cx-own">you have ${['', 'I', 'II', 'III'][own]}</span>` : ''}` +
+      `<span class="cx-k caps">${tagHTML(c)} ${KIND_LABEL[c.kind]}${marks ? ' \u00B7 ' + marks : ''}</span></div>` +
+      `<div class="cx-t">${esc(cardText(c))}</div>${lampLine}${lvls ? `<div class="cx-lv"><div class="cx-l hd"><span></span><b>I</b><b>II</b><b>III</b></div>${lvls}</div>` : ''}` +
+      `${c.twist ? `<div class="cx-tw">${esc(cardTwist(c))}</div>` : ''}</div>`;
   }).join('');
-  const blurb = C ? `<p class="small">${esc(C.blurb)}</p>` : '<p class="small">Cards any class can be offered.</p>';
+  const blurb = (C ? `<p class="small">${esc(C.blurb)}</p>` : '<p class="small">Cards any class can be offered. In co-op only one player can hold each.</p>') +
+    `<div class="small cx-legend"><div><span class="tag you">${TAG_LABEL.you}</span> ${esc(TAG_TIP.you)}</div><div><span class="tag team">${TAG_LABEL.team}</span> ${esc(TAG_TIP.team)}</div></div>`;
   $('codex-tabs').innerHTML = tabs;
   $('codex-list').innerHTML = blurb + rows;
 }

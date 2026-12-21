@@ -3,6 +3,7 @@
 import { DATA } from '../core/data.js';
 import { CARD, lv, abilitySlots, classOf } from '../rules/cards.js';
 import { cardHTML } from './ui.js';
+import { cardText, scopeOf, TAG_LABEL, TAG_TIP } from './guide.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -123,13 +124,30 @@ export function updateHud82(G, dt) {
 }
 function teamKey(G) { return G.players.map((P) => `${P.id}:${P.cls}:${P.cards.join(',')}`).join('|'); }
 
-// everyone's class, abilities and cards (Tab overlay and the co-op pause screen)
-export function teamHTML(G) {
-  return G.players.map((P) => {
-    const C = classOf(P), ids = [...new Set(P.cards)];
-    const ab = abilitySlots(P).map((id, i) => (id ? `<span class="ta">${['Q', 'F'][i]} ${esc(CARD[id].name)} ${pips(lv(P, id))}</span>` : '')).join('');
-    const rest = ids.filter((id) => CARD[id] && CARD[id].kind !== 'ability').map((id) => { const c = CARD[id]; return `<span class="tc ${c.tag}">${esc(c.name)} ${pips(lv(P, id))}<em>${c.tag === 'team' ? 'TEAM' : 'YOU'}</em></span>`; }).join('');
-    return `<div class="tp"><div class="tn"><i style="background:${P.color || '#fff'}"></i><b>${esc(P.name || 'You')}${P === G.local ? ' (you)' : ''}</b> <span style="color:${C.color}">${C.name}</span></div><div class="tabs">${ab}</div><div class="tcs">${rest || '<span class="tc">no cards yet</span>'}</div></div>`;
+// everyone's class and cards (Tab overlay, the pause screen, the end screen), v8.8: grouped into ONLY YOU / WHOLE TEAM,
+// and inside each by kind (abilities with their Q / F key, lamps, passives). Hover a card (pause, end) for what it does.
+const KINDS = [['ability', 'Abilities'], ['lamp', 'Lamps'], ['passive', 'Passives']];
+export function playerCardsHTML(G, P) {
+  const slots = abilitySlots(P), ids = [...new Set(P.cards)].filter((id) => CARD[id]);
+  const chip = (id) => {
+    const c = CARD[id], s = slots.indexOf(id);
+    return `<span class="tc" title="${esc(cardText(c))}">${s >= 0 ? `<i class="tk">${['Q', 'F'][s]}</i>` : ''}${esc(c.name)} ${pips(lv(P, id))}</span>`;
+  };
+  const col = (scope) => {
+    const rows = KINDS.map(([k, label]) => {
+      const list = ids.filter((id) => CARD[id].kind === k && scopeOf(CARD[id]) === scope);
+      if (k === 'ability') list.sort((x, y) => slots.indexOf(x) - slots.indexOf(y));
+      return list.length ? `<div class="tkr"><span class="tkl caps">${label}</span>${list.map(chip).join('')}</div>` : '';
+    }).join('');
+    return `<div class="tcol ${scope}"><div class="tch caps"><span class="tag ${scope}" title="${esc(TAG_TIP[scope])}">${TAG_LABEL[scope]}</span></div>${rows || '<div class="tkr none">none yet</div>'}</div>`;
+  };
+  return `<div class="tgrid">${col('you')}${col('team')}</div>`;
+}
+export function teamHTML(G, players = G.players) {
+  return players.map((P) => {
+    const C = classOf(P);
+    const who = G.coop ? `<i style="background:${P.color || '#fff'}"></i><b>${esc(P.name || 'You')}${P === G.local ? ' (you)' : ''}</b> ` : '';
+    return `<div class="tp"><div class="tn">${who}<span style="color:${C.color}">${C.name}</span></div>${playerCardsHTML(G, P)}</div>`;
   }).join('');
 }
 const pips = (l) => `<span class="pp">${[1, 2, 3].map((i) => (i <= l ? '\u25C6' : '\u25C7')).join('')}</span>`;

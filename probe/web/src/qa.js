@@ -19,12 +19,12 @@ import { endTutorial } from './rules/tutorial.js';
 import { feedbackUrl, runStats } from './ui/guide.js';
 
 export function installQA(ctx) {
-  const { G, STEP, afterPick, chooseCoopClass, coopStart, enterPlay, markPicked, net, pause, pickCard, realAudio, renderCoop, renderNow, renderer, setKillRule, setMusicVol, setVolume, showCoop, simStep, startRun, getPixelRatio } = ctx;
+  const { G, STEP, afterPick, chooseCoopClass, coopStart, enterPlay, markPicked, net, pause, pickCard, realAudio, renderCoop, renderNow, renderer, setMusicVol, setVolume, showCoop, simStep, startRun, getPixelRatio } = ctx;
   window.__game = {
     get state() {
       const P = G.player, W = G.world, ch = G.chain;
       return {
-        phase: G.phase, night: G.night + 1, seed: G.seed, paused: G.paused, killRule: G.killRule,
+        phase: G.phase, night: G.night + 1, seed: G.seed, paused: G.paused,
         player: { x: P.x, z: P.z, y: +(P.y || 0).toFixed(3), cls: P.cls, yaw: P.yaw, pitch: P.pitch, alive: P.alive, inMurk: !!P.inMurk, connLevel: P.connLevel || 0, oilRate: P.oilRate || 0,
           plantPreview: P.plantPreview ? { ...P.plantPreview } : null, interact: P.interact.target ? P.interact.target.kind : null },
         oil: P.oil, glowRadius: P.glowR, heat: P.heat, overheated: P.lock > 0, beamOn: P.beamOn, lampCharges: P.lamps, lampType: P.lampType,
@@ -54,7 +54,7 @@ export function installQA(ctx) {
         surgeStage: { hush: !!G.surge.hush, quiet: !!(G.surge.quiet && G.surge.quiet(G)), drag: G.surge.drag || 0, flicker: G.surge.lastFlicker || 0 },
       };
     },
-    start(seed = 1, killRule) { if (killRule) setKillRule(killRule); startRun(seed); G.input.exitLock(); },
+    start(seed = 1) { startRun(seed); G.input.exitLock(); },
     teleport(x, z) { G.player.x = x; G.player.z = z; renderNow(); },
     look(yaw, pitch = G.player.pitch) { G.player.yaw = yaw; G.player.pitch = pitch; renderNow(); },
     lookAt(x, z, pitch = -0.1) { G.player.yaw = Math.atan2(-(x - G.player.x), -(z - G.player.z)); G.player.pitch = pitch; renderNow(); },

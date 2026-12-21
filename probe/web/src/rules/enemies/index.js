@@ -50,11 +50,6 @@ export function damageEnemy(G, e, amount, source) {
   }
   e.hp -= dmg;
   e.flash = source === 'beam' || source === 'burn' || source === 'furnace' ? Math.max(e.flash, 0.18) : Math.min(1, e.flash + 0.7);
-  // Kill rule A/B: in "overlap only" the beam (and arc) can't finish an enemy outside Blazing.
-  if (G.killRule === 'overlap' && lvl < BLAZING && (source === 'beam' || source === 'arc') && e.hp <= 1) {
-    e.hp = 1;
-    e.gutter = DATA.enemies.gutterTime; // seared to a gutter: slowed and can't attack until it recovers
-  }
   if (e.hp <= 0) killEnemy(G, e, source, lvl);
 }
 

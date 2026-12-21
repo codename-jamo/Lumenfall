@@ -6,19 +6,21 @@ import { LEVEL_NAMES } from '../rules/light.js';
 import { stationList } from '../rules/stations.js';
 import * as Meta from '../rules/meta.js';
 import { lv, tlv } from '../rules/cards.js';
-import { chipInfo, cardDelta, draftWhy, KIND_LABEL, TAG_LABEL, renderFieldGuide, refreshFeedbackLinks, renderCodex } from './guide.js';
+import { teamHTML } from './hud82.js';
+import { chipInfo, cardDelta, cardText, draftWhy, KIND_LABEL, tagHTML, renderFieldGuide, refreshFeedbackLinks, renderCodex } from './guide.js';
 
 const $ = (id) => document.getElementById(id);
 const ICONS = { ability: '\u2726', passive: '\u2742', lamp: '\u2735' };
 
-// one card face (dawn screen and the tray): kind + YOU/TEAM tag, level pips (now and after), name, text, now -> after
+// one card face (dawn screen and the tray): ONLY YOU / WHOLE TEAM tag + kind, level pips (now and after), name, what it
+// does, now -> after. mini (the co-op tray, no pause): the same words, smaller (the full text is also the tooltip).
 export function cardHTML(G, c, P, mini = false) {
   const l = lv(P, c.id), pips = [1, 2, 3].map((i) => `<i class="${i <= l ? 'on' : i === l + 1 ? 'nx' : ''}"></i>`).join('');
-  const C = DATA.classes[c.cls];
+  const C = DATA.classes[c.cls], tx = cardText(c);
   const delta = cardDelta(G, c, P).map((x) => `<div>${esc(x)}</div>`).join('');
-  return `<div class="kind caps"><span class="tag ${c.tag}">${TAG_LABEL[c.tag]}</span> ${KIND_LABEL[c.kind]}${C ? ' \u00B7 ' + esc(C.name) : ''}</div>` +
+  return `<div class="kind caps">${tagHTML(c)} ${KIND_LABEL[c.kind]}${C && !mini ? ' \u00B7 ' + esc(C.name) : ''}</div>` +
     `<div class="ico" style="color:${C ? C.color : '#e8d9b0'}">${ICONS[c.kind]}</div><div class="pips">${pips}</div>` +
-    `<div class="nm">${esc(c.name)}${l ? ' ' + ['', 'II', 'III'][l] : ''}</div>${mini ? '' : `<div class="tx">${esc(c.text)}</div>`}<div class="delta">${delta}</div>`;
+    `<div class="nm">${esc(c.name)}${l ? ' ' + ['', 'II', 'III'][l] : ''}</div><div class="tx"${mini ? ` title="${esc(tx)}"` : ''}>${esc(tx)}</div><div class="delta">${delta}</div>`;
 }
 
 export class UI {
@@ -269,7 +271,7 @@ export class UI {
         `chain ${G.chain.connectedCount} connected, ${G.chain.cutCount} cut  reclaimed ${(G.chain.reclaimed * 100).toFixed(0)}%  hearth x${G.chain.hearthScale.toFixed(2)}\n` +
         `surge ${G.surge.cur ? G.surge.cur.phase + ' ' + G.surge.cur.foes.filter((e) => !e.dead).length + ' left' : 'next in ' + G.surge.nextT.toFixed(0) + ' s'}  #${G.surge.count}\n` +
         `enemies ${G.enemies.filter((e) => !e.dead).length}  lights ${G.lights.length}\n` +
-        `kill rule ${G.killRule}  cards ${G.cards.length}${G.god ? '  GOD' : ''}`;
+        `cards ${G.cards.length}${G.god ? '  GOD' : ''}`;
     }
   }
 
@@ -334,8 +336,9 @@ export class UI {
     ];
     { const S = G.stats; rows.push(['Low on oil', `${S.playerT ? Math.round(100 * (S.lowOilT || 0) / S.playerT) : 0}% of the run`], ['Station refills', `${S.stationRefills || 0} · ${Math.round(S.stationOil || 0)} oil`]);
       if (G.coop) rows.push(['Guttered / revived', `${S.downs || 0} / ${S.revives || 0}`]); }
-    if (G.killRule !== 'beam') rows.push(['Kill rule', 'Overlap only']);
     $('end-stats').innerHTML = rows.map(([a, b]) => `<span>${a}</span><span>${b}</span>`).join('');
+    const ec = $('end-cards');
+    if (ec) ec.innerHTML = G.players && G.players.length ? `<div class="to-h caps">${G.coop ? 'The team\u2019s cards' : 'Your cards'}</div>${teamHTML(G, G.coop ? G.players : [G.player])}` : '';
     $('end-seed').textContent = G.daily ? `Today's street \u00B7 ${Meta.dailyLabel()} \u00B7 seed ${G.seed}` : `Seed ${G.seed}`;
     $('copy-note').textContent = '';
     this.screen('end');
