@@ -1,13 +1,17 @@
-// v8.2 ABILITIES: two slots (Q / F, mouse side buttons, the two round touch buttons). Slot 1 = the class's starting
+// v8.2 ABILITIES (the shared runner; each class's kit is in its own file: keeper.js, lamplighter.js, arcwright.js,
+// tinkerer.js): two slots (Q / F, mouse side buttons, the two round touch buttons). Slot 1 = the class's starting
 // ability, slot 2 = whichever other class ability you picked (cards.js abilitySlots). All numbers: DATA.cards (per level)
 // and DATA.abilities. Host-authoritative: a client sends {k:'ab', s}; the host runs useAbility inside that player's
 // context (G.withCtx), so their sounds / captions reach them and world effects reach everyone (net events 'fx').
 import { DATA } from '../../core/data.js';
 import { CARD, lv, num, pnum, abilitySlots } from '../cards.js';
-import { walkableAt, clampWalkable } from '../world.js';
+import { walkableAt } from '../world.js';
 import { segmentBlocked, LIT } from '../light.js';
-import { plantLamp, restoreStreetLamp, springPuffFx } from '../lamps.js';
-import { placeTrap, throwDecoy, spliceTarget, spliceAnchor, makeSplice, updateTinker } from './tinkerer.js';
+import { springPuffFx } from '../lamps.js';
+import { updateTinker, snap_trap, splice, decoy_lamp } from './tinkerer.js';
+import { oil_flask, mend, sanctuary } from './keeper.js';
+import { flare, bridge_lamp, bell } from './lamplighter.js';
+import { flash, overcharge, shutter, openShutter } from './arcwright.js';
 
 const A = () => DATA.abilities;
 
@@ -84,204 +88,21 @@ export function useAbility(G, P, slot) {
   return { ok: true };
 }
 
-// ---- the twelve abilities. Each returns a reason string to refuse (no cooldown spent), or nothing.
+// ---- the twelve abilities, one module per class (same key order as ever). Each returns a reason string to refuse
+// (no cooldown spent), or nothing.
 const FN = {
-  // KEEPER
-  oil_flask(G, P, l) {
-    const amt = num('oil_flask', 'amount', l);
-    if (G.players.length < 2) {
-      // solo: a flask you drink, refilled at stations
-      if ((P.flask ?? 1) <= 0) return 'Your flask is empty: refill it at a station';
-      if (P.oil >= P.stats0.maxOil - 1) return 'Your oil is full';
-      P.flask = 0; P.oil = Math.min(P.stats0.maxOil, P.oil + amt);
-      G.audio.oilFlask && G.audio.oilFlask(); G.ui.pulseOil && G.ui.pulseOil();
-      fxEvent(G, 'sparks', P.x, 1.2, P.z, 12, true, 2);
-      return null;
-    }
-    const T = teammateInFront(G, P, A().flaskRange, A().flaskCone);
-    if (!T) return 'Look at a teammate within 6 m to pour';
-    const cost = amt / 2;
-    if (P.oil < cost + 5) return `Pouring costs you ${cost} oil`;
-    P.oil -= cost;
-    pour(G, T, amt);
-    if (l >= 3) for (const O of G.players) if (O !== T && O !== P && O.state === 'up' && Math.hypot(O.x - T.x, O.z - T.z) < 4) pour(G, O, amt / 2);
-    G.audio.oilFlask && G.audio.oilFlask();
-    fxEvent(G, 'sparks', T.x, 1.2, T.z, 16, true, 3);
-    G.ui.oilSpent && G.ui.oilSpent(cost);
-    return null;
-  },
-  mend(G, P, l) {
-    const t = mendTarget(G, P);
-    if (!t) return 'Aim at a cut-off or dim-only lamp within 10 m';
-    const extra = num('mend', 'extra', l);
-    const doOne = (o) => {
-      if (o.dimOnly) { restoreStreetLamp(G, o); return; }
-      o.gutterT = Math.max(-extra, (o.gutterT || 0) - extra);   // negative = extra seconds before it starts guttering
-      o.flareAt = G.time;
-      fxEvent(G, 'sparks', o.x, 2.8, o.z, 14, true, 2);
-    };
-    doOne(t);
-    if (l >= 3) for (const o of cutLights(G)) if (o !== t && Math.hypot(o.x - t.x, o.z - t.z) < 6) doOne(o);
-    G.audio.mend && G.audio.mend(t.x, t.z);
-    fxEvent(G, 'ring', t.x, t.z, 1.6, 1, 0.85, 0.5);
-    G.stats.mends = (G.stats.mends || 0) + 1;
-    return null;
-  },
-  sanctuary(G, P, l) {
-    const cost = num('sanctuary', 'cost', l), pool = num('sanctuary', 'pool', l);
-    if (P.oil < cost + 10) return `Sanctuary costs ${cost} oil`;
-    const [x, z] = aimPoint(G, P, 4);
-    P.oil -= cost;
-    G.sanct = G.sanct || []; G.sanctSeq = (G.sanctSeq || 0) + 1;
-    G.sanct.push({ id: G.sanctSeq, x, z, res: pool, cap: pool, owner: P.id || 0, until: G.time + (l >= 3 ? A().sanctTimeL3 : A().sanctTime) });
-    G.audio.sanctuary && G.audio.sanctuary(x, z);
-    fxEvent(G, 'ring', x, z, A().sanctRadius, 1, 0.75, 0.45);
-    G.ui.oilSpent && G.ui.oilSpent(cost);
-    return null;
-  },
-  // LAMPLIGHTER
-  flare(G, P, l) {
-    const [x, z] = aimPoint(G, P, A().aimRange);
-    G.flares = G.flares || []; G.flareSeq = (G.flareSeq || 0) + 1;
-    G.flares.push({ id: G.flareSeq, x, z, until: G.time + num('flare', 'time', l), owner: P.id || 0, lit: true, kind: 'flare', t0: G.time });
-    G.audio.flare && G.audio.flare(x, z);
-    fxEvent(G, 'sparks', x, 0.6, z, 30, true, 5);
-    G.stats.flares = (G.stats.flares || 0) + 1;
-    return null;
-  },
-  bridge_lamp(G, P, l) {
-    if (P.lamps <= 0) return 'No lamp charges to throw';
-    const [x, z] = aimPoint(G, P, num('bridge_lamp', 'range', l));
-    if (Math.hypot(x - P.x, z - P.z) < 2) return 'Aim further out to throw a lamp';
-    const [lx, lz] = clampWalkable(G.world, x, z, 0.5);
-    const lamp = plantLamp(G, lx, lz, P.lampType, P.id || 0);
-    lamp.linkBonus = num('bridge_lamp', 'link', l); lamp.thrown = true;
-    P.lamps--;
-    G.audio.throwWhoosh && G.audio.throwWhoosh();
-    return null;
-  },
-  bell(G, P, l) {
-    const [x, z] = aimPoint(G, P, A().aimRange);
-    const R = num('bell', 'radius', l), T = num('bell', 'time', l);
-    let n = 0;
-    for (const e of G.enemies) {
-      if (e.dead || e.type === 'lampEater' || Math.hypot(e.x - x, e.z - z) > R) continue;
-      e.pullUntil = G.time + T; e.pullX = x; e.pullZ = z; e.pullStun = l >= 3; e.stunned = false; n++;
-    }
-    G.bells = G.bells || []; G.bells.push({ x, z, until: G.time + T });
-    G.audio.bellAbility && G.audio.bellAbility(x, z);
-    fxEvent(G, 'ring', x, z, 2.2, 1, 0.82, 0.4);
-    G.stats.bellPulled = (G.stats.bellPulled || 0) + n;
-    return null;
-  },
-  // ARC-WRIGHT
-  flash(G, P, l) { doFlash(G, P, l); return null; },
-  overcharge(G, P, l) {
-    P.overT = G.time + A().overTime; P.overMul = num('overcharge', 'mult', l); P.heat = 0; P.lock = 0;
-    G.audio.overcharge && G.audio.overcharge();
-    fxEvent(G, 'sparks', P.x, 1.3, P.z, 16, false, 3);
-    return null;
-  },
-  shutter(G, P, l) {
-    P.shutT = G.time + num('shutter', 'time', l); P.shutX = P.x; P.shutZ = P.z;
-    P.beamOn = false; P.beam.on = false;
-    // Murk that were after you lose you (watchers forget, lunges miss the spot)
-    for (const e of G.enemies) if (!e.dead && (e.state === 'watch' || e.state === 'scatter')) e.state = 'approach';
-    G.audio.shutter && G.audio.shutter();
-    fxEvent(G, 'puff', P.x, 1.2, P.z, 6, 1, true, 0.6);
-    return null;
-  },
-  // TINKERER (tinker.js)
-  snap_trap(G, P, l) {
-    const [x, z] = aimPoint(G, P, A().trapRange);
-    const t = placeTrap(G, P, x, z, l);
-    G.audio.ratchet && G.audio.ratchet(x, z, 3);
-    if (!t.power) G.ui.hint(DATA.hints.trapCold, 'trapCold');
-    return null;
-  },
-  splice(G, P, l) {
-    const R = num('splice', 'range', l), tgt = spliceTarget(G, P, R);
-    if (!tgt) return `Aim at a cut-off lamp within ${R} m`;
-    const a = spliceAnchor(G, tgt, R);
-    if (!a) return `No connected light within ${R} m of that lamp`;
-    makeSplice(G, P, a, tgt, l);
-    G.audio.splice && G.audio.splice(tgt.x, tgt.z);
-    fxEvent(G, 'sparks', tgt.x, 2.6, tgt.z, 14, true, 3);
-    return null;
-  },
-  decoy_lamp(G, P, l) {
-    const [x, z] = aimPoint(G, P, A().decoyRange);
-    const d = throwDecoy(G, P, x, z, l);
-    G.audio.ratchet && G.audio.ratchet(d.x, d.z, 4);
-    fxEvent(G, 'sparks', d.x, 1.2, d.z, 12, true, 3);
-    return null;
-  },
+  // KEEPER (keeper.js)
+  oil_flask, mend, sanctuary,
+  // LAMPLIGHTER (lamplighter.js)
+  flare, bridge_lamp, bell,
+  // ARC-WRIGHT (arcwright.js)
+  flash, overcharge, shutter,
+  // TINKERER (tinkerer.js)
+  snap_trap, splice, decoy_lamp,
 };
 
-function pour(G, T, amt) {
-  T.oil = Math.min(T.stats0.maxOil, T.oil + amt);
-  G.withCtx(T, () => { G.ui.pulseOil && G.ui.pulseOil(); G.ui.toast(`Oil poured: +${Math.round(amt)}`, 'good'); });
-}
-function teammateInFront(G, P, range, cone) {
-  const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw);
-  let best = null, bs = -Infinity;
-  for (const O of G.players) {
-    if (O === P || O.state !== 'up') continue;
-    const dx = O.x - P.x, dz = O.z - P.z, d = Math.hypot(dx, dz);
-    if (d > range) continue;
-    const c = d < 0.01 ? 1 : (dx * fx + dz * fz) / d;
-    if (c < cone && d > 2.5) continue;
-    const s = c * 2 - d / range;
-    if (s > bs) { bs = s; best = O; }
-  }
-  return best;
-}
-function cutLights(G) {
-  const out = [];
-  for (const l of G.world.streetLamps) if (l.lit && (l.connected === false || l.dimOnly)) out.push(l);
-  for (const l of G.lamps) if (l.lit && l.connected === false) out.push(l);
-  return out;
-}
-function mendTarget(G, P) {
-  const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), cosMax = Math.cos(A().mendCone * Math.PI / 180), R = A().mendRange;
-  let best = null, bs = Infinity;
-  for (const o of cutLights(G)) {
-    const dx = o.x - P.x, dz = o.z - P.z, d = Math.hypot(dx, dz);
-    if (d > R) continue;
-    const c = d < 0.5 ? 1 : (dx * fx + dz * fz) / d;
-    if (c < cosMax && d > 2) continue;
-    const s = d * (2 - c);
-    if (s < bs) { bs = s; best = o; }
-  }
-  return best;
-}
-
-// Flash: a burst of light around you. Murk knocked back and burned, watchers scatter.
-export function doFlash(G, P, l) {
-  const R = num('flash', 'radius', l), dmg = num('flash', 'dmg', l);
-  for (const e of G.enemies) {
-    if (e.dead) continue;
-    const dx = e.x - P.x, dz = e.z - P.z, d = Math.hypot(dx, dz) || 0.01;
-    if (d > R + e.D.radius) continue;
-    e.lastBeam = P.beam;
-    G.damageEnemy(e, dmg * (e.type === 'lampEater' ? 0.5 : 1), 'flash');
-    e.px += dx / d * A().flashPush / e.D.mass; e.pz += dz / d * A().flashPush / e.D.mass;
-    if (e.state === 'watch') { e.state = 'scatter'; e.scatterEnd = e.t + DATA.watchers.scatterTime; }
-    if (e.state === 'tell' || e.state === 'windup') { e.state = 'approach'; e.cd = Math.max(e.cd || 0, 1); }
-  }
-  G.audio.flash && G.audio.flash(P.x, P.z);
-  fxEvent(G, 'flashOut', P.x, P.z, R);
-  fxEvent(G, 'addShake', 0.3);
-  G.stats.flashes = (G.stats.flashes || 0) + 1;
-}
-// Cold Brass III: overheating sets off a free Flash (at your Flash level, or level 1)
-export function freeFlash(G, P) { doFlash(G, P, Math.max(1, lv(P, 'flash'))); }
-
-function openShutter(G, P) {
-  P.shutT = 0; P.shutBonusUntil = G.time + A().shutBonusTime + 0.5;
-  G.audio.unshutter && G.audio.unshutter();
-  fxEvent(G, 'sparks', P.x, 1.3, P.z, 10, true, 2);
-}
+// Flash and Shutter live in arcwright.js (freeFlash is re-exported for main.js)
+export { doFlash, freeFlash } from './arcwright.js';
 
 // ---- per step (host): flares burn out, sanctuaries close, shutters open, the solo flask refills at stations
 export function updateAbilities(G, dt) {
