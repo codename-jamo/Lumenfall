@@ -71,6 +71,25 @@ If mouse capture is refused (sandboxed host, or Chrome's short re-lock cooldown 
 plain mouse movement plus **edge turning** (hold the cursor in the outer 10% of the screen) and the left/right arrows,
 and asks for capture again on your next click. The game pauses when the window loses focus or the tab is hidden.
 
+## v8.9: rules from playtests (changes on top of v8.8 below)
+
+- **The Hearth never runs dry** (`DATA.stations.hearth.endless`, `src/rules/stations.js`): its oil is unlimited (was a
+  150 reservoir recovering 1.5/s). Standing in its ring always refills you to full at 24/s (12/s with the Thin oil
+  pact). Its gauge above the brazier is one unbroken gold column with light flowing up it under an infinity loop (no
+  cells), its ground ring stays full with a bead of light running round it, and its map ring is always full. Anchored
+  houses and the beacon keep their reservoirs; Wellspring's reservoir size and refill speed apply to them only.
+- **Houses refill in about a minute** (`DATA.stations.house.recover` 1.67/s, was 1.0): an anchored house's 100-oil
+  reservoir comes back from empty in ~60 s (was 100 s) while nobody draws on it (Wellspring still multiplies it).
+- **The boss scales with the team** (`DATA.enemies.lampEater.hpPerExtraPlayer` 0.5, `rules/run.js` `teamScales` ->
+  `G.bossHp`): in co-op the Lamp-Eater's health is x(1 + 0.5 per extra player) instead of the general Murk x(1 + 0.1):
+  2000 solo, 3000 for two, 4000 for three, 5000 for four (was 2200 / 2400 / 2600). Its health bar and phase 2 (at half)
+  use the scaled maximum. A player leaving mid-fight scales a live boss down by the same share (its health % stays).
+- **Pick up your own traps** (`src/rules/player.js` interact, `src/rules/classes/tinkerer.js` `pickUpTinker`,
+  `DATA.abilities.pickupRefund` 0.5): hold E on your own Snap Trap or Decoy Lamp, like a planted lamp (same hold, 0.6 s
+  for the Tinkerer, and the same "no Murk within 4 m" rule). It folds up (a trap frees its slot) and takes half of that
+  ability's full cooldown off what is left of it (the prompt says how much: "Pick up your trap · cooldown −6 s").
+  Host-authoritative: a client's E reaches the host like a lamp pickup; the trap goes on every screen.
+
 ## v8.8: world, map and light (changes on top of v8.7 below)
 
 - **Fog of war on the maps** (`src/rules/houses.js` `discoverHouses`, `DATA.houses.discoverRange` 18): a house shows
@@ -80,11 +99,11 @@ and asks for capture again on your next click. The game pauses when the window l
   shared and host-owned (the house chars in the snapshot: `e` = found dark, `m` = found lost). QA: `houseInfo()[i].seen`.
 - **Station oil you can see** (`src/rules/stations.js` `drawGauges`, `DATA.stations.gaugeCell` 20 / `gaugeRange` 40):
   every refill station near you (within 40 m) has an upright gauge: beside an anchored house's door, above the Hearth's
-  brazier, at the lit beacon's hold spot. One cell per 20 oil (a house's 100 = 5 cells, the Hearth's 150 = 8): amber =
+  brazier, at the lit beacon's hold spot. One cell per 20 oil (a house's 100 = 5 cells; v8.9: the Hearth's is endless): amber =
   oil left (the top cell fills partly), dark = spent, teal = dry; the cell being drawn flickers while someone refills.
   The ground ring and the map ring still show the same reservoir.
 - **Faster refill at the Hearth** (`DATA.stations.hearth.rateMul` 2): standing in the Hearth's ring refills 24 oil/s
-  (was 12, still the rate at anchored houses and the beacon); empty to full in about 4 s. Its reservoir (150) is unchanged.
+  (was 12, still the rate at anchored houses and the beacon); empty to full in about 4 s. (v8.9: its oil is endless.)
 - **Lantern + lamp Blazing is back** (`src/light.js` `sample()` and the shader's `lightField`, which match): a spot is
   Blazing where the Lit cores of two placed lights overlap (as in v8.2) **or where a lantern's Lit core (any player's
   glow) overlaps one placed light's Lit core**. In practice: stand in a lamp's bright light and the ground where your
@@ -209,7 +228,7 @@ The table below is the v8.7 summary; the data is the source of truth.
 | Mend | Keeper | ability | TEAM | A cut-off light within 10 m lasts longer, or restore a dim-only lamp free | +10/15/20 s, cd 25/22/18 | mends every cut-off light within 6 m |
 | Sanctuary | Keeper | ability | TEAM | A 20 s refill ring paid from your oil (holds more than it costs) | pool 40/55/70 for 16/22/28, cd 45/40/35 | lasts 30 s |
 | Lifeline | Keeper | passive | YOU | Teammates within 4 m refill from your light (to 75%); solo: light refills you past half | 1.5/2.5/3.5 /s; solo cap 60/70/80% | |
-| Wellspring | Keeper | passive | TEAM | Stations hold more and recover faster | x1.3/1.6/1.9, x1.5/2/2.5 | |
+| Wellspring | Keeper | passive | TEAM | Stations hold more and recover faster (not the Hearth: endless since v8.9) | x1.3/1.6/1.9, x1.5/2/2.5 | |
 | Ember Oil | Keeper | passive | YOU | Each ember you grab gives oil | 5/8/12 | |
 | Second Wind (rare) | Keeper | passive | YOU | Solo: once a night at 0 oil you get back up; co-op: reviving costs less | 35/50/70 oil; revive x0.5/0.35/0.2 | co-op also gets the save |
 | Household Lamps | Keeper | passive | TEAM | Saved houses light more street; each saved gives every player a lamp | radius x1.2/1.4/1.6; 1/1/2 lamps | |
@@ -261,7 +280,7 @@ everywhere. v8 fixes those. Every number is in `src/data.js`.
   0.5). Outside your chain it still drains 2.25/s (1.2/s in cut-off light). Hits still cost oil.
 - **Refill stations** (`src/stations.js`, `DATA.stations`): the **Hearth** and every **anchored house** (a saved house
   your chain has reached). Stand in the station's inner ring (Hearth 3.6 m, doorstep 2.1 m) and you refill 12/s from
-  the station's own **reservoir** (Hearth 150, house 100; recovers 1.5/s and 1.0/s while nobody draws on it). The
+  the station's own **reservoir** (Hearth 150, house 100; recovers 1.5/s and 1.0/s while nobody draws on it; v8.9: the Hearth's is endless, houses 1.67/s). The
   ring on the ground is the reservoir: a bright amber arc that empties clockwise; dry = a teal ring. The Hearth's
   flame and an anchor's doorstep glow burn lower as their reservoir empties. Stations are ringed on the minimap with
   the same arc. In co-op the reservoirs are shared (the host owns them; snapshots carry them).
@@ -415,9 +434,11 @@ silent for 12 s counts as gone (`DATA.coop.silentDrop`).
   colour (also ringed on the minimap). The chain, households and the reclaimed share are shared.
 - Light: each player's glow and beam count as separate owners, but **(v8) Blazing needs a placed light too**: two
   lanterns overlapping are Lit; a lantern next to a lamp, street lamp, house, beacon or the Hearth is Blazing.
-- **(v8)** Station reservoirs are shared: if your friend drains the Hearth, it is dry for you too.
+- **(v8)** Station reservoirs are shared: if your friend drains an anchored house, it is dry for you too (v8.9: the
+  Hearth never runs dry).
 - The Murk targets the nearest standing player. **(v8.8)** Murk caps and surge sizes scale x(1 + 0.7 per extra player)
-  (solo x0.85) and Murk health x(1 + 0.1 per extra player) (`rules/run.js` `teamScales`).
+  (solo x0.85) and Murk health x(1 + 0.1 per extra player) (`rules/run.js` `teamScales`). **(v8.9)** The Lamp-Eater
+  instead gets x(1 + 0.5 per extra player) (`DATA.enemies.lampEater.hpPerExtraPlayer`).
 - At 0 oil you **gutter** instead of dying: 30 s on the ground, crawling slowly, a dim teal glow. A teammate holds E
   on you (2 s; costs them 20 oil, you get up with 35), or you get back up slowly in connected Lit light. If the timer
   runs out you are **out until dawn** (back at the Hearth next night). The run is lost when nobody is standing.

@@ -1,6 +1,7 @@
 // REFILL STATIONS (v8): light stops the drain, it doesn't heal. Real oil comes from stations: the Hearth and every
 // anchored house (a saved house your chain has reached). Standing in a station's inner ring refills you fast from that
-// station's own reservoir; the reservoir recovers slowly while nobody draws on it. In co-op the reservoirs are shared
+// station's own reservoir; the reservoir recovers slowly while nobody draws on it (v8.9: the Hearth's never runs dry,
+// DATA.stations.hearth.endless). In co-op the reservoirs are shared
 // (they live on the host; snapshots carry them). The ring around a station shows how full its reservoir is, and the
 // Hearth's / doorstep's glow burns lower as it empties. Numbers: DATA.stations.
 import { DATA } from '../core/data.js';
@@ -16,9 +17,10 @@ export function stationList(G) {
   const W = G.world, S = DATA.stations, out = [];
   if (!W) return out;
   const hold = (G.stats0 && G.stats0.stationHold) || 1;   // Wellspring (TEAM)
-  const H = W.hearth;
-  if (H.res === undefined) H.res = S.hearth.capacity;
-  out.push({ kind: 'hearth', obj: H, x: H.x, z: H.z, r: S.hearth.ring, res: H.res, cap: S.hearth.capacity * hold, id: 0 });
+  // v8.9 the Hearth never runs dry: its reservoir is endless (always full; capacity only sizes its gauge)
+  const H = W.hearth, endless = !!S.hearth.endless, hcap = S.hearth.capacity * (endless ? 1 : hold);
+  if (endless || H.res === undefined) H.res = hcap;
+  out.push({ kind: 'hearth', obj: H, x: H.x, z: H.z, r: S.hearth.ring, res: H.res, cap: hcap, id: 0, endless });
   for (const h of W.houses) {
     if (h.state !== 'saved' || !h.anchor) continue;
     if (h.res === undefined) h.res = S.house.capacity;
@@ -57,7 +59,7 @@ export function drawStation(G, P, dt, maxOil) {
   const want = Math.max(0, maxOil - P.oil);
   if (want <= 0.001) return 0;
   const take = Math.min((s.kind === 'sanctuary' ? DATA.abilities.sanctRate : S.refillRate * (S[s.kind].rateMul || 1)) * dt, s.res, want);
-  s.obj.res = s.res - take;
+  if (!s.endless) s.obj.res = s.res - take;
   s.obj.drawT = G.time;
   G.stats.stationOil = (G.stats.stationOil || 0) + take;
   // one "refill taken" per visit that actually moved oil
@@ -70,8 +72,8 @@ export function drawStation(G, P, dt, maxOil) {
 export function updateStations(G, dt) {
   const S = DATA.stations;
   for (const s of stationList(G)) {
-    if (s.kind === 'sanctuary') continue;
-    const o = s.obj, rec = S[s.kind].recover * ((G.stats0 && G.stats0.stationRecover) || 1);
+    if (s.kind === 'sanctuary' || s.endless) continue;
+    const o = s.obj, rec = (S[s.kind].recover || 0) * ((G.stats0 && G.stats0.stationRecover) || 1);
     if (!(G.time - (o.drawT ?? -9) < 0.4)) o.res = Math.min(s.cap, o.res + rec * dt);
   }
   for (const P of G.players || [G.player]) if (P.refilling && G.time - (P.refillT ?? -9) > 0.6) P.refilling = false;
@@ -92,6 +94,8 @@ export function drawStations(G) {
       fx.groundArc(s.x, s.z, R, half, half, 0.15 + 0.05 * p, 1, 0.72 + 0.15 * p, 0.3 + 0.2 * p, 0.95, Math.max(1, Math.round(28 * f)), 0.07);
     }
     if (dry) fx.groundArc(s.x, s.z, R + 0.25, t * 0.5, Math.PI, 0.08, 0.37, 0.83, 0.77, 0.5 + 0.3 * p, 14, 0.07);
+    // v8.9 endless (the Hearth): a bright bead of light runs round the full ring, so it never reads as a draining arc
+    if (s.endless) fx.groundArc(s.x, s.z, R, t * 0.9, 0.45, 0.17, 1, 0.95, 0.7, 0.85, 4, 0.075);
     // refilling: sparks drawn into whoever stands in the ring
     if (busy) for (const Q of G.players || [G.player]) {
       if ((Q.x - s.x) ** 2 + (Q.z - s.z) ** 2 > R * R || fx.rng() > 0.7) continue;
@@ -126,6 +130,7 @@ function drawGauges(G) {
   for (const s of stationList(G)) {
     if (s.kind === 'sanctuary' || (s.x - P.x) ** 2 + (s.z - P.z) ** 2 > R2) continue;
     const [x, z, y0, y1] = gaugeSpot(s);
+    if (s.endless) { drawEndlessGauge(G, s, x, z, y0, y1); continue; }
     const cells = Math.max(2, Math.round(s.cap / S.gaugeCell)), left = Math.max(0, s.res) / s.cap * cells;
     const dry = s.res < S.minToUse, busy = t - (s.obj.drawT ?? -9) < 0.3;
     const h = (y1 - y0) / cells, gap = Math.min(0.06, h * 0.18);
@@ -139,6 +144,25 @@ function drawGauges(G) {
         fx.dashLine(x, a, z, x, a + (b - a) * f, z, 0.21, 1, 0.72 + 0.2 * glow, 0.28 + 0.4 * glow, 0.95, 50, 0, false);
       }
     }
+  }
+}
+
+// v8.9 the Hearth's oil never runs out: one unbroken gold column (no cells) with light flowing up it, crowned by an
+// infinity loop that turns to face you. Visual only.
+function drawEndlessGauge(G, s, x, z, y0, y1) {
+  const fx = G.fx, P = G.player, t = G.time, busy = t - (s.obj.drawT ?? -9) < 0.3;
+  fx.dashLine(x, y0 - 0.06, z, x, y1 + 0.06, z, 0.32, 0.05, 0.035, 0.02, 0.85, 50, 0, false);
+  fx.dashLine(x, y0, z, x, y1, z, 0.21, 1, 0.74, 0.3, 0.95, 50, 0, false);
+  // flowing light: short bright dashes scrolling upward (faster while someone draws on it)
+  fx.dashLine(x, y0, z, x, y1, z, 0.13, 1, 0.97, 0.78, 0.9, 0.18, t * (busy ? 3.2 : 1.1), false);
+  // the infinity loop, in the vertical plane facing the local player
+  let ux = P.z - z, uz = -(P.x - x); const ul = Math.hypot(ux, uz) || 1; ux /= ul; uz /= ul;
+  const cy = y1 + 0.55, A = 0.5, n = 28;
+  let px = 0, py = 0;
+  for (let i = 0; i <= n; i++) {
+    const a = (i / n) * Math.PI * 2, d = 1 + Math.sin(a) ** 2, lx = A * Math.cos(a) / d, ly = A * Math.sin(a) * Math.cos(a) / d;
+    if (i > 0) fx.dashLine(x + ux * px, cy + py, z + uz * px, x + ux * lx, cy + ly, z + uz * lx, 0.09, 1, 0.85, 0.45, 0.95, 50, 0, false);
+    px = lx; py = ly;
   }
 }
 

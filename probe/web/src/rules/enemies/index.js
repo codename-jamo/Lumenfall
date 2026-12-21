@@ -18,9 +18,11 @@ export const sfx = (G, name, ...a) => { const f = G.audio[name]; if (typeof f ==
 
 export function spawnEnemy(G, type, x, z) {
   const D = DATA.enemies[type];
+  // health x the team factor: v8.8 G.murkHp for every Murk; v8.9 the Lamp-Eater uses its own G.bossHp instead
+  const hpk = type === 'lampEater' ? (G.bossHp || 1) : (G.murkHp || 1);
   // (the mesh is made by view/enemyView.js the first time it draws this enemy)
   const e = {
-    type, D, x, z, y: 0, vx: 0, vz: 0, px: 0, pz: 0, hp: D.hp * (G.murkHp || 1), maxHp: D.hp * (G.murkHp || 1), lvl: 0,
+    type, D, x, z, y: 0, vx: 0, vz: 0, px: 0, pz: 0, hp: D.hp * hpk, maxHp: D.hp * hpk, lvl: 0,
     flash: 0, rise: 0, dead: false, deadT: 0, state: 'approach', t: 0, cd: 0, critCd: 0, beamed: false, beamedT: 0,
     slowT: 0, yaw: 0, scale: 1, target: null, snuffT: 0, retarget: 0, seed: G.rng(), lastHitSnd: 0,
   };

@@ -1,6 +1,6 @@
 // Co-op: a host and a client in two browsers over a local PeerJS signaling server (no internet needed).
 // Checks: lobby class choice (one class per player), the run starts on both, the shared ember bar, card offers that
-// don't overlap, a client's ability shows on the host, a client's jump shows on the host, a guttering client's spectator camera follows the host (v8.8), no page errors.
+// don't overlap, a client's ability shows on the host, a client's jump shows on the host, a client picks up its trap (v8.9), a guttering client's spectator camera follows the host (v8.8), no page errors.
 const { PeerServer } = require('peer');
 const { newPage, assert } = require('./lib');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -38,8 +38,9 @@ exports.run = async ({ browser, url, log }) => {
     await sleep(2000);
     await H.evaluate(() => __game.god(true));
     // v8.8 team scaling: two lamplighters = Murk caps / surges x1.7 and health x1.1 (DATA.coop)
-    const sc = await H.evaluate(() => [window.G.coopScale, window.G.murkHp]);
-    assert(Math.abs(sc[0] - 1.7) < 1e-6 && Math.abs(sc[1] - 1.1) < 1e-6, `team scaling for 2 players: ${sc}`);
+    // v8.9: the Lamp-Eater's own factor x1.5 (DATA.enemies.lampEater.hpPerExtraPlayer)
+    const sc = await H.evaluate(() => [window.G.coopScale, window.G.murkHp, window.G.bossHp]);
+    assert(Math.abs(sc[0] - 1.7) < 1e-6 && Math.abs(sc[1] - 1.1) < 1e-6 && Math.abs(sc[2] - 1.5) < 1e-6, `team scaling for 2 players: ${sc}`);
     const hh = await H.evaluate(() => __game.state.hearth);
     // shared bar: embers the client collects fill the bar on both screens
     await H.evaluate((h) => __game.teleport(h.x + 8, h.z + 8), hh);
@@ -72,6 +73,27 @@ exports.run = async ({ browser, url, log }) => {
     await C.evaluate(() => __game.hold(null));
     assert(maxY > 0.2, `client jump not seen on the host (max y ${maxY})`);
     log(`offers ok, flare seen, jump ${maxY.toFixed(2)} m`);
+    // v8.9 a client picks up their own Snap Trap (hold E): it goes on both screens, the prompt reached the client
+    await H.evaluate(() => __game.qaSetClass(1, 'tinkerer')); await sleep(1200);
+    await C.evaluate(() => __game.ability(0)); await sleep(1000);
+    const trap = await H.evaluate(() => (window.G.traps || []).find((t) => t.owner === 1));
+    assert(trap, 'the host does not see the client\'s Snap Trap');
+    assert(await C.waitForFunction(() => (window.G.traps || []).length > 0, null, { timeout: 5000 }).then(() => true, () => false), 'the client does not see its own trap');
+    await Promise.all([C.evaluate((t) => { __game.teleport(t.x + 0.6, t.z); __game.lookAt(t.x, t.z, -0.6); }, trap), H.evaluate((t) => __game.teleportPlayer(1, t.x + 0.6, t.z), trap)]);
+    await sleep(1000);
+    const tlabel = await C.evaluate(() => { const t = window.G.player.interact.target; return t ? t.label : ''; });
+    const cdOf = () => H.evaluate(() => { const G = window.G, P = G.players.find((q) => q.id === 1); return P.cd.snap_trap - G.time; });
+    const cd0 = await cdOf();
+    await C.evaluate(() => __game.hold({ use: true }));
+    await sleep(3000);   // the hold is 0.6 s (Tinkerer) of game time; headless runs slow under load
+    await C.evaluate(() => __game.hold(null));
+    await sleep(800);
+    const left = await Promise.all([H.evaluate(() => (window.G.traps || []).length), C.evaluate(() => (window.G.traps || []).length)]);
+    const cd1 = await cdOf();
+    log(`trap pickup: prompt "${tlabel}", traps left host ${left[0]}, client ${left[1]}, cooldown ${cd0.toFixed(1)} -> ${cd1.toFixed(1)} s`);
+    assert(cd1 < cd0 - 3, `no cooldown refund: ${cd0} -> ${cd1}`);
+    assert(/trap/i.test(tlabel), `client prompt for its trap: "${tlabel}"`);
+    assert(left[0] === 0 && left[1] === 0, `trap not picked up on both screens: ${left}`);
     // v8.8 fog of war: a house the CLIENT walks up to shows as found on both screens; a far one stays hidden on both
     const fh = await H.evaluate(() => { const h = __game.state.hearth, I = __game.houseInfo().filter((q) => !q.seen && q.state === 'dark').sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z)); return { near: I[0], far: I[I.length - 1] }; });
     await Promise.all([C.evaluate((q) => __game.teleport(q.lightX, q.lightZ), fh.near), H.evaluate((q) => __game.teleportPlayer(1, q.lightX, q.lightZ), fh.near)]);
