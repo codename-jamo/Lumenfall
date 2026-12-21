@@ -6,7 +6,9 @@ Read this after `CLAUDE.md` when starting a new session. Update it when you stop
 - **v8.7 is live**: https://codename-jamo.github.io/Lumenfall/ (gh-pages). The model gallery preview is at `/models/gallery.html` there.
 - Working branch is `lamplighters`. `main` is the dormant Unity project.
 
-## v8.8: live (deployed 2026-12-21, gh-pages and the claude.ai copy)
+## v8.8.1: live (deployed 2026-12-21, gh-pages and the claude.ai copy)
+v8.8.1 = v8.8 plus positional co-op sound (`Audio.playAt(name, x, z, ...)`, listener `G.local`; team alerts stay global). Not yet heard by a human.
+
 All four branches are merged: cards-ui, models, world, coop-audio. `VERSION` is v8.8 with a changelog entry, the new
 models are on by default (`#flags=-newModels` turns them off), and the golden baseline was re-recorded.
 `npm test` and `npm run test:coop` pass.
