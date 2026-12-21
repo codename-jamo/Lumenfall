@@ -382,6 +382,10 @@ export const DATA = {
     // it first (so does the Lamp-Eater's lunge: wasted, no drink). After the card's time of being snuffed it bursts
     // (decoyRadius m); level 3 pins what it hits for decoyPin s. One decoy at a time (a new one replaces it).
     decoyRange: 12, decoySnuffers: 20, decoySurge: 25, decoyRadius: 5, decoyPin: 2,
+    // v8.9 pick up your own Snap Trap / Decoy Lamp (hold E, same hold time and "no Murk this close" rule as a planted
+    // lamp: DATA.lamps.pickup, the Tinkerer's pickupHold / pickupMurk). It folds up (a trap frees its slot) and takes
+    // this share of that ability's full cooldown off what is left of it.
+    pickupRefund: 0.5,
     // every snuff slowdown multiplied together (Brass Collars, ...) is capped here, so Snuffers can't be ignored
     snuffSlowCap: 2.5,
   },
@@ -609,7 +613,7 @@ export const DATA = {
     drag: 'THE NIGHT DRAGS ON \u2014 the Murk grows restless: surges come bigger and more often until you light the beacon.',
     watcher: 'Eyes at the edge of your light. They wait for your ring to shrink. Burn them, or get back to the light.',
     surgeQuiet: 'The surge is spent. A short quiet before the dark stirs again.',
-    trapCold: 'That trap is COLD (grey): traps only work in connected Lit light. A Flare arms one out in the dark.',
+    trapCold: 'That trap is COLD (grey): traps only work in connected Lit light. A Flare arms one out in the dark. Hold E on your own trap to pick it up.',
   },
 
   // Onboarding words (src/guide.js). Plain language; numbers come from the stats above.

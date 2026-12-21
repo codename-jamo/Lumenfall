@@ -84,6 +84,11 @@ and asks for capture again on your next click. The game pauses when the window l
   `G.bossHp`): in co-op the Lamp-Eater's health is x(1 + 0.5 per extra player) instead of the general Murk x(1 + 0.1):
   2000 solo, 3000 for two, 4000 for three, 5000 for four (was 2200 / 2400 / 2600). Its health bar and phase 2 (at half)
   use the scaled maximum. A player leaving mid-fight scales a live boss down by the same share (its health % stays).
+- **Pick up your own traps** (`src/rules/player.js` interact, `src/rules/classes/tinkerer.js` `pickUpTinker`,
+  `DATA.abilities.pickupRefund` 0.5): hold E on your own Snap Trap or Decoy Lamp, like a planted lamp (same hold, 0.6 s
+  for the Tinkerer, and the same "no Murk within 4 m" rule). It folds up (a trap frees its slot) and takes half of that
+  ability's full cooldown off what is left of it (the prompt says how much: "Pick up your trap · cooldown −6 s").
+  Host-authoritative: a client's E reaches the host like a lamp pickup; the trap goes on every screen.
 
 ## v8.8: world, map and light (changes on top of v8.7 below)
 

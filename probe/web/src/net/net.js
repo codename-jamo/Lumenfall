@@ -20,7 +20,7 @@ const ETYPES = ['wisp', 'gloam', 'snuffer', 'lampEater'];
 const ESTATES = ['approach', 'retreat', 'tell', 'lunge', 'windup', 'roar', 'drink', 'lampTell', 'lampLunge', 'watch', 'scatter'];
 const LTYPES = Object.keys(DATA.lamps.types);
 const PSTATES = ['up', 'down', 'out'];
-const IKINDS = [null, 'street', 'house', 'beacon', 'revive', 'restore', 'pickup'];
+const IKINDS = [null, 'street', 'house', 'beacon', 'revive', 'restore', 'pickup', 'trapPickup'];
 const SKINDS = [null, 'hearth', 'house', 'beacon', 'sanctuary'];
 // v8.2 per-player ability state on the snapshot row: [28] slot-1 cooldown left, [29] slot-2 left, [30] flags
 // (1 overcharged, 2 shuttered, 4 solo flask full), [31] [32] the slots' full cooldowns
