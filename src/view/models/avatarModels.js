@@ -12,6 +12,7 @@ import { DATA } from '../../core/data.js';
 import { allyMaterial, allyBeamMaterial, decalMaterial } from '../shaders.js';
 import { RigBuilder, Pose, clamp01, smooth01, approach } from './rig.js';
 import { radialTexture } from '../geom.js';
+import AVATAR_MESH from './avatarMesh.js';
 
 // ---------------------------------------------------------------------------------------------- looks
 export const CLASS_LOOK = {
@@ -22,16 +23,14 @@ export const CLASS_LOOK = {
 };
 export const AVATAR_CLASSES = Object.keys(CLASS_LOOK);
 
-const COAT = 0x1d1611, COAT2 = 0x2a2018, LEATHER = 0x140e0a, BOOT = 0x0e0a08, TROUSER = 0x17120f, SKIN = 0x4a3426;
-const GLOVE = 0x241812, BRASS = 0x6a4a20, BRASSD = 0x34230f, IRON = 0x1c1b1a, COPPER = 0x7a3a1c;
-const TRIM = 2, GLASS = 1, GLOW2 = 3, TENDRIL = 4;
+const TENDRIL = 4;   // aGlow codes in the baked bodies: 1 lantern glass, 2 class trim, 3 second glow (flasks, wick, spark)
 
-// lantern centre in rest space (on the 'lamp' bone, which hangs from the right hand at HAND)
+// lantern centre in rest space (on the 'lamp' bone, which hangs from the right hand at HAND); avatars.py uses the same two
 const HAND = [0.27, 0.86, 0.02];
 const LAMP_C = [0.27, 0.69, 0.02];
 
 // ---------------------------------------------------------------------------------------------- geometry
-function baseBody(R, cls) {
+function baseBody(R) {
   const root = R.bone('root', null, [0, 0, 0]);
   const hips = R.bone('hips', root, [0, 0.95, 0]);
   const chest = R.bone('chest', hips, [0, 1.02, 0]);
@@ -47,40 +46,9 @@ function baseBody(R, cls) {
   const tailR = R.bone('tailR', hips, [0.09, 0.92, -0.16]);
   const lamp = R.bone('lamp', null, HAND);       // posed absolutely (pendulum / beam aim / dropped on the ground)
   R.bone('tendril', null, [0, 0, 0]);             // the Murk's tendrils while guttering (ground frame)
-  // (bone 15 'gear' is added per class)
-  const hunch = cls === 'tinkerer';
-  // legs + boots
-  for (const [s, leg, shin] of [[-1, legL, shinL], [1, legR, shinR]]) {
-    R.add(R.cyl(0.078, 0.066, 0.44, 6, true), { bone: leg, at: [0.1 * s, 0.69, 0], col: TROUSER });
-    R.add(R.cyl(0.064, 0.052, 0.42, 6, true), { bone: shin, at: [0.1 * s, 0.28, 0], col: TROUSER });
-    R.add(R.box(0.12, 0.13, 0.25), { bone: shin, at: [0.1 * s, 0.065, 0.04], col: BOOT });
-    R.add(R.cyl(0.07, 0.07, 0.07, 6, true), { bone: shin, at: [0.1 * s, 0.17, 0], col: LEATHER });
-  }
-  // coat skirt: open at the back, where two split tails hang (they swing with the walk)
-  R.add(R.lathe([[0.3, 0.5], [0.26, 0.7], [0.215, 0.9], [0.2, 0.99]], 9, -1.95, 3.9), { bone: hips, col: COAT });
-  for (const [s, tail] of [[-1, tailL], [1, tailR]]) {
-    R.add(R.ribbon(0.5, 0.2, 0.17, 3, -0.06), { bone: tail, at: [0.095 * s, 0.93, -0.19], rot: [0.12, 0.18 * s, 0], col: COAT,
-      wob: (v) => clamp01((0.93 - v.y) / 0.5) * 0.35 });
-  }
-  // belt + buckle (class trim) + torso + collar
-  R.add(R.cyl(0.212, 0.212, 0.06, 9, true), { bone: hips, at: [0, 0.97, 0], col: LEATHER });
-  R.add(R.box(0.06, 0.045, 0.02), { bone: hips, at: [0, 0.97, 0.215], col: 0xffffff, glow: TRIM });
-  R.add(R.lathe([[0.2, 0.96], [0.225, 1.12], [0.245, 1.3], [0.225, 1.42], [0.11, 1.49]], 9), { bone: chest, col: COAT });
-  R.add(R.lathe([[0.12, 1.42], [0.125, 1.5], [0.14, 1.58]], 9, -2.4, 4.8), { bone: chest, col: COAT2 });
-  // lapels + 3 brass buttons in the class colour
-  R.add(R.box(0.12, 0.32, 0.02), { bone: chest, at: [0.0, 1.27, 0.235], rot: [-0.08, 0, 0], col: COAT2 });
-  for (let i = 0; i < 3; i++) R.add(R.box(0.025, 0.025, 0.02), { bone: chest, at: [0.0, 1.16 + i * 0.09, 0.25], col: 0xffffff, glow: TRIM });
-  // head (a dim face lit by the lantern) + neck
-  R.add(R.ball(0.11, 7, 5), { bone: head, at: [0, 1.6, 0.01], s: [1, 1.12, 1.02], col: SKIN });
-  // right arm: upper, forearm, cuff (trim), glove
-  R.add(R.cyl(0.058, 0.05, 0.3, 6, true), { bone: armR, at: [0.245, 1.26, 0], col: COAT });
-  R.add(R.cyl(0.052, 0.046, 0.27, 6, true), { bone: foreR, at: [0.26, 0.99, 0], col: COAT });
-  R.add(R.cyl(0.056, 0.056, 0.035, 6), { bone: foreR, at: [0.262, 0.93, 0], col: 0xffffff, glow: TRIM });
-  R.add(R.box(0.075, 0.085, 0.07), { bone: foreR, at: [0.265, 0.86, 0.01], col: GLOVE });
-  // left arm: one bone
-  R.add(R.cyl(0.058, 0.05, 0.3, 6, true), { bone: armL, at: [-0.245, 1.26, 0], col: COAT });
-  R.add(R.cyl(0.052, 0.046, 0.27, 6, true), { bone: armL, at: [-0.26, 0.99, 0], col: COAT });
-  R.add(R.box(0.075, 0.085, 0.07), { bone: armL, at: [-0.265, 0.86, 0.01], col: GLOVE });
+  // (bone 15 'gear' is added per class, see GEAR)
+  // the body, the class's silhouette, gear and lantern: modelled in Blender (probe/tools/models/blender/avatars.py), baked
+  // per class into avatarMesh.js and added in avatarRig() once the gear bone exists. Only the tendrils stay here.
   // tendrils (guttering): five teal-black smoke ribbons that rise from the ground around the body
   for (let i = 0; i < 5; i++) {
     const a = i / 5 * Math.PI * 2 + 0.4, r = 0.45 + 0.2 * (i % 2);
@@ -88,145 +56,25 @@ function baseBody(R, cls) {
     R.add(R.ribbon(L, 0.13, 0.01, 4, 0.12, 1.2), { bone: 'tendril', at: [Math.sin(a) * r, 0.0, Math.cos(a) * r - 0.3], rot: [Math.PI, a, 0],
       col: 0x0a1e20, glow: TENDRIL, wob: (v) => clamp01(v.y / L) * 1.4, p: (v) => clamp01(v.y / L) });
   }
-  void hunch;
   return { root, hips, chest, head, armR, foreR, armL, lamp };
 }
 
-function lanternBail(R, lamp) {
-  R.add(R.torus(0.05, 0.007, 3, 8, Math.PI), { bone: lamp, at: [HAND[0], HAND[1] - 0.06, HAND[2]], col: BRASSD });
-}
-
-// eyes: every class shows two small lit lenses on the face (reads as eyes at 20 m in the dark)
-function spectacles(R, B, { y = 1.615, r = 0.028, gap = 0.048, rim = 0.008, col, z = 0.118, seg = 6, rims = true, arms = true } = {}) {
-  for (const s of [-1, 1]) {
-    if (rims) R.add(R.cyl(r + rim, r + rim, 0.012, seg), { bone: B.head, at: [gap * s, y, z - 0.004], rot: [Math.PI / 2, 0, 0], col });
-    R.add(R.cyl(r, r, 0.014, seg), { bone: B.head, at: [gap * s, y, z], rot: [Math.PI / 2, 0, 0], col: 0xffffff, glow: TRIM });
-    if (arms) R.add(R.box(0.006, 0.006, 0.09), { bone: B.head, at: [(gap + r + rim) * s, y + 0.004, z - 0.05], col });   // arms to the ears
-  }
-  R.add(R.box(gap * 2 - 2 * r, 0.007, 0.007), { bone: B.head, at: [0, y + 0.006, z], col });                    // bridge
-}
-
-const BUILD = {
-  keeper(R, B) {
-    // rounded hood (open at the face) + a bell cape, wide at 1.1 m: a round silhouette at 30 m
-    R.add(R.lathe([[0.14, 1.5], [0.158, 1.6], [0.148, 1.7], [0.1, 1.77], [0.02, 1.8]], 9, 0.75, Math.PI * 2 - 1.5), { bone: B.head, col: COAT2 });
-    R.add(R.torus(0.13, 0.014, 3, 10, Math.PI * 2 - 1.5), { bone: B.head, at: [0, 1.62, 0.0], rot: [0, 0, 0], col: 0xffffff, glow: TRIM, s: [1, 1, 1] });
-    R.add(R.lathe([[0.5, 1.08], [0.43, 1.2], [0.31, 1.36], [0.16, 1.47]], 11, -2.6, 5.2), { bone: B.chest, col: COAT });
-    spectacles(R, B, { r: 0.026, gap: 0.045, col: BRASS, rims: false, arms: false }) // hood hides the arms; keeps the Keeper under 1.2k tris;   // round wire-rim spectacles: the medic's eyes in the hood
-    // satchel + 3 glowing flask vials at the belt, a scarf tail in a dyed class colour
-    R.add(R.box(0.18, 0.17, 0.09), { bone: B.hips, at: [-0.27, 0.86, 0.05], col: LEATHER });
-    R.add(R.box(0.19, 0.05, 0.1), { bone: B.hips, at: [-0.27, 0.95, 0.05], col: COAT2 });
-    for (let i = 0; i < 3; i++) R.add(R.cyl(0.021, 0.021, 0.075, 5), { bone: B.hips, at: [0.09 + i * 0.055, 0.995, 0.2 - i * 0.03], rot: [0, 0, 0], col: 0xffffff, glow: GLOW2 });
-    const scarf = new THREE.Color(CLASS_LOOK.keeper.color).multiplyScalar(0.38);
-    R.add(R.ribbon(0.55, 0.11, 0.06, 4, -0.1, 0.3), { bone: B.chest, at: [-0.1, 1.5, -0.13], rot: [0.25, -0.3, 0.1], col: [scarf.r, scarf.g, scarf.b],
-      wob: (v) => clamp01((1.5 - v.y) / 0.55) * 0.8 });
-    // the hearth globe: squat round glass, brass cap and foot, two bands
-    lanternBail(R, B.lamp);
-    R.add(R.ball(0.115, 8, 6), { bone: B.lamp, at: LAMP_C, s: [1, 0.86, 1], col: 0xffffff, glow: GLASS });
-    R.add(R.cyl(0.055, 0.085, 0.05, 8), { bone: B.lamp, at: [LAMP_C[0], LAMP_C[1] + 0.11, LAMP_C[2]], col: BRASS });
-    R.add(R.cyl(0.085, 0.06, 0.05, 8), { bone: B.lamp, at: [LAMP_C[0], LAMP_C[1] - 0.11, LAMP_C[2]], col: BRASS });
-    R.add(R.torus(0.117, 0.009, 3, 10), { bone: B.lamp, at: LAMP_C, rot: [0, 0, Math.PI / 2], col: BRASSD });
-    // gear: a flask in the left hand, shown while casting (Oil Flask)
-    const g = R.bone('gear', B.armL, [-0.265, 0.84, 0.05]);
-    R.add(R.cyl(0.035, 0.04, 0.11, 6), { bone: g, at: [-0.265, 0.8, 0.07], col: 0xffffff, glow: GLOW2 });
-    R.add(R.cyl(0.015, 0.015, 0.04, 4), { bone: g, at: [-0.265, 0.875, 0.07], col: BRASS });
-  },
-  lamplighter(R, B) {
-    // stovepipe hat with a class-colour band
-    R.add(R.cyl(0.21, 0.21, 0.02, 10), { bone: B.head, at: [0, 1.705, 0.0], col: LEATHER });
-    R.add(R.cyl(0.125, 0.135, 0.32, 8), { bone: B.head, at: [0, 1.875, 0], col: LEATHER });
-    R.add(R.cyl(0.137, 0.139, 0.04, 8), { bone: B.head, at: [0, 1.74, 0], col: 0xffffff, glow: TRIM });
-    spectacles(R, B, { r: 0.031, gap: 0.05, rim: 0.01, col: BRASSD, y: 1.62 });   // brass driving goggles under the brim
-    // oil can on the belt
-    R.add(R.cyl(0.05, 0.055, 0.12, 6), { bone: B.hips, at: [0.22, 0.86, -0.1], col: BRASS });
-    R.add(R.cone(0.012, 0.12, 4), { bone: B.hips, at: [0.25, 0.95, -0.07], rot: [0.5, 0, -0.6], col: BRASSD });
-    // the 6-pane lantern (matches the viewmodel)
-    lanternBail(R, B.lamp);
-    const [x, y, z] = LAMP_C;
-    R.add(R.cyl(0.062, 0.062, 0.13, 6), { bone: B.lamp, at: [x, y, z], col: 0xffffff, glow: GLASS });
-    R.add(R.cone(0.08, 0.06, 6), { bone: B.lamp, at: [x, y + 0.095, z], col: BRASS });
-    R.add(R.cyl(0.072, 0.082, 0.04, 6), { bone: B.lamp, at: [x, y - 0.085, z], col: BRASS });
-    for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2 + Math.PI / 6; R.add(R.box(0.01, 0.13, 0.01), { bone: B.lamp, at: [x + Math.cos(a) * 0.062, y, z + Math.sin(a) * 0.062], col: BRASSD }); }
-    // the 2.3 m lighting pole over the left shoulder (gear bone in the left hand): ladder hook + a wick flame at the tip
-    const g = R.bone('gear', B.armL, [-0.265, 0.84, 0.03]);
-    const tilt = 0.376, dy = Math.cos(tilt), dz = Math.sin(tilt), hx = -0.265, hy = 0.84, hz = 0.03;
-    const along = (t) => [hx, hy + dy * t, hz + dz * t];
-    R.add(R.cyl(0.014, 0.018, 2.3, 4), { bone: g, at: along(1.0), rot: [tilt, 0, 0], col: IRON });
-    R.add(R.cyl(0.026, 0.026, 0.1, 5), { bone: g, at: along(2.06), rot: [tilt, 0, 0], col: BRASS });
-    R.add(R.box(0.012, 0.16, 0.012), { bone: g, at: along(2.0), rot: [tilt - 0.9, 0, 0], col: BRASSD });   // ladder hook
-    R.add(R.cone(0.024, 0.1, 4), { bone: g, at: along(2.2), rot: [tilt, 0, 0], col: 0xffffff, glow: GLOW2 });  // wick flame
-  },
-  arcwright(R, B) {
-    // flat cap with a peak; goggles with two glowing lenses (class colour) on the cap front
-    R.add(R.cyl(0.13, 0.128, 0.07, 8), { bone: B.head, at: [0, 1.715, -0.005], col: LEATHER });
-    R.add(R.box(0.2, 0.015, 0.1), { bone: B.head, at: [0, 1.685, 0.13], rot: [0.12, 0, 0], col: LEATHER });
-    R.add(R.torus(0.128, 0.012, 3, 8), { bone: B.head, at: [0, 1.665, 0], rot: [Math.PI / 2, 0, 0], col: IRON });
-    for (const s of [-1, 1]) R.add(R.cyl(0.034, 0.034, 0.025, 6), { bone: B.head, at: [0.052 * s, 1.67, 0.112], rot: [Math.PI / 2, 0, 0], col: 0xffffff, glow: TRIM });
-    // one big pauldron on the right (rides the arm)
-    R.add(new THREE.SphereGeometry(0.14, 7, 3, 0, Math.PI * 2, 0, Math.PI / 2), { bone: B.armR, at: [0.26, 1.385, 0], s: [1.05, 0.9, 1.1], rot: [0, 0, -0.35], col: BRASSD });
-    R.add(R.torus(0.135, 0.012, 3, 7), { bone: B.armR, at: [0.27, 1.38, 0], rot: [Math.PI / 2, 0, -0.35], col: BRASS });
-    // twin battery cylinders on the back, an arc crackling between them
-    for (const s of [-1, 1]) {
-      R.add(R.cyl(0.062, 0.062, 0.42, 6), { bone: B.chest, at: [0.095 * s, 1.24, -0.27], col: COPPER });
-      R.add(R.cyl(0.05, 0.05, 0.05, 6, true), { bone: B.chest, at: [0.095 * s, 1.475, -0.27], col: BRASS });
-      R.add(R.cyl(0.007, 0.007, 0.06, 3), { bone: B.chest, at: [0.095 * s, 1.53, -0.27], col: IRON });
-    }
-    for (let i = 0; i < 3; i++) R.add(R.box(0.075, 0.014, 0.014), { bone: B.chest, at: [-0.06 + i * 0.06, 1.56 + (i % 2) * 0.02, -0.27], rot: [0, 0, i % 2 ? 0.5 : -0.5], col: 0xffffff, glow: GLOW2 });
-    // the arc lamp: a copper coil cage around a white-blue core, a spark, a reflector dish behind
-    lanternBail(R, B.lamp);
-    const [x, y, z] = LAMP_C;
-    R.add(R.ball(0.05, 6, 5), { bone: B.lamp, at: [x, y, z], col: 0xffffff, glow: GLASS });
-    for (let i = 0; i < 3; i++) R.add(R.torus(0.07, 0.008, 3, 6), { bone: B.lamp, at: [x, y - 0.05 + i * 0.05, z], rot: [Math.PI / 2, 0, 0], col: COPPER });
-    for (let i = 0; i < 2; i++) { const a = i * Math.PI; R.add(R.box(0.012, 0.16, 0.012), { bone: B.lamp, at: [x + Math.cos(a) * 0.07, y, z + Math.sin(a) * 0.07], col: BRASSD }); }
-    R.add(R.oct(0.025), { bone: B.lamp, at: [x, y + 0.075, z + 0.02], col: 0xffffff, glow: GLOW2 });
-    R.add(R.lathe([[0.03, 0.0], [0.1, 0.03], [0.15, 0.08]], 8), { bone: B.lamp, at: [x, y, z - 0.1], rot: [Math.PI / 2, 0, 0], col: BRASSD });
-    R.add(R.cyl(0.05, 0.05, 0.04, 6), { bone: B.lamp, at: [x, y + 0.1, z], col: BRASS });
-    R.bone('gear', B.chest, [0, 1.3, 0]);
-  },
-  tinkerer(R, B) {
-    // bare head, welding goggles pushed up on the brow, a tuft of hair
-    R.add(R.box(0.2, 0.07, 0.2), { bone: B.head, at: [0, 1.71, -0.02], rot: [0.1, 0.2, 0], col: 0x1a120c });
-    R.add(R.torus(0.115, 0.012, 3, 8), { bone: B.head, at: [0, 1.67, 0], rot: [Math.PI / 2 - 0.25, 0, 0], col: LEATHER });
-    for (const s of [-1, 1]) {
-      R.add(R.cyl(0.04, 0.04, 0.03, 6, true), { bone: B.head, at: [0.055 * s, 1.695, 0.1], rot: [Math.PI / 2 - 0.5, 0, 0], col: COPPER });
-      R.add(R.cyl(0.03, 0.03, 0.033, 6), { bone: B.head, at: [0.055 * s, 1.697, 0.102], rot: [Math.PI / 2 - 0.5, 0, 0], col: 0x3a1a0a });
-    }
-    // backpack frame: rails, a wire spool (torus r 0.24), a whip antenna with a copper bead light
-    for (const s of [-1, 1]) R.add(R.box(0.03, 0.62, 0.03), { bone: B.chest, at: [0.16 * s, 1.3, -0.3], col: IRON });
-    for (const yy of [1.02, 1.58]) R.add(R.box(0.35, 0.03, 0.03), { bone: B.chest, at: [0, yy, -0.3], col: IRON });
-    R.add(R.torus(0.2, 0.06, 3, 10), { bone: B.chest, at: [0, 1.32, -0.37], rot: [0, Math.PI / 2, 0], col: COPPER });
-    R.add(R.cyl(0.09, 0.09, 0.16, 6), { bone: B.chest, at: [0, 1.32, -0.37], rot: [0, 0, Math.PI / 2], col: BRASSD });
-    R.add(R.cyl(0.006, 0.011, 0.62, 3), { bone: B.chest, at: [0.15, 1.9, -0.3], col: IRON, wob: (v) => clamp01((v.y - 1.6) / 0.6) * 1.0 });
-    R.add(R.ball(0.03, 5, 4), { bone: B.chest, at: [0.15, 2.22, -0.3], col: 0xffffff, glow: GLOW2, wob: 1.0 });
-    // grabber arm folded over the right shoulder, ending in a two-finger claw
-    R.add(R.box(0.03, 0.03, 0.32), { bone: B.chest, at: [0.17, 1.62, -0.12], rot: [-0.4, 0, 0], col: BRASSD });
-    R.add(R.box(0.03, 0.03, 0.24), { bone: B.chest, at: [0.19, 1.6, 0.1], rot: [0.5, 0, 0], col: BRASSD });
-    for (const s of [-1, 1]) R.add(R.cone(0.016, 0.08, 3), { bone: B.chest, at: [0.19 + 0.018 * s, 1.5, 0.17], rot: [Math.PI - 0.3, 0, 0.3 * s], col: BRASS });
-    // tool belt: three pouches and a hanging wrench
-    for (let i = 0; i < 3; i++) { const a = -0.8 + i * 0.8; R.add(R.box(0.09, 0.1, 0.06), { bone: B.hips, at: [Math.sin(a) * 0.23, 0.9, Math.cos(a) * 0.23], rot: [0, a, 0], col: LEATHER }); }
-    R.add(R.box(0.025, 0.2, 0.015), { bone: B.hips, at: [-0.23, 0.83, -0.05], rot: [0, 0, 0.15], col: IRON });
-    // the copper-caged lantern with a gear on its side
-    lanternBail(R, B.lamp);
-    const [x, y, z] = LAMP_C;
-    R.add(R.box(0.085, 0.11, 0.085), { bone: B.lamp, at: [x, y, z], col: 0xffffff, glow: GLASS });
-    R.add(R.box(0.12, 0.025, 0.12), { bone: B.lamp, at: [x, y + 0.07, z], col: COPPER });
-    R.add(R.box(0.12, 0.03, 0.12), { bone: B.lamp, at: [x, y - 0.07, z], col: COPPER });
-    for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2 + Math.PI / 4; R.add(R.box(0.012, 0.12, 0.012), { bone: B.lamp, at: [x + Math.cos(a) * 0.07, y, z + Math.sin(a) * 0.07], col: COPPER }); }
-    R.add(R.cyl(0.045, 0.045, 0.015, 6), { bone: B.lamp, at: [x + 0.065, y, z], rot: [0, 0, Math.PI / 2], col: BRASS });
-    for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; R.add(R.box(0.016, 0.02, 0.016), { bone: B.lamp, at: [x + 0.065, y + Math.cos(a) * 0.05, z + Math.sin(a) * 0.05], rot: [a, 0, 0], col: BRASS }); }
-    // gear: the crank on the left of the pack (spins on casts)
-    const g = R.bone('gear', B.chest, [-0.2, 1.32, -0.37]);
-    R.add(R.box(0.03, 0.2, 0.03), { bone: g, at: [-0.21, 1.4, -0.37], col: BRASS });
-    R.add(R.cyl(0.018, 0.018, 0.09, 5), { bone: g, at: [-0.25, 1.49, -0.37], rot: [0, 0, Math.PI / 2], col: LEATHER });
-  },
+// the gear bone per class: [parent, pivot] (Keeper's flask and the Lamplighter's pole in the left hand, the Tinkerer's crank)
+const GEAR = {
+  keeper:      ['armL', [-0.265, 0.84, 0.05]],
+  lamplighter: ['armL', [-0.265, 0.84, 0.03]],
+  arcwright:   ['chest', [0, 1.3, 0]],
+  tinkerer:    ['chest', [-0.2, 1.32, -0.37]],
 };
 
 const rigCache = {};
 export function avatarRig(cls) {
   if (rigCache[cls]) return rigCache[cls];
   const R = new RigBuilder();
-  const B = baseBody(R, cls);
-  (BUILD[cls] || BUILD.lamplighter)(R, B);
+  const B = baseBody(R);
+  const c = GEAR[cls] ? cls : 'lamplighter';
+  R.bone('gear', B[GEAR[c][0]], GEAR[c][1]);
+  R.baked(AVATAR_MESH[c]);
   return (rigCache[cls] = R.build());
 }
 
