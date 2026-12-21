@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { paint, merge, PartList, place } from './geom.js';
 import { groundMaterial, wallMaterial, glassMaterial } from './shaders.js';
 import { flag } from '../core/flags.js';
-import { pbrGroundMaterial, pbrWallMaterial, pbrSceneLights } from './pbrWorld.js';
+import { pbrGroundMaterial, pbrWallMaterial, pbrSceneLights, pbrStreetLamps, LAMP_HEAD_Y } from './pbrWorld.js';
 // art3: house / prop / skyline builders (look only)
 import { buildRoof, windowTrim, paneId, doorLantern } from './houseModels.js';
 import { streetLampModel, hearthModel, beaconModel, lighthouseModel, streetDressing } from './props.js';
@@ -90,7 +90,13 @@ function buildMeshes(world, rng, renderer) {
   if (boarded.length) glass.add(glassPart(merge(boarded).geometry, 3, 0));
 
   // street lamp posts
-  for (const l of world.streetLamps) l.part = glass.add(glassPart(streetLampModel(l, walls), 5, rng())); // art3: gaslamp posts
+  // art3: gaslamp posts. PTR pbr: the Arc Beacon (instanced, pbrWorld.js); the glass part is then a small flame core
+  // inside its lantern, so the rules still flip the lamp's state (same rng draws either way)
+  for (const l of world.streetLamps) {
+    const head = pbr ? place(box(0.13, 0.3, 0.13), l.x, LAMP_HEAD_Y, l.z) : streetLampModel(l, walls);
+    l.part = glass.add(glassPart(head, 5, rng()));
+  }
+  if (pbr) group.add(pbrStreetLamps(world, renderer));
 
   // the Hearth: a great iron brazier on a stepped plinth
   {

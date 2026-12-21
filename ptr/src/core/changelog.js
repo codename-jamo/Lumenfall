@@ -5,6 +5,14 @@ import { DATA } from './data.js';
 const TK = DATA.classes.tinkerer.name;   // the 4th class's name lives in one place (data.js)
 export const CHANGELOG = [
   {
+    v: 'v8.9.4-ptr.5', date: '2026-12-21', title: 'Moon and lampposts',
+    notes: [
+      'Every street lamp is now the Arc Beacon from the model gallery: an iron post with brass piping, a gauge and a glass lantern. The small light inside still shows whether it is lit, dead, burning dim or down to embers, and the lamps work exactly as before.',
+      'A real night sky: a bright moon in the direction the moonlight and shadows come from, drifting clouds that turn silver near it, stars in the clear sky, and a warm glow of gaslight above the rooftops.',
+      'The city beyond the district, the smog and the chimney smoke are lit by the same moon. The smoke is soft now and glows warm over lived-in homes.',
+    ],
+  },
+  {
     v: 'v8.9.4-ptr.4', date: '2026-12-21', title: 'Glass and soot',
     notes: [
       'Windows are real glass now: dark panes catch the glint of nearby lamps, and saved houses glow warm from inside, brightest in the middle of the room. Frames, doors and boarded windows are timber lit by the lamps around them.',

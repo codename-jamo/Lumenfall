@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { makeRng, hashSeed } from '../core/math.js';
 import { place, merge } from './geom.js';
 import { U, legacy } from './shaders.js';
+import { flag } from '../core/flags.js';
 
 const NOISE = /* glsl */`
 float h12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
@@ -15,6 +16,70 @@ float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
   return mix(mix(h12(i), h12(i+vec2(1,0)), f.x), mix(h12(i+vec2(0,1)), h12(i+vec2(1,1)), f.x), f.y); }
 float fb(vec2 p){ float s = 0.0, a = 0.5; for(int i=0;i<4;i++){ s += a*vn(p); p = p*2.03 + 17.1; a *= 0.5; } return s; }
 `;
+
+// PTR flag 'pbr': linear-light versions. One moon (U.uMoonDir, the direction the shadows fall from) lights the sky,
+// the city beyond, the smog and the smoke; the horizon meets the game's fog colour so the skyline sinks into it.
+const PBR_SKY = /* glsl */`
+uniform vec3 uMoonDir, uMoonCol, uHemiSky, uHemiGnd; uniform float uExpo;
+vec3 linC(vec3 c){ return pow(max(c, vec3(0.0)), vec3(2.2)); }
+`;
+const DOME_VERT = /* glsl */`
+varying vec3 vD;
+void main(){ vD = position; vec4 w = modelMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * viewMatrix * w; gl_Position.z = gl_Position.w * 0.99999; }`;
+const DOME_FRAG = NOISE + PBR_SKY + /* glsl */`
+uniform vec3 uFogCol; uniform float uTime;
+varying vec3 vD;
+void main(){
+  vec3 d = normalize(vD);
+  float y = d.y;
+  vec3 horizon = linC(uFogCol);
+  vec3 zenith = vec3(0.0035, 0.006, 0.010);
+  vec3 col = mix(horizon, zenith, pow(smoothstep(-0.02, 0.85, y), 0.55));
+  // the city's gaslight scattered in the low smog: a warm band just above the rooftops
+  col += vec3(0.045, 0.024, 0.010) * exp(-max(y, 0.0) * 10.0);
+  float md = dot(d, uMoonDir);
+  // stars, only in the clear, high sky
+  vec2 sq = d.xz / (y + 0.35) * 320.0;
+  vec2 sg = floor(sq), sf = fract(sq) - vec2(h12(sg + 7.0), h12(sg + 11.0)) * 0.6 - 0.2;
+  float st = step(0.985, h12(sg)) * smoothstep(0.14, 0.0, length(sf)) * smoothstep(0.2, 0.55, y);
+  st *= 0.55 + 0.45 * sin(uTime * 1.7 + h12(sg + 3.0) * 40.0);
+  col += vec3(0.55, 0.6, 0.7) * st * 0.6;
+  // clouds drifting across a plane overhead, silver where the moon is behind them, dark undersides elsewhere
+  vec2 cp = d.xz / max(y, 0.05) * 0.5 + uTime * vec2(0.006, 0.003);
+  float cn = fb(cp * 1.2 + fb(cp * 0.6) * 0.8);
+  float cl = smoothstep(0.42, 0.78, cn) * smoothstep(0.0, 0.18, y);
+  float halo = pow(max(md, 0.0), 24.0);
+  vec3 cloud = mix(horizon * 0.8 + vec3(0.006, 0.008, 0.010), uMoonCol * 0.22, halo) + vec3(0.03, 0.016, 0.006) * exp(-y * 6.0);
+  // the moon: a bright disc (bloom catches it) with a soft halo in the haze
+  float disc = smoothstep(0.99983, 0.99989, md);
+  col += uMoonCol * (pow(max(md, 0.0), 800.0) * 0.5 + pow(max(md, 0.0), 40.0) * 0.06) * (1.0 - cl * 0.5);
+  col = mix(col, cloud, cl * 0.92);
+  col += vec3(2.6, 2.7, 2.9) * disc * (1.0 - cl * 0.65);   // the disc shines through thin cloud
+  gl_FragColor = vec4(col, 1.0);
+}`;
+const SKYL_FRAG = NOISE + PBR_SKY + /* glsl */`
+uniform vec3 uFogCol; uniform float uTime; uniform vec3 uCam;
+varying vec3 vW; varying vec3 vN; varying float vLayer;
+void main(){
+  vec3 N = normalize(vN);
+  vec3 alb = vec3(0.016, 0.015, 0.014);
+  vec3 c = alb * (uMoonCol * max(dot(N, uMoonDir), 0.0) + mix(uHemiGnd, uHemiSky, 0.5 * N.y + 0.5)) / 3.14159 * uExpo;
+  // rare lit windows in the city beyond: a grid on vertical faces, ~3% lit, a few flicker off
+  if (abs(N.y) < 0.5 && vW.y > 3.0) {
+    vec2 q = vec2((abs(N.x) > 0.5 ? vW.z : vW.x) / 2.3, vW.y / 3.1);
+    vec2 id = floor(q), f = fract(q);
+    float h = h12(id + vLayer * 13.0);
+    float on = step(0.968, h) * step(0.3, f.x) * step(f.x, 0.7) * step(0.3, f.y) * step(f.y, 0.75);
+    on *= step(0.08, fract(uTime * 0.02 + h * 9.0));
+    c += linC(vec3(1.0, 0.68, 0.3)) * on * 1.4;
+  }
+  // aerial perspective: distance and the low smog swallow the city toward the fog colour
+  float dist = length(vW - uCam);
+  float f = clamp(1.0 - exp(-dist * 0.011), 0.0, 0.94);
+  f = max(f, (1.0 - smoothstep(4.0, 24.0, vW.y)) * 0.6);
+  c = mix(c, linC(uFogCol), f);
+  gl_FragColor = vec4(c, 1.0);
+}`;
 
 // ---------------------------------------------------------------- 1. skyline silhouettes
 const SKY_VERT = /* glsl */`
@@ -61,6 +126,8 @@ function layered(g, layer) {
   if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2));
   return g;
 }
+
+const PBR_U = () => ({ uMoonDir: U.uMoonDir, uMoonCol: U.uMoonCol, uHemiSky: U.uHemiSky, uHemiGnd: U.uHemiGnd, uExpo: U.uExpo });
 
 export function buildSkyline(world) {
   const rng = makeRng(hashSeed('art3-skyline', world.seed, world.nightIndex));
@@ -118,10 +185,22 @@ export function buildSkyline(world) {
     }
   });
   const geo = merge(parts).geometry;
-  const mat = new THREE.ShaderMaterial({ uniforms: { uFogCol: U.uFogCol, uTime: U.uTime, uCam: U.uCam }, vertexShader: SKY_VERT, fragmentShader: legacy(SKY_FRAG) });
+  const pbr = flag('pbr');
+  const mat = new THREE.ShaderMaterial({ uniforms: { uFogCol: U.uFogCol, uTime: U.uTime, uCam: U.uCam, ...(pbr ? PBR_U() : {}) },
+    vertexShader: SKY_VERT, fragmentShader: pbr ? SKYL_FRAG : legacy(SKY_FRAG) });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.renderOrder = -5;
-  return mesh;
+  if (!pbr) return mesh;
+  // PTR: the night sky dome round the camera (drawn behind everything)
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(200, 48, 24), new THREE.ShaderMaterial({
+    uniforms: { uFogCol: U.uFogCol, uTime: U.uTime, ...PBR_U() }, vertexShader: DOME_VERT, fragmentShader: DOME_FRAG,
+    side: THREE.BackSide, depthWrite: false,
+  }));
+  dome.renderOrder = -10; dome.frustumCulled = false;
+  dome.onBeforeRender = (r, sc, cam) => { dome.position.copy(cam.position); dome.updateMatrixWorld(); };
+  const grp = new THREE.Group();
+  grp.add(dome, mesh);
+  return grp;
 }
 
 // ---------------------------------------------------------------- 2. smog band
@@ -141,12 +220,25 @@ void main(){
   vec3 col = mix(uFogCol * 1.15, vec3(0.13, 0.27, 0.27), step(vUv.y, top) - step(vUv.y, top - 0.04));
   gl_FragColor = vec4(col, a * 0.85);
 }`;
+// PTR: soft smog, lit from above by the moon, warmed from below by the city
+const SMOG_FRAG_PBR = NOISE + PBR_SKY + /* glsl */`
+uniform float uTime; uniform vec3 uFogCol; uniform float uK;
+varying vec2 vUv; varying vec3 vW;
+void main(){
+  vec2 q = vec2(vUv.x * 18.0 + uTime * 0.012 * uK, vUv.y * 2.2);
+  float n = fb(q + vec2(fb(q * 0.7 + uTime * 0.01), 0.0));
+  float top = 0.45 + 0.35 * n;
+  float a = smoothstep(top + 0.08, top - 0.25, vUv.y) * 0.4 * smoothstep(0.0, 0.2, vUv.y);
+  vec3 col = linC(uFogCol) * 1.1 + uMoonCol * 0.018 * smoothstep(top - 0.3, top, vUv.y) + vec3(0.03, 0.016, 0.006) * (1.0 - vUv.y);
+  gl_FragColor = vec4(col, a);
+}`;
 export function buildSmog(world) {
   const E = world.E;
   const grp = new THREE.Group();
   for (const [R, y0, h, k] of [[E * 0.5 + 40, 2, 26, 1], [E * 0.5 + 78, 6, 36, -0.7]]) {
     const g = new THREE.CylinderGeometry(R, R, h, 48, 1, true);
-    const m = new THREE.ShaderMaterial({ uniforms: { uTime: U.uTime, uFogCol: U.uFogCol, uK: { value: k } }, vertexShader: SMOG_VERT, fragmentShader: legacy(SMOG_FRAG),
+    const pbr = flag('pbr');
+    const m = new THREE.ShaderMaterial({ uniforms: { uTime: U.uTime, uFogCol: U.uFogCol, uK: { value: k }, ...(pbr ? PBR_U() : {}) }, vertexShader: SMOG_VERT, fragmentShader: pbr ? SMOG_FRAG_PBR : legacy(SMOG_FRAG),
       transparent: true, depthWrite: false, side: THREE.BackSide });
     const mesh = new THREE.Mesh(g, m);
     mesh.position.set(E / 2, y0 + h / 2, E / 2);
@@ -193,6 +285,27 @@ void main(){
   col = mix(col, uFogCol * 1.12, clamp(vT * 0.6 + vD / 180.0, 0.0, 0.75));
   gl_FragColor = vec4(col, 1.0);
 }`;
+// PTR: soft, round puffs that blend into one another, lit by the moon on their moon side (a sphere normal per puff),
+// dark undersides, a warm glow over a lived-in home's chimney, thinning with age and distance
+const SMOKE_VERT_PBR = SMOKE_VERT.replace('varying float vD;', 'varying float vD; varying vec3 vMoonV; uniform vec3 uMoonDir; varying float vSeed;')
+  .replace('vT = t;', 'vMoonV = normalize((viewMatrix * vec4(uMoonDir, 0.0)).xyz); vSeed = aP.x; vT = t;');
+const SMOKE_FRAG_PBR = NOISE + PBR_SKY + /* glsl */`
+uniform vec3 uFogCol; uniform float uTime;
+varying float vA; varying float vT; varying float vWarm; varying float vD; varying vec3 vMoonV; varying float vSeed;
+void main(){
+  vec2 d = gl_PointCoord - 0.5;
+  float r = length(d) * 2.0;
+  float edge = vn(d * 5.0 + vSeed * 31.0 + uTime * 0.2) * 0.35;
+  float a = smoothstep(1.0, 0.35, r + edge) * smoothstep(0.0, 0.12, vT) * (1.0 - smoothstep(0.55, 1.0, vT)) * 0.42;
+  if (a < 0.01) discard;
+  vec3 n = normalize(vec3(d.x * 2.0, -d.y * 2.0, sqrt(max(0.0, 1.0 - r * r)) + 0.2));
+  float wrap = max(0.0, dot(n, vMoonV) * 0.6 + 0.4);
+  vec3 alb = vec3(0.16, 0.17, 0.18);
+  vec3 col = alb * (uMoonCol * wrap + mix(uHemiGnd, uHemiSky, n.y * 0.5 + 0.5)) / 3.14159 * uExpo;
+  col += linC(vec3(0.9, 0.5, 0.2)) * vWarm * (1.0 - smoothstep(0.0, 0.35, vT)) * 0.12 * (0.6 - n.y * 0.4);
+  col = mix(col, linC(uFogCol), clamp(vD / 200.0 + vT * 0.25, 0.0, 0.8));
+  gl_FragColor = vec4(col, a);
+}`;
 export function buildSmoke(world, anchors) {
   const rng = makeRng(hashSeed('art3-smoke', world.seed, world.nightIndex));
   // every home chimney smokes; other chimneys by weight; the distant factory stacks too
@@ -212,8 +325,9 @@ export function buildSmoke(world, anchors) {
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('aP', new THREE.BufferAttribute(prm, 4));
   const mat = new THREE.ShaderMaterial({
-    uniforms: { uTime: U.uTime, uFogCol: U.uFogCol, uPx: { value: 400 }, uWind: { value: new THREE.Vector2(0.55, 0.3) } },
-    vertexShader: SMOKE_VERT, fragmentShader: legacy(SMOKE_FRAG),
+    uniforms: { uTime: U.uTime, uFogCol: U.uFogCol, uPx: { value: 400 }, uWind: { value: new THREE.Vector2(0.55, 0.3) }, ...(flag('pbr') ? PBR_U() : {}) },
+    vertexShader: flag('pbr') ? SMOKE_VERT_PBR : SMOKE_VERT, fragmentShader: flag('pbr') ? SMOKE_FRAG_PBR : legacy(SMOKE_FRAG),
+    ...(flag('pbr') ? { transparent: true, depthWrite: false } : {}),
   });
   const pts = new THREE.Points(g, mat);
   pts.frustumCulled = false;

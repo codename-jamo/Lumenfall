@@ -7,6 +7,8 @@
 // stylised shaders are converted back to linear (shaders.js legacy()) so they look as before during the move.
 import * as THREE from 'three';
 import { U, COMMON, PBRL } from './shaders.js';
+import { ARC_BEACON as ARC } from './models/arcBeaconMesh.js';
+import { arcGeometry } from './arcBeacon.js';
 
 // tuning (first pass): light brightness by kind, heights, colours
 export const PBR = {
@@ -160,29 +162,88 @@ function envMap(renderer) {
   return envTex;
 }
 
-// set: tiling texture key in assets/drowned-coast (DC_<key>_base / _orm / _normal), tile = metres per repeat
-function litMaterial(renderer, key, tile, ground) {
-  const anis = renderer.capabilities.getMaxAnisotropy();
-  const orm = tex('DC_' + key + '_orm', false, anis);
-  const m = new THREE.MeshStandardMaterial({
-    map: tex('DC_' + key + '_base', true, anis), normalMap: tex('DC_' + key + '_normal', false, anis),
-    roughnessMap: orm, metalnessMap: orm, roughness: 1, metalness: 1, envMap: envMap(renderer), envMapIntensity: PBR.env,
-  });
+// a MeshStandardMaterial lit by the game's own lights (LIGHTS), with the rule's band fill, the overlay (rings on the
+// ground) and the game's fog. worldUv: tiling kit sets projected in world space; otherwise the mesh's own UVs.
+// Works on InstancedMesh too (instanceMatrix folded into vWp / vWn).
+function lfMaterial(renderer, params, { worldUv = null, ground = false, key = 'mesh' } = {}) {
+  const m = new THREE.MeshStandardMaterial({ envMap: envMap(renderer), envMapIntensity: PBR.env, ...params });
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, U, UPBR, { uTile: { value: new THREE.Vector2(tile[0], tile[1]) }, uGround: { value: ground ? 1 : 0 } });
+    Object.assign(sh.uniforms, U, UPBR, { uTile: { value: new THREE.Vector2(...(worldUv || [1, 1])) }, uGround: { value: ground ? 1 : 0 } });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWp; varying vec3 vWn;')
-      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.0)).xyz; vWn = normalize(mat3(modelMatrix) * objectNormal);');
+      .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
+vec4 lfW = vec4(transformed, 1.0); vec3 lfN = objectNormal;
+#ifdef USE_INSTANCING
+lfW = instanceMatrix * lfW; lfN = mat3(instanceMatrix) * lfN;
+#endif
+vWp = (modelMatrix * lfW).xyz; vWn = normalize(mat3(modelMatrix) * lfN);`);
     let f = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + COMMON + PBRL + HEAD);
-    for (const c of CHUNKS) f = f.replace(`#include <${c}>`, THREE.ShaderChunk[c].replace(UVS, 'wuv'));
-    f = f.replace('#include <clipping_planes_fragment>', 'vec2 wuv = worldUv();\n#include <clipping_planes_fragment>')
-      .replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\n' + LIGHTS)
+    if (worldUv) {
+      for (const c of CHUNKS) f = f.replace(`#include <${c}>`, THREE.ShaderChunk[c].replace(UVS, 'wuv'));
+      f = f.replace('#include <clipping_planes_fragment>', 'vec2 wuv = worldUv();\n#include <clipping_planes_fragment>');
+    }
+    f = f.replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\n' + LIGHTS)
       .replace('#include <fog_fragment>', OVERLAY);
     sh.fragmentShader = f;
   };
   MATS.push(m);
-  m.customProgramCacheKey = () => 'lf-pbr-' + (ground ? 'ground' : 'wall');
+  m.customProgramCacheKey = () => 'lf-pbr-' + key;
   return m;
+}
+
+// set: tiling texture key in assets/drowned-coast (DC_<key>_base / _orm / _normal), tile = metres per repeat
+function litMaterial(renderer, key, tile, ground) {
+  const anis = renderer.capabilities.getMaxAnisotropy();
+  const orm = tex('DC_' + key + '_orm', false, anis);
+  return lfMaterial(renderer, {
+    map: tex('DC_' + key + '_base', true, anis), normalMap: tex('DC_' + key + '_normal', false, anis),
+    roughnessMap: orm, metalnessMap: orm, roughness: 1, metalness: 1,
+  }, { worldUv: tile, ground, key: ground ? 'ground' : 'wall' });
+}
+
+// ---------------------------------------------------------------- street lamps: the Arc Beacon (PTR test lamppost)
+// The gallery's Arc Beacon (Blender model, baked PBR maps in assets/arc-beacon/) stands in for every street lamp, as
+// instanced meshes. Scaled so its lantern sits where the old gaslamp's glass was (3.45 m). The lamp's STATE (lit, dead,
+// dim-only, embers) is still the glass part the rules flip (worldView: a small core inside the lantern, drawn by the
+// glass shader), so the lamp reads exactly as the rules say.
+export const LAMP_HEAD_Y = 3.45;
+const LAMP_S = LAMP_HEAD_Y / ARC.light[1];
+let lampGeo = null;
+export function pbrStreetLamps(world, renderer) {
+  const lamps = world.streetLamps;
+  const g = new THREE.Group();
+  if (!lamps.length) return g;
+  if (!lampGeo) lampGeo = { body: arcGeometry(ARC.body), glass: arcGeometry(ARC.glass) };
+  const anis = renderer.capabilities.getMaxAnisotropy();
+  const at = (f, srgb) => {
+    const k = 'arc:' + f;
+    if (TEX.has(k)) return TEX.get(k);
+    const t = loader.load(new URL('../../assets/arc-beacon/' + f, import.meta.url).href);
+    t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = anis;
+    TEX.set(k, t); return t;
+  };
+  const orm = at('orm.webp', false);
+  const bodyMat = lfMaterial(renderer, {
+    map: at('base.webp', true), normalMap: at('normal.webp', false), aoMap: orm, roughnessMap: orm, metalnessMap: orm,
+    roughness: 1, metalness: 1,
+  }, { key: 'lamp-body' });
+  const glassMat = lfMaterial(renderer, {
+    color: new THREE.Color(0.9, 0.85, 0.75), roughness: 0.06, metalness: 0, transparent: true, opacity: 0.16, depthWrite: false,
+    side: THREE.DoubleSide,
+  }, { key: 'lamp-glass' });
+  const body = new THREE.InstancedMesh(lampGeo.body, bodyMat, lamps.length);
+  const glass = new THREE.InstancedMesh(lampGeo.glass, glassMat, lamps.length);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(LAMP_S, LAMP_S, LAMP_S), v = new THREE.Vector3();
+  lamps.forEach((l, i) => {
+    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), (l.id * 2.39996) % (Math.PI * 2));   // turned per lamp, like the old crossbars
+    m.compose(v.set(l.x, 0, l.z), q, sc);
+    body.setMatrixAt(i, m); glass.setMatrixAt(i, m);
+  });
+  body.castShadow = true; body.receiveShadow = true;
+  glass.renderOrder = 2;
+  body.computeBoundingSphere(); glass.computeBoundingSphere();
+  g.add(body, glass);
+  return g;
 }
 
 export function pbrGroundMaterial(renderer) { return litMaterial(renderer, 'Cobble', [3, 3], true); }
