@@ -110,7 +110,8 @@ export const DATA = {
   // inner ring to refill fast from that station's own reservoir; the reservoir recovers slowly. Shared in co-op.
   stations: {
     refillRate: 12,               // oil/s into you while you stand in the ring (from the reservoir)
-    hearth: { ring: 6.0, capacity: 150, recover: 1.5, rateMul: 2 },   // ring: m from the brazier's centre. v8.8: the Hearth refills at 2x refillRate (24/s, was 12)
+    hearth: { ring: 6.0, capacity: 150, endless: true, rateMul: 2 },   // ring: m from the brazier's centre. v8.8: the Hearth refills at 2x refillRate (24/s, was 12).
+                                  // v8.9: ENDLESS (never runs dry; was a 150 reservoir recovering 1.5/s). capacity only sizes its gauge
     house: { ring: 2.1, capacity: 100, recover: 1.0 },    // ring: m from the doorstep (where the anchor rings are drawn)
     beacon: { ring: 2.6, capacity: 120, recover: 2.0 },   // the lit beacon during the stand (while connected), at its hold spot
     minToUse: 1,                  // a reservoir below this is "dry"
@@ -433,7 +434,7 @@ export const DATA = {
       L: { rate: [1.5, 2.5, 3.5], soloCap: [0.6, 0.7, 0.8] },
       say: { rate: 'Teammates refill {oil/s}', soloCap: 'Solo: light refills you to {%}' } },
     { id: 'wellspring', cls: 'keeper', kind: 'passive', tag: 'team', name: 'Wellspring',
-      text: 'Every refill station (the Hearth, anchored houses) holds more oil and refills its reservoir faster.', L: { hold: [1.3, 1.6, 1.9], recover: [1.5, 2.0, 2.5] },
+      text: 'Every anchored house\u2019s refill station (and the beacon\u2019s) holds more oil and refills its reservoir faster. (The Hearth never runs dry.)', L: { hold: [1.3, 1.6, 1.9], recover: [1.5, 2.0, 2.5] },
       say: { hold: 'Station reservoir size {+%}', recover: 'Reservoir refill speed {+%}' } },
     { id: 'ember_oil', cls: 'keeper', kind: 'passive', tag: 'you', name: 'Ember Oil',
       text: 'Each ember you grab also gives you oil.', L: { oil: [5, 8, 12] },
@@ -599,8 +600,8 @@ export const DATA = {
     stand: 'Stay inside the beacon ring and keep it connected. They come from every side. The beacon is a station now: refill at its foot.',
     boss: 'The Lamp-Eater! It shrugs off most harm outside BLAZING light: fight it inside the lighthouse\u2019s bright light (your lantern there makes Blazing) or plant a lamp beside it.',
     noLamps: 'No lamps left: save a house, pick up a burned-out lamp\u2019s charge, or fetch the Hearth\u2019s spare',
-    station: 'A STATION: stand in the ring to refill your oil from its reservoir (the ring shows how much it holds).',
-    stationDry: 'This station is DRY: its reservoir refills slowly while nobody draws on it. Try another station (rings on the map) or come back.',
+    station: 'A STATION: stand in the ring to refill your oil from its reservoir (the ring shows how much it holds). The Hearth\u2019s oil never runs out.',
+    stationDry: 'This station is DRY: its reservoir refills while nobody draws on it. Try another station (rings on the map), come back, or go home to the Hearth: it never runs dry.',
     dimOnly: 'This lamp came back from embers DIM-ONLY: hold E for a moment (5 oil) to restore its full light.',
     dimOnlyTouch: 'This lamp came back from embers DIM-ONLY: hold USE for a moment (5 oil) to restore its full light.',
     drag: 'THE NIGHT DRAGS ON \u2014 the Murk grows restless: surges come bigger and more often until you light the beacon.',
@@ -622,7 +623,7 @@ export const DATA = {
       cutoff: 'CUT OFF \u2014 a light that no longer touches the chain flickers teal and dies in 20 s. Relight the gap or plant a lamp to reconnect it.',
       loop: 'LOOPS PROTECT \u2014 a light with two ways home can\u2019t be cut off by one break. Solid bright links are looped; thin flickering ones are a single thread.',
       anchor: 'ANCHOR \u2014 a saved house your chain reaches becomes a second Hearth for tonight: everything linked to it stays connected even if the chain behind it breaks. Its doorstep is a refill station.',
-      station: 'STATION \u2014 stand in the ring to refill your oil fast. Each station has its own reservoir (the ring around it); it refills slowly when nobody draws on it.',
+      station: 'STATION \u2014 stand in the ring to refill your oil fast. Each anchored house has its own reservoir (the ring around it); it refills when nobody draws on it. The Hearth never runs dry (\u221E above its brazier).',
       ember: 'EMBERS \u2014 a cut-off street lamp burned out but keeps embers until dawn. Reconnect the chain to it and it comes back dim; tap E on it to restore it.',
       surge: 'SURGE \u2014 a wave of Murk rolls out of the dark at your furthest lamps (teal marker at the screen edge). Burn them before they snuff the light, or relight what they take.',
       reclaimed: 'RECLAIMED \u2014 ground inside your chain\u2019s light is yours again. Watch the map turn from teal to amber.',
@@ -653,7 +654,7 @@ export const DATA = {
     chainRules: [
       ['The chain', 'A light is CONNECTED when its ring touches a root (the Hearth or an anchored house) or another connected light.'],
       ['Relighting', 'Costs 20 oil, and light only gives oil back to half: spend it where the chain needs it.'],
-      ['Stations', 'The Hearth and every anchored house refill your oil fast from a reservoir (the ring around them, also on the map). Saving a house gives +50.'],
+      ['Stations', 'The Hearth and every anchored house refill your oil fast. The Hearth never runs dry; a house\u2019s reservoir (the ring around it, also on the map) refills while nobody draws on it. Saving a house gives +50.'],
       ['Embers', 'A cut-off street lamp that burns out keeps embers until dawn. Reconnect to it and it relights DIM (no Lit core); tap E (5 oil) to restore it.'],
       ['Loops', 'Two ways home: one break can\u2019t cut it off. Solid bright links are looped; thin flickering amber ones are bridges: lose one and all past it is cut off.'],
       ['Cut off', 'Flickers teal and dies in 20 s. Relight or plant across the gap and the section catches again in a wave.'],
