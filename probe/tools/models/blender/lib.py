@@ -203,6 +203,41 @@ def robe(name, rings, sides=18, folds=9, depth=0.08, rag=None, seed=1):
     return _link(name, me)
 
 
+def loft(name, rings, sides=10, arc=None, folds=0, depth=0.0, cap_top=False):
+    """Elliptical rings around game Y, bottom to top: rings = [(y, rx, rz, z_offset[, x_offset])]. arc=(a0, a1) leaves the rest open
+    (angles from +Z toward +X: a coat skirt open at the back is (-2.0, 2.0), a hood open at the face (0.75, tau - 0.75)).
+    folds/depth: pleats (radius modulated by cos). cap_top closes the last ring to a point at its centre."""
+    bm = bmesh.new()
+    full = arc is None
+    a0, a1 = (0.0, math.tau) if full else arc
+    n = sides if full else sides + 1
+    R = []
+    for rg in rings:
+        y, rx, rz, zo = rg[:4]
+        xo = rg[4] if len(rg) > 4 else 0.0
+        ring = []
+        for k in range(n):
+            a = a0 + (a1 - a0) * k / sides
+            m = 1 + depth * math.cos(a * folds) if folds else 1
+            ring.append(bm.verts.new(V(xo + math.sin(a) * rx * m, y, zo + math.cos(a) * rz * m)))
+        R.append(ring)
+    for A, B in zip(R, R[1:]):
+        for k in range(sides):
+            k2 = (k + 1) % n if full else k + 1
+            bm.faces.new((A[k], A[k2], B[k2], B[k]))
+    if cap_top:
+        y, rx, rz, zo = rings[-1][:4]
+        c = bm.verts.new(V(rings[-1][4] if len(rings[-1]) > 4 else 0.0, y, zo))
+        for k in range(sides):
+            k2 = (k + 1) % n if full else k + 1
+            bm.faces.new((R[-1][k], R[-1][k2], c))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    return _link(name, me)
+
+
 def ribbon(name, top, out, length, w0, w1, segs=4, bend=0.1, twist=0.0):
     """A tapered strip hanging down from `top` (game space), facing `out` (horizontal), curling outward by `bend`."""
     top, out = Vector(top), Vector(out).normalized()
@@ -323,14 +358,17 @@ def hit(target, origin, direction):
 
 
 # ---------------------------------------------------------------------------------------------- export
-def export_js(path, bones, anchors, header, seed=7):
+def bake(bones, objects=None, seed=7):
+    """Bake mesh objects carrying a 'bone' property (all in the scene, or `objects`) into the compact arrays
+    RigBuilder.baked() decodes. Returns (fields: {name: base64}, tris, per-object [(name, bone, tris)])."""
     rnd = random.Random(seed)
     pos, nrm, col, glow, bone, aux = bytearray(), bytearray(), bytearray(), bytearray(), bytearray(), bytearray()
     any_aux = False
     per = []
     n_tris = 0
     dg = bpy.context.evaluated_depsgraph_get()
-    for ob in sorted(bpy.context.scene.objects, key=lambda o: o.name):
+    obs = objects if objects is not None else bpy.context.scene.objects
+    for ob in sorted(obs, key=lambda o: o.name):
         if ob.type != 'MESH' or 'bone' not in ob:
             continue
         ev = ob.evaluated_get(dg)
@@ -365,16 +403,26 @@ def export_js(path, bones, anchors, header, seed=7):
         n_tris += len(me.loop_triangles)
         ev.to_mesh_clear()
     b64 = lambda b: base64.b64encode(bytes(b)).decode('ascii')
+    fields = {'pos': b64(pos), 'nrm': b64(nrm), 'col': b64(col), 'glow': b64(glow), 'bone': b64(bone)}
+    if any_aux:
+        fields['aux'] = b64(aux)
+    return fields, n_tris, per
+
+
+def js_entry(bones, anchors, fields, tris, indent='  '):
+    """One baked mesh as a JS object literal body (no braces)."""
     an = ', '.join(f"{k}: [{', '.join(f'{x:.3f}' for x in v)}]" for k, v in anchors.items())
+    out = [f'{indent}tris: {tris},', f"{indent}bones: [{', '.join(repr(b) for b in bones)}],", f'{indent}anchors: {{ {an} }},']
+    out += [f"{indent}{k}: '{v}'," for k, v in fields.items()]
+    return '\n'.join(out) + '\n'
+
+
+def export_js(path, bones, anchors, header, seed=7):
+    fields, n_tris, per = bake(bones, seed=seed)
     with open(path, 'w', encoding='utf-8', newline='\n') as f:
         f.write(header)
         f.write('export default {\n')
-        f.write(f'  tris: {n_tris},\n')
-        f.write(f"  bones: [{', '.join(repr(b) for b in bones)}],\n")
-        f.write(f'  anchors: {{ {an} }},\n')
-        arrays = [('pos', pos), ('nrm', nrm), ('col', col), ('glow', glow), ('bone', bone)] + ([('aux', aux)] if any_aux else [])
-        for k, b in arrays:
-            f.write(f"  {k}: '{b64(b)}',\n")
+        f.write(js_entry(bones, anchors, fields, n_tris))
         f.write('};\n')
     return n_tris, per
 
