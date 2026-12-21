@@ -440,3 +440,9 @@ body.touch #plantlbl { top: 52%; }
 #cardglow { position: fixed; inset: 0; pointer-events: none; opacity: 0; box-shadow: inset 0 0 140px 40px rgba(255, 190, 90, 0.7); z-index: 5; }
 #cardglow.on { animation: cardglow 1.6s ease-out; }
 @keyframes cardglow { 0% { opacity: 0; } 15% { opacity: 1; } 100% { opacity: 0; } }
+/* v8.9 hold C (touch: tap the heading): the hand large in the middle while the night runs on, on a dark scrim */
+#tray.reading { padding: 12px 14px 14px; background: rgba(5, 12, 14, 0.72); border: 1px solid rgba(255, 207, 122, 0.35); border-radius: 8px; z-index: 4; }
+#tray .tr-h { pointer-events: auto; }
+body.touch #tray.big .mcard { width: min(29vw, 220px); font-size: 12px; }
+body.touch #tray.big .mcard .tx { font-size: 12px; -webkit-line-clamp: unset; display: block; overflow: visible; }
+body.touch #tray.big .mcard .delta { display: block; }

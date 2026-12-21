@@ -165,8 +165,8 @@ export function renderFieldGuide(G) {
   }).join('');
   const lamps = G.unlockedLamps.map((k) => `<div class="fg-row"><b>${esc(LT[k].name)}${G.player.lampType === k && G.unlockedLamps.length > 1 ? ' \u25C0' : ''}</b><span>${esc(LAMP_LINES[k])}</span></div>`).join('');
   const ctl = touch(G)
-    ? 'Left thumb walk \u00B7 drag right side look \u00B7 BEAM burn \u00B7 LAMP plant \u00B7 USE relight / save / pick up \u00B7 the two round buttons are your abilities \u00B7 JUMP hops \u00B7 tap a card to take it \u00B7 TYPE switch lamp'
-    : 'WASD walk \u00B7 mouse look \u00B7 Shift sprint \u00B7 Space jump \u00B7 LMB beam \u00B7 RMB plant lamp \u00B7 Q / F abilities (mouse side buttons too) \u00B7 hold E relight / save / pick up your lamp \u00B7 1 2 3 take a card (in light) \u00B7 R/wheel switch lamp \u00B7 Tab team (co-op) \u00B7 M map \u00B7 H hide hints';
+    ? 'Left thumb walk \u00B7 drag right side look \u00B7 BEAM burn \u00B7 LAMP plant \u00B7 USE relight / save / pick up \u00B7 the two round buttons are your abilities \u00B7 JUMP hops \u00B7 tap a card to take it (tap the tray heading to read them big) \u00B7 TYPE switch lamp'
+    : 'WASD walk \u00B7 mouse look \u00B7 Shift sprint \u00B7 Space jump \u00B7 LMB beam \u00B7 RMB plant lamp \u00B7 Q / F abilities (mouse side buttons too) \u00B7 hold E relight / save / pick up your lamp \u00B7 1 2 3 take a card (in light; hold C to read the hand) \u00B7 R/wheel switch lamp \u00B7 Tab team (co-op) \u00B7 M map \u00B7 H hide hints';
   const pct = G.chain ? Math.round(G.chain.reclaimed * 100) : 0;
   $('fieldguide').innerHTML =
     `<div class="fg-col fg-map"><div class="fg-h caps">The district \u00B7 ${pct}% reclaimed</div><canvas id="bigmap" width="360" height="360"></canvas>` +

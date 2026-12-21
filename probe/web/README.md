@@ -61,6 +61,7 @@ URL hash options (only `#name` hashes pass through the claude.ai artifact host):
 | R or mouse wheel | TYPE | Switch lamp type (once you own a second lamp card) |
 | Hold E | Hold USE | Relight a street lamp, save a house, light the beacon, revive, pick up your own planted lamp (1.5 s) |
 | 1 / 2 / 3 (X: later) | Tap a mini card | (v8.2) Take a card from the tray (only while you stand in connected light) |
+| Hold C | Tap the tray heading | (v8.9) Read the offered hand large in the middle of the screen (full text, ONLY YOU / WHOLE TEAM); the night keeps running and 1 / 2 / 3 still take a card |
 | Tab (hold) | | (v8.2, co-op) Team overlay: everyone's class, abilities and cards |
 | Click / V | BEAM / USE | (v8.8, co-op, while guttering or out) Spectator view: click = next teammate, V = your own view / watch again; moving takes a guttering player back to their own eyes |
 | M | | Big map (the corner minimap grows; the houses line and co-op team bars move down under it) |
@@ -79,6 +80,11 @@ and asks for capture again on your next click. The game pauses when the window l
   getting a little louder, and stops once you are back above 25. It is always YOUR lantern (`G.local`), never a
   teammate's. It replaced the thin valve whine and the sputter pops, which ducked the music; the Ambient score's own
   pulse no longer reacts to low oil (it still beats under surges, the stand and the boss).
+- **Hold C to read your cards** (`src/ui/hud82.js`): co-op keeps the mouse captured, so the tray couldn't be hovered.
+  While a hand is offered, holding **C** shows it large in the middle of the screen (the same big cards as the solo
+  pause, full text and ONLY YOU / WHOLE TEAM) on a dark panel; the night keeps running and 1 / 2 / 3 still take a card,
+  also while C is held. The tray heading says "Hold C to read". C was free (not bound in `ui/input.js` or `main.js`).
+  Touch: tap the tray's heading to open / close the big view; tapping a card still takes it.
 - **Bigger minimap, and a setting**: the corner minimap is 250 px by default (was 170). Pause menu: **Minimap Small /
   Large** (Small = the old 170 px; remembered in this browser as `lamplighters.minimap`). The map size is one CSS
   variable, `--mm` on `#hud` (`style.css`); touch and narrow screens keep 130 px.
