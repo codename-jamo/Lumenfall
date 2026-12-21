@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>The Lamplighters PTR (test realm)</title>
+<meta name="claude:search" content="A first-person gaslamp game prototype. The dark has taken the city: you venture out from the last lit hearth with a lantern, relight street lamps into a chain of light, save houses and burn shadow creatures with your beam while waves of dark smog surge back. Flat amber and teal art. A light-versus-dark action roguelite design probe.">
+<script>/* PTR: its own saves. Every storage key gets a 'ptr:' prefix, so the live game's progress and settings on this site are never read or changed. */(function(){try{var P='ptr:',S=Storage.prototype,g=S.getItem,s=S.setItem,r=S.removeItem;S.getItem=function(k){return g.call(this,P+k)};S.setItem=function(k,v){return s.call(this,P+k,v)};S.removeItem=function(k){return r.call(this,P+k)}}catch(e){}})();</script>
+<script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three.module.js",
+    "./src/audio/audio.js": "./src/audio/audio.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/audio/music.js": "./src/audio/music.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/core/changelog.js": "./src/core/changelog.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/core/data.js": "./src/core/data.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/core/flags.js": "./src/core/flags.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/core/math.js": "./src/core/math.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/main.js": "./src/main.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/net/net.js": "./src/net/net.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/qa.js": "./src/qa.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/rules/bar.js": "./src/rules/bar.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/rules/cards.js": "./src/rules/cards.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/rules/chain.js": "./src/rules/chain.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/rules/classes/arcwright.js": "./src/rules/classes/arcwright.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/rules/classes/index.js": "./src/rules/classes/index.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/rules/classes/keeper.js": "./src/rules/classes/keeper.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/rules/classes/lamplighter.js": "./src/rules/classes/lamplighter.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/rules/classes/tinkerer.js": "./src/rules/classes/tinkerer.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/rules/enemies/gloam.js": "./src/rules/enemies/gloam.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/rules/enemies/index.js": "./src/rules/enemies/index.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/rules/enemies/lampEater.js": "./src/rules/enemies/lampEater.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/rules/enemies/snuffer.js": "./src/rules/enemies/snuffer.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/rules/enemies/wisp.js": "./src/rules/enemies/wisp.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/rules/houses.js": "./src/rules/houses.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/rules/lamps.js": "./src/rules/lamps.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/rules/light.js": "./src/rules/light.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/rules/meta.js": "./src/rules/meta.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/rules/nav.js": "./src/rules/nav.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/rules/player.js": "./src/rules/player.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/rules/run.js": "./src/rules/run.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/rules/stations.js": "./src/rules/stations.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/rules/surge.js": "./src/rules/surge.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/rules/tutorial.js": "./src/rules/tutorial.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/rules/world.js": "./src/rules/world.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/ui/guide.js": "./src/ui/guide.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/ui/hud82.js": "./src/ui/hud82.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/ui/input.js": "./src/ui/input.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/ui/ui.js": "./src/ui/ui.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/view/arcBeacon.js": "./src/view/arcBeacon.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/view/avatars.js": "./src/view/avatars.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/view/barView.js": "./src/view/barView.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/view/chainView.js": "./src/view/chainView.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/view/enemyView.js": "./src/view/enemyView.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/view/fx.js": "./src/view/fx.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/view/gallery.js": "./src/view/gallery.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/view/geom.js": "./src/view/geom.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/view/houseModels.js": "./src/view/houseModels.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/view/lampView.js": "./src/view/lampView.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/view/models/arcBeaconMesh.js": "./src/view/models/arcBeaconMesh.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/view/models/avatarMesh.js": "./src/view/models/avatarMesh.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/view/models/avatarModels.js": "./src/view/models/avatarModels.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/view/models/enemyModels.js": "./src/view/models/enemyModels.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/view/models/gloamMesh.js": "./src/view/models/gloamMesh.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/view/models/lampEaterMesh.js": "./src/view/models/lampEaterMesh.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/view/models/rig.js": "./src/view/models/rig.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/view/models/snufferMesh.js": "./src/view/models/snufferMesh.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/view/models/viewmodelMesh.js": "./src/view/models/viewmodelMesh.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/view/models/wispMesh.js": "./src/view/models/wispMesh.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/view/post.js": "./src/view/post.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/view/props.js": "./src/view/props.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/view/shaders.js": "./src/view/shaders.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/view/skyline.js": "./src/view/skyline.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/view/spectate.js": "./src/view/spectate.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/view/surgeView.js": "./src/view/surgeView.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/view/tinkerView.js": "./src/view/tinkerView.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/view/viewmodel.js": "./src/view/viewmodel.js?v=v8.9.4-ptr.1-7159e67",
+    "./src/view/worldView.js": "./src/view/worldView.js?v=v8.9.4-ptr.1-7159e67"
+  }
+}
+</script>
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./style.css?v=v8.9.4-ptr.1-7159e67">
+</head>
+<body>
+<div id="ptr-banner" style="position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:9999;pointer-events:none;font:bold 11px/1.4 Georgia,serif;letter-spacing:0.16em;color:#ffd9a0;background:rgba(90,30,10,0.82);border:1px solid #c0703a;border-radius:3px;padding:2px 10px">PTR &middot; TEST REALM &middot; SEPARATE SAVES</div>
+<canvas id="c"></canvas>
+
+<div id="hud" class="hidden">
+  <div id="banner"><div class="t caps" id="night-title">Night 1</div><div class="s caps" id="night-sub">Wick Lane</div></div>
+  <canvas id="minimap" width="340" height="340"></canvas>
+  <div id="houses"></div>
+  <div id="standbar" class="hidden"><span id="standlbl" class="caps">Lighting the beacon</span><div class="bar"><div class="fill"></div></div></div>
+  <div id="bossbar" class="hidden"><span class="caps">The Lamp-Eater</span><div class="bar"><div class="fill"></div></div></div>
+  <svg id="crosshair" viewBox="0 0 46 46">
+    <circle id="heatarc" cx="23" cy="23" r="17" fill="none" stroke="#ffcf7a" stroke-width="2.5" stroke-dasharray="0 200" transform="rotate(-90 23 23)" opacity="0.85"/>
+    <path d="M23 13v6M23 27v6M13 23h6M27 23h6" stroke="#fff0c8" stroke-width="1.6" opacity="0.85"/>
+  </svg>
+  <div id="interact" class="hidden">
+    <svg viewBox="0 0 120 120" width="120" height="120">
+      <circle cx="60" cy="60" r="44" fill="none" stroke="rgba(255,240,200,0.25)" stroke-width="5"/>
+      <circle id="intring" cx="60" cy="60" r="44" fill="none" stroke="#ffcf7a" stroke-width="5" stroke-dasharray="0 300" transform="rotate(-90 60 60)" stroke-linecap="round"/>
+    </svg>
+    <div class="lbl"><span class="key" id="intkey">E</span><span id="intlbl">Relight</span></div>
+  </div>
+  <div id="hint"></div>
+  <div id="toasts"></div>
+  <div id="lamps"><div class="row" id="lamprow"></div><div class="lbl caps" id="lamplbl">Lamps</div></div>
+  <div id="chip" class="hidden"><b id="chiparrow">&#9650;</b><b id="chipword" class="caps">Refilling</b><span id="chipline"></span></div>
+  <div id="burst" class="hidden caps">Burst zone <small>beam x3 &middot; kills burst</small></div>
+  <div id="oilspent"></div>
+  <div id="ctlstrip" class="hidden"></div>
+  <div id="debug" class="hidden"></div>
+  <div id="team" class="hidden"></div>
+</div>
+<div id="downed" class="hidden"></div>
+<div id="mate-alert" class="hidden caps"></div>
+<div id="lowoil"></div>
+<div id="surgewarn"></div>
+<div id="surgemark" class="hidden"><div class="arr">&#9650;</div><div class="lbl caps">SURGE</div></div>
+<div id="vignette"></div>
+<div id="flash"></div>
+<div id="fade"></div>
+
+<div id="touch">
+  <div id="look-zone"></div>
+  <div id="stick-zone"><div id="stick-base"><div id="stick-knob"></div></div></div>
+  <div class="tbtn caps" id="btn-beam">Beam</div>
+  <div class="tbtn caps" id="btn-use">Use</div>
+  <div class="tbtn caps" id="btn-lamp">Lamp</div>
+  <div class="tbtn caps" id="btn-cycle">Type</div>
+  <div class="tbtn caps ab" id="btn-ab1">Q</div>
+  <div class="tbtn caps ab" id="btn-ab2">F</div>
+  <div class="tbtn caps" id="btn-jump">Jump</div>
+  <div class="tbtn" id="btn-pause">II</div>
+</div>
+
+<div id="title" class="screen hidden">
+  <h1>THE LAMPLIGHTERS</h1>
+  <div class="version" id="version-title"></div>
+  <div class="sub caps">The Murk has taken the city. Take it back.</div>
+  <p>Your lantern is your weapon, your health and your leash. Walk out from the last lit Hearth, relight the dead lamps into a
+     chain of light, save the households in the dark, and carry the chain to the great beacon. Three nights. The Murk surges back.</p>
+  <div class="opts">
+    <span>Seed</span><span><input type="text" id="seed" maxlength="12"> <button class="btn ghost" id="reseed">New</button></span>
+    <span>Volume</span><span><input type="range" id="vol-title" class="vol" min="0" max="1" step="0.05" value="0.8" aria-label="Volume"></span>
+    <span>Music</span><span><input type="range" id="mus-title" class="musvol" min="0" max="1" step="0.05" value="0.6" aria-label="Music volume"></span>
+    <span>Music style</span><span class="seg musmode" id="musmode-title" title="Full: the score. Ambient: no melody, only wind, creaks and drones that swell with danger. Off: no music."><button data-v="full">Full</button><button data-v="ambient" class="on">Ambient</button><button data-v="off">Off</button></span>
+  </div>
+  <div class="classpick" id="cp-title"></div>
+  <button class="btn" id="start">Play solo</button>
+  <div class="meta-row coop-row">
+    <button class="btn ghost" id="host-coop">Host co-op <small>get a code</small></button>
+    <button class="btn ghost" id="join-coop">Join co-op <small>enter a code</small></button>
+  </div>
+  <div class="meta-row">
+    <button class="btn ghost" id="daily">Today's street <small id="daily-seed"></small></button>
+    <button class="btn ghost" id="open-ledger">The Ledger <small id="ledger-count"></small></button>
+  </div>
+  <button class="btn ghost mini" id="replay-tut" type="button">Replay tutorial</button>
+  <button class="btn ghost mini" id="open-news" type="button">What&rsquo;s new</button>
+  <button class="btn ghost mini" id="open-codex" type="button">All cards</button>
+  <a class="btn ghost mini feedback" id="fb-title" href="https://github.com/codename-jamo/Lumenfall/issues/new?labels=feedback" target="_blank" rel="noopener">Send feedback</a>
+  <div id="pacts" class="hidden">
+    <div class="pact-head caps">Murk Pacts <span id="pact-level"></span></div>
+    <div id="pact-list"></div>
+  </div>
+  <p class="small" id="pacts-locked">Light the harbour once to unlock the Murk Pacts.</p>
+  <div class="controls" id="controls-desktop">
+    <b>WASD</b> walk &nbsp; <b>Mouse</b> look &nbsp; <b>Shift</b> sprint &nbsp; <b>Space</b> jump &nbsp; <b>LMB</b> beam &nbsp; <b>RMB</b> plant lamp &nbsp; <b>Q / F</b> abilities (mouse side buttons too) &nbsp; <b>1 2 3</b> take a card (hold <b>C</b> to read them) &nbsp; <b>Tab</b> team &nbsp;
+    <b>R / wheel</b> lamp type &nbsp; <b>E</b> hold to relight / save / pick up your lamp &nbsp; <b>&larr; &rarr;</b> turn &nbsp; <b>M</b> bigger map &nbsp; <b>H</b> hide hints / test HUD &nbsp; <b>Esc</b> pause + field guide + map
+  </div>
+  <div class="controls" id="controls-touch">Left thumb: walk (push to the edge to sprint). Drag right side: look. BEAM burns, LAMP plants a lamp, USE (hold) relights, saves and picks your lamp back up, the two round buttons fire your abilities, JUMP hops, tap a card to take it (tap the tray heading to read them big), TYPE switches lamp, II pauses with a field guide.</div>
+</div>
+
+<div id="pause" class="screen hidden">
+  <h2>PAUSED</h2>
+  <div class="sub caps">Field guide</div>
+  <div id="fieldguide"></div>
+  <div id="pause-team" class="hidden"></div>
+  <div class="opts">
+    <span>Look speed</span><span><input type="range" id="sens" min="0.3" max="2.5" step="0.1" value="1"></span>
+    <span>Volume</span><span><input type="range" id="vol" class="vol" min="0" max="1" step="0.05" value="0.8"></span>
+    <span>Music</span><span><input type="range" id="mus" class="musvol" min="0" max="1" step="0.05" value="0.6" aria-label="Music volume"></span>
+    <span>Music style</span><span class="seg musmode" id="musmode-pause" title="Full: the score. Ambient: no melody, only wind, creaks and drones that swell with danger. Off: no music."><button data-v="full">Full</button><button data-v="ambient" class="on">Ambient</button><button data-v="off">Off</button></span>
+    <span>Minimap</span><span class="seg" id="mapsize" title="Small: the old size. Large: half as big again. M still opens the big map."><button data-v="small">Small</button><button data-v="large" class="on">Large</button></span>
+    <span>Map turns with you</span><span class="seg" id="maprot"><button data-v="off" class="on">Off</button><button data-v="on">On</button></span>
+  </div>
+  <div class="row"><button class="btn" id="resume">Resume</button>
+  <button class="btn ghost" id="open-codex2" type="button">All cards</button>
+  <button class="btn ghost" id="restart">Restart run</button>
+  <button class="btn ghost" id="leave">Main menu</button>
+  <a class="btn ghost feedback" id="fb-pause" href="https://github.com/codename-jamo/Lumenfall/issues/new?labels=feedback" target="_blank" rel="noopener">Send feedback</a></div>
+  <div class="row hidden" id="leave-confirm"><span id="leave-q" class="caps">Leave this run?</span>
+    <button class="btn" id="leave-yes" type="button">Leave</button> <button class="btn ghost" id="leave-no" type="button">Stay</button></div>
+  <p id="pause-note" class="small"></p>
+  <div class="version" id="version-pause"></div>
+</div>
+
+<div id="dawn" class="screen hidden">
+  <h2>DAWN</h2>
+  <div class="sub caps" id="dawn-sub"></div>
+  <p id="dawn-text"></p>
+  <p id="dawn-why"></p>
+  <div id="cards"></div>
+  <p class="small" id="dawn-foot">Pick one. Houses saved decide the offer.</p>
+</div>
+
+<div id="end" class="screen hidden">
+  <h1 id="end-title">DAWN OVER THE HARBOUR</h1>
+  <div class="sub caps" id="end-sub"></div>
+  <div id="end-families"></div>
+  <div id="end-news"></div>
+  <div class="stats" id="end-stats"></div>
+  <div id="end-cards"></div>
+  <div class="seedline"><span id="end-seed"></span> <button class="btn ghost mini" id="copy-seed">Copy seed</button> <span id="copy-note" class="small"></span></div>
+  <div>
+    <button class="btn" id="again">Run again (new seed)</button>
+    <button class="btn ghost" id="same">Same seed</button>
+    <button class="btn ghost" id="to-title">Title</button>
+    <a class="btn ghost feedback" id="fb-end" href="https://github.com/codename-jamo/Lumenfall/issues/new?labels=feedback" target="_blank" rel="noopener">Send feedback</a>
+  </div>
+</div>
+
+<div id="coop" class="screen hidden">
+  <h2 id="coop-title">CO-OP</h2>
+  <div class="sub caps">Online, 2 to 4 lamplighters</div>
+  <div id="coop-host" class="hidden">
+    <p class="small">Give your friend this code (or send the invite link). They open the game and pick <b>Join co-op</b>.</p>
+    <div id="coop-code" class="coop-code">&middot; &middot; &middot; &middot; &middot;</div>
+    <div><button class="btn ghost mini" id="coop-copy" type="button">Copy invite link</button> <span id="coop-copy-note" class="small"></span></div>
+  </div>
+  <div id="coop-join" class="hidden">
+    <p class="small">Type the 5-letter code from your friend&rsquo;s Host screen.</p>
+    <div><input type="text" id="coop-code-in" maxlength="5" placeholder="CODE" autocomplete="off" spellcheck="false"> <button class="btn" id="coop-join-go" type="button">Join</button></div>
+  </div>
+  <div id="coop-status" class="coop-status"></div>
+  <div id="coop-error" class="coop-error hidden"></div>
+  <div id="coop-players"></div>
+  <div class="classpick" id="cp-coop"></div>
+  <div class="opts"><span>Volume</span><span><input type="range" id="vol-coop" class="vol" min="0" max="1" step="0.05" value="0.8" aria-label="Volume"></span>
+    <span>Music</span><span><input type="range" id="mus-coop" class="musvol" min="0" max="1" step="0.05" value="0.6" aria-label="Music volume"></span>
+    <span>Music style</span><span class="seg musmode" id="musmode-coop" title="Full: the score. Ambient: no melody, only wind, creaks and drones that swell with danger. Off: no music."><button data-v="full">Full</button><button data-v="ambient" class="on">Ambient</button><button data-v="off">Off</button></span></div>
+  <div><button class="btn hidden" id="coop-start" type="button">Start the night</button> <button class="btn ghost" id="coop-back" type="button">Back</button></div>
+  <p class="small coop-note">The host&rsquo;s browser runs the night; you connect to each other directly (peer-to-peer). Each of you carries your own lamps;
+    the chain is shared. At 0 oil you gutter: a teammate holds E on you to revive you. Some networks block direct connections:
+    if joining fails, try another network (a phone hotspot often works).</p>
+</div>
+
+<div id="codex" class="screen hidden">
+  <h2>ALL CARDS</h2>
+  <div class="seg codex-tabs" id="codex-tabs"></div>
+  <div id="codex-list"></div>
+  <div><button class="btn" id="close-codex" type="button">Back</button></div>
+</div>
+
+<div id="news" class="screen hidden">
+  <h2>WHAT&rsquo;S NEW</h2>
+  <div class="sub caps" id="news-sub"></div>
+  <div id="news-list"></div>
+  <div><button class="btn" id="close-news" type="button">Back</button></div>
+</div>
+
+<div id="ledger" class="screen hidden">
+  <h2>THE LEDGER</h2>
+  <div class="sub caps">Every household you have brought home</div>
+  <div id="ledger-street"></div>
+  <div id="ledger-summary"></div>
+  <div id="ledger-miles"></div>
+  <p class="small" id="ledger-note"></p>
+  <div>
+    <button class="btn" id="close-ledger">Back</button>
+    <button class="btn ghost mini" id="forget-ledger">Forget the ledger</button>
+  </div>
+</div>
+
+<script type="module" src="./src/main.js?v=v8.9.4-ptr.1-7159e67"></script>
+</body>
+</html>
