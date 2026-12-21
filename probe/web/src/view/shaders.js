@@ -1,8 +1,18 @@
 import * as THREE from 'three';
 import { DATA } from '../core/data.js';
 import { hexVec3 } from './geom.js';
+import { flag } from '../core/flags.js';
 
 export const MAXL = DATA.light.maxShaderLights;
+
+// PTR flag 'pbr': the frame is linear light, encoded to sRGB in post.js. These stylised shaders were authored as
+// display colours, so under pbr their output is turned back into linear (x^2.2) and they look as before.
+export function legacy(frag) {
+  if (!flag('pbr')) return frag;
+  const re = /void\s+main\s*\(\s*\)\s*\{/;
+  if (!re.test(frag)) return frag;
+  return frag.replace(re, 'void main_lf() {') + '\nvoid main(){ main_lf(); gl_FragColor.rgb = pow(max(gl_FragColor.rgb, vec3(0.0)), vec3(2.2)); }\n';
+}
 const P = DATA.palette;
 
 // Shared uniforms: one object, referenced by every world material, updated once per frame.
@@ -32,7 +42,7 @@ export const U = {
   cRecl: { value: hexVec3(P.reclaimed) }, cCut: { value: hexVec3(P.cutRing) },
 };
 
-const COMMON = /* glsl */`
+export const COMMON = /* glsl */`
 #define MAXL ${MAXL}
 uniform vec4 uL[MAXL];
 uniform int uLN;
@@ -414,38 +424,38 @@ void main(){
 }`;
 
 export function groundMaterial() {
-  return new THREE.ShaderMaterial({ uniforms: U, vertexShader: WORLD_VERT, fragmentShader: GROUND_FRAG });
+  return new THREE.ShaderMaterial({ uniforms: U, vertexShader: WORLD_VERT, fragmentShader: legacy(GROUND_FRAG) });
 }
 export function wallMaterial() {
-  return new THREE.ShaderMaterial({ uniforms: U, vertexShader: WORLD_VERT, fragmentShader: WALL_FRAG });
+  return new THREE.ShaderMaterial({ uniforms: U, vertexShader: WORLD_VERT, fragmentShader: legacy(WALL_FRAG) });
 }
 export function glassMaterial() {
-  return new THREE.ShaderMaterial({ uniforms: U, vertexShader: GLASS_VERT, fragmentShader: GLASS_FRAG });
+  return new THREE.ShaderMaterial({ uniforms: U, vertexShader: GLASS_VERT, fragmentShader: legacy(GLASS_FRAG) });
 }
 export function enemyMaterial(glowHex) {
   const own = {
     uGlowCol: { value: new THREE.Color(glowHex) }, uFlashE: { value: 0 }, uLvl: { value: 0 }, uAlpha: { value: 1 }, uHot: { value: 0 },
     uRecl: { value: 0 }, uEye: { value: 0 },
   };
-  return new THREE.ShaderMaterial({ uniforms: { ...U, ...own }, vertexShader: ENEMY_VERT, fragmentShader: ENEMY_FRAG, vertexColors: true });
+  return new THREE.ShaderMaterial({ uniforms: { ...U, ...own }, vertexShader: ENEMY_VERT, fragmentShader: legacy(ENEMY_FRAG), vertexColors: true });
 }
 export function tideMaterial(layer, opacity) {
   return new THREE.ShaderMaterial({
     uniforms: { ...U, uLayer: { value: layer }, uOpacity: { value: opacity } },
-    vertexShader: TIDE_VERT, fragmentShader: TIDE_FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    vertexShader: TIDE_VERT, fragmentShader: legacy(TIDE_FRAG), transparent: true, depthWrite: false, side: THREE.DoubleSide,
   });
 }
 export function pointsMaterial(additive, soft = true) {
   return new THREE.ShaderMaterial({
     uniforms: { uScale: { value: 300 }, uSoft: { value: soft ? 1 : 0 } },
-    vertexShader: POINTS_VERT, fragmentShader: POINTS_FRAG, transparent: true, depthWrite: false,
+    vertexShader: POINTS_VERT, fragmentShader: legacy(POINTS_FRAG), transparent: true, depthWrite: false,
     blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
   });
 }
 export function beamMaterial() {
   return new THREE.ShaderMaterial({
     uniforms: { uOn: { value: 0 }, uTimeB: U.uTime, uHeat: { value: 0 }, uInner: { value: 0 } },
-    vertexShader: BEAM_VERT, fragmentShader: BEAM_FRAG, transparent: true, depthWrite: false,
+    vertexShader: BEAM_VERT, fragmentShader: legacy(BEAM_FRAG), transparent: true, depthWrite: false,
     blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
   });
 }
@@ -485,7 +495,7 @@ export function gaugeMaterial(col = 0xffc35a) {
   return new THREE.ShaderMaterial({
     uniforms: { uFill: { value: 1 }, uTick: { value: new THREE.Vector2(0.2, 0.5) }, uMode: { value: 0 }, uAlpha: { value: 0 },
       uCol: { value: new THREE.Color(col) }, uT: U.uTime },
-    vertexShader: GAUGE_VERT, fragmentShader: GAUGE_FRAG, transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide,
+    vertexShader: GAUGE_VERT, fragmentShader: legacy(GAUGE_FRAG), transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide,
   });
 }
 // a ring sector a0..a1 (radians, counter-clockwise in xy) between radii r0 and r1, uv.x along the arc from a0 to a1
@@ -617,7 +627,7 @@ export function rigEnemyMaterial(glowHex, bones = boneArray()) {
     uSlot: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uCrawl: { value: new THREE.Vector4(0, 1, 1, 1) },
     uErode: { value: 0 }, uCool: { value: 0 },
   };
-  return new THREE.ShaderMaterial({ uniforms: { ...U, ...own }, vertexShader: RIG_VERT, fragmentShader: RIG_ENEMY_FRAG, vertexColors: true, side: THREE.DoubleSide });
+  return new THREE.ShaderMaterial({ uniforms: { ...U, ...own }, vertexShader: RIG_VERT, fragmentShader: legacy(RIG_ENEMY_FRAG), vertexColors: true, side: THREE.DoubleSide });
 }
 // a rigged lamplighter body: lit by its own lantern (uLampPos, world space), class-colour rim, fogs like the world
 export function allyMaterial(classHex, bones = boneArray()) {
@@ -627,7 +637,7 @@ export function allyMaterial(classHex, bones = boneArray()) {
     uGlow2: { value: c.clone() }, uLvl: { value: 0 }, uRecl: { value: 0 }, uFlashE: { value: 0 }, uAlpha: { value: 1 }, uDown: { value: 0 },
     uBones: { value: bones }, uWob: { value: 1 }, uSeedR: { value: Math.random() },
   };
-  return new THREE.ShaderMaterial({ uniforms: { ...U, ...own }, vertexShader: RIG_VERT, fragmentShader: ALLY_FRAG, vertexColors: true, side: THREE.DoubleSide });
+  return new THREE.ShaderMaterial({ uniforms: { ...U, ...own }, vertexShader: RIG_VERT, fragmentShader: legacy(ALLY_FRAG), vertexColors: true, side: THREE.DoubleSide });
 }
 // a teammate's beam seen from outside: the viewmodel beam's soft cone, tinted by the class colour
 const ALLY_BEAM_FRAG = /* glsl */`
@@ -644,7 +654,7 @@ void main(){
 export function allyBeamMaterial(classHex) {
   return new THREE.ShaderMaterial({
     uniforms: { uOn: { value: 0 }, uTimeB: U.uTime, uTint: { value: new THREE.Color(classHex) }, uInner: { value: 0 } },
-    vertexShader: BEAM_VERT, fragmentShader: ALLY_BEAM_FRAG, transparent: true, depthWrite: false,
+    vertexShader: BEAM_VERT, fragmentShader: legacy(ALLY_BEAM_FRAG), transparent: true, depthWrite: false,
     blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
   });
 }
@@ -677,6 +687,6 @@ void main(){
 export function decalMaterial(classHex, mode = 0) {
   return new THREE.ShaderMaterial({
     uniforms: { uCol: { value: new THREE.Color(classHex) }, uA: { value: 1 }, uMode: { value: mode }, uProg: { value: 0 }, uT: U.uTime },
-    vertexShader: DECAL_VERT, fragmentShader: DECAL_FRAG, transparent: true, depthWrite: false,
+    vertexShader: DECAL_VERT, fragmentShader: legacy(DECAL_FRAG), transparent: true, depthWrite: false,
   });
 }

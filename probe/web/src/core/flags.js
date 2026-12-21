@@ -4,6 +4,7 @@
 // When a flag has been on by default for a release, delete it and the old code path.
 export const FLAGS = {
   newModels: true,
+  pbr: true,          // PTR: physically based ground + walls lit by the game's own light list (view/pbrWorld.js); #flags=-pbr to compare
   post: true,         // v8.9.2: bloom + colour grade after the frame is drawn (view/post.js); #flags=-post to compare    // v8.8 (default on since v8.8): the v9 avatar and Murk models (rig.js, avatarModels.js, enemyModels.js)
 };
 

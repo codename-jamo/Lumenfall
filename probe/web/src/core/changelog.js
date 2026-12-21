@@ -5,6 +5,14 @@ import { DATA } from './data.js';
 const TK = DATA.classes.tinkerer.name;   // the 4th class's name lives in one place (data.js)
 export const CHANGELOG = [
   {
+    v: 'v8.9.4-ptr.3', date: '2026-12-21', title: 'Real light',
+    notes: [
+      'The streets and houses now have real cobbles and brick, lit by the actual lights in the game: your lantern, every lamp you plant, the Hearth and the beacon, plus moonlight with shadows.',
+      'The light rules are unchanged. A Lit area still glows warm across its whole ring, Dim ground glows faintly, and Dark ground is moonlit and covered by the teal smog of the Murk. The dashed rings still mark every edge.',
+      'Windows, enemies, the sky and your arm keep the old look for now; they come next. Add #flags=-pbr to the address to compare with the old look.',
+    ],
+  },
+  {
     v: 'v8.9.4-ptr.2', date: '2026-12-21', title: 'Harbour test',
     notes: [
       'New test: a walkable harbour street at night (harbour.html, also linked from the model gallery). Brick houses, wet cobbles, a stone quay, timber piers, crates and barrels, made in Blender with realistic materials and lit by wall lamps, lit windows, moonlight and your own lantern.',

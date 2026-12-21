@@ -6,6 +6,8 @@
 import * as THREE from 'three';
 import { paint, merge, PartList, place } from './geom.js';
 import { groundMaterial, wallMaterial, glassMaterial } from './shaders.js';
+import { flag } from '../core/flags.js';
+import { pbrGroundMaterial, pbrWallMaterial, pbrSceneLights } from './pbrWorld.js';
 // art3: house / prop / skyline builders (look only)
 import { buildRoof, windowTrim, paneId, doorLantern } from './houseModels.js';
 import { streetLampModel, hearthModel, beaconModel, lighthouseModel, streetDressing } from './props.js';
@@ -15,23 +17,24 @@ function box(w, h, d) { return new THREE.BoxGeometry(w, h, d).toNonIndexed(); }
 function quad(w, h) { return new THREE.PlaneGeometry(w, h).toNonIndexed(); }
 
 export class WorldView {
-  constructor(scene) { this.scene = scene; }
+  constructor(scene, renderer) { this.scene = scene; this.renderer = renderer; }
   // build the night's meshes (once per district) and put them in the scene
-  show(world) { buildWorldView(world); this.scene.add(world.group); }
+  show(world) { buildWorldView(world, this.renderer); this.scene.add(world.group); }
   // take the old district out of the scene and free its GPU buffers
   hide(world) { this.scene.remove(world.group); world.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); }
 }
 
 // Build world.group / world.glass / world.sea from the layout. Must run once per district, before anything else draws
 // from world.viewRng (nothing else does).
-export function buildWorldView(world) {
+export function buildWorldView(world, renderer) {
   if (world.group) return world.group;
-  buildMeshes(world, world.viewRng);
+  buildMeshes(world, world.viewRng, renderer);
   return world.group;
 }
 
 // ---------------------------------------------------------------- meshes
-function buildMeshes(world, rng) {
+function buildMeshes(world, rng, renderer) {
+  const pbr = flag('pbr') && !!renderer;   // PTR: physically based ground + walls (pbrWorld.js)
   const group = new THREE.Group();
   const walls = [];
   const glass = new PartList();
@@ -135,14 +138,16 @@ function buildMeshes(world, rng) {
     B.part = glass.add(glassPart(beaconModel(B, walls), 5, 0.6)); // art3: caged fire basket
   }
 
-  const wallMesh = new THREE.Mesh(merge(walls).geometry, wallMaterial());
+  const wallMesh = new THREE.Mesh(merge(walls).geometry, pbr ? pbrWallMaterial(renderer) : wallMaterial());
+  if (pbr) { wallMesh.castShadow = wallMesh.receiveShadow = true; group.add(pbrSceneLights(world)); }
   group.add(wallMesh);
   const glassMesh = new THREE.Mesh(glass.build(), glassMaterial());
   group.add(glassMesh);
   world.glass = glass;
 
   const pad = 60;
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(world.E + pad * 2, world.E + pad * 2), groundMaterial());
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(world.E + pad * 2, world.E + pad * 2), pbr ? pbrGroundMaterial(renderer) : groundMaterial());
+  ground.receiveShadow = pbr;
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(world.E / 2, 0, world.E / 2);
   group.add(ground);
