@@ -576,6 +576,7 @@ document.querySelectorAll('.musmode button').forEach((b) => b.addEventListener('
 // the title theme needs a running AudioContext: the first click / key on the title creates it (browsers need a gesture)
 for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => { if (!G.testMode) realAudio.init(); }, { once: true, capture: true });
 document.querySelectorAll('#maprot button').forEach((b) => b.addEventListener('click', () => G.ui.setMapRotate(b.dataset.v === 'on')));
+document.querySelectorAll('#mapsize button').forEach((b) => b.addEventListener('click', () => G.ui.setMapSize(b.dataset.v === 'large')));
 
 function pause() {
   if (!['walk', 'stand', 'boss', 'bossIntro', 'dawnT'].includes(G.phase)) return;

@@ -63,9 +63,9 @@ URL hash options (only `#name` hashes pass through the claude.ai artifact host):
 | 1 / 2 / 3 (X: later) | Tap a mini card | (v8.2) Take a card from the tray (only while you stand in connected light) |
 | Tab (hold) | | (v8.2, co-op) Team overlay: everyone's class, abilities and cards |
 | Click / V | BEAM / USE | (v8.8, co-op, while guttering or out) Spectator view: click = next teammate, V = your own view / watch again; moving takes a guttering player back to their own eyes |
-| M | | Bigger minimap |
+| M | | Big map (the corner minimap grows; the houses line and co-op team bars move down under it) |
 | H | | Cycles: normal (light chip + controls strip) / + test HUD (oil and oil rate, heat, light, chain, surge timer, fps) / clean |
-| Esc / P | II button | Pause: field guide (district map, chain rules, light tiers, Murk you've met, your lamps, houses, controls), your cards (co-op: everyone's) grouped ONLY YOU / WHOLE TEAM and by kind, look speed, volume, "Map turns with you", Send feedback |
+| Esc / P | II button | Pause: field guide (district map, chain rules, light tiers, Murk you've met, your lamps, houses, controls), your cards (co-op: everyone's) grouped ONLY YOU / WHOLE TEAM and by kind, look speed, volume, Minimap Small / Large (v8.9), "Map turns with you", Send feedback |
 
 If mouse capture is refused (sandboxed host, or Chrome's short re-lock cooldown after Esc), the probe falls back to
 plain mouse movement plus **edge turning** (hold the cursor in the outer 10% of the screen) and the left/right arrows,
@@ -79,6 +79,11 @@ and asks for capture again on your next click. The game pauses when the window l
   getting a little louder, and stops once you are back above 25. It is always YOUR lantern (`G.local`), never a
   teammate's. It replaced the thin valve whine and the sputter pops, which ducked the music; the Ambient score's own
   pulse no longer reacts to low oil (it still beats under surges, the stand and the boss).
+- **Bigger minimap, and a setting**: the corner minimap is 250 px by default (was 170). Pause menu: **Minimap Small /
+  Large** (Small = the old 170 px; remembered in this browser as `lamplighters.minimap`). The map size is one CSS
+  variable, `--mm` on `#hud` (`style.css`); touch and narrow screens keep 130 px.
+- **The big map (M) no longer covers teammates' oil bars**: it is `min(420px, 55vh, 50vw - 160px)` (clear of the ember
+  bar), and the houses line and the co-op team bars stack under it (`#hud.mapbig`), at 1280x720, 1920x1080 and 1024x768.
 
 ## v8.8: world, map and light (changes on top of v8.7 below)
 
@@ -452,6 +457,7 @@ facing the beacon, screen-right is your right. **"Map turns with you" (v6)**: a 
 in this browser via `localStorage` in try/catch; never read in `#test` mode) turns the corner map so your facing is up
 and centres it on you, with an **N** marker on the edge and the beacon clamped to the edge when off-map. House, beacon
 and N glyphs stay upright (positions go through the transform, glyphs don't). The pause map always stays north-up.
+**Size (v8.9)**: Large (250 px, default) or Small (170 px) from the pause menu; M toggles the big map.
 Verified with real key input (Playwright `keyboard.down`): north-up facing the beacon, W moves the arrow up and D right;
 with the turning map on, W moves you up and D right relative to the map in 6 different facings.
 

@@ -32,6 +32,10 @@ export class UI {
     this.mapT = 0; this.mapBig = false; this.mapRotate = false; this.mapArrow = null; this.oilSpentT = 0;
     // "Map turns with you" (pause screen). Default north-up; remembered in this browser (never read in #test mode).
     if (!G.testMode) { try { this.mapRotate = localStorage.getItem('lamplighters.mapRotate') === '1'; } catch (e) { /* storage blocked */ } }
+    // v8.9 minimap size (pause screen): Large (default) or Small, remembered in this browser
+    this.mapLarge = true;
+    if (!G.testMode) { try { this.mapLarge = localStorage.getItem('lamplighters.minimap') !== 'small'; } catch (e) { /* storage blocked */ } }
+    document.body.classList.toggle('mm-small', !this.mapLarge);
     this.drawMap = (cv, big) => drawMap(this.G, cv, big);
     try { const s = JSON.parse(localStorage.getItem('lamplighters.hints') || '[]'); s.forEach((k) => this.hintShown.add(k)); } catch (e) { /* storage blocked */ }
     this.initMeta();
@@ -41,6 +45,12 @@ export class UI {
     document.querySelectorAll('#maprot button').forEach((b) => b.classList.toggle('on', (b.dataset.v === 'on') === this.mapRotate));
     if (!this.G.testMode) { try { localStorage.setItem('lamplighters.mapRotate', this.mapRotate ? '1' : '0'); } catch (e) { /* ignore */ } }
     this.mapT = 0;
+  }
+  setMapSize(large) {
+    this.mapLarge = !!large;
+    document.body.classList.toggle('mm-small', !this.mapLarge);
+    document.querySelectorAll('#mapsize button').forEach((b) => b.classList.toggle('on', (b.dataset.v === 'large') === this.mapLarge));
+    if (!this.G.testMode) { try { localStorage.setItem('lamplighters.minimap', this.mapLarge ? 'large' : 'small'); } catch (e) { /* ignore */ } }
   }
   // relighting cost oil: a short "-15" by the light chip
   oilSpent(n) { this.oilSpentT = 1.4; $('oilspent').textContent = `−${n} oil`; }
@@ -72,7 +82,7 @@ export class UI {
     for (const s of ['title', 'pause', 'dawn', 'end', 'ledger', 'coop', 'news', 'codex']) this.show(s, s === name);
     if (name === 'title') { this.renderTitleMeta(); this.maybeShowNews(); }
     if (name === 'news') this.renderNews();
-    if (name === 'pause') { renderFieldGuide(this.G); this.setMapRotate(this.mapRotate); }
+    if (name === 'pause') { renderFieldGuide(this.G); this.setMapRotate(this.mapRotate); this.setMapSize(this.mapLarge); }
     if (name === 'title' || name === 'pause' || name === 'end') refreshFeedbackLinks(this.G);
     if (name === 'dawn' || name === 'end') { $('toasts').innerHTML = ''; this.clearHints(); }
     // no HUD under any overlay screen (it showed through the dawn/pause scrims)
@@ -242,6 +252,7 @@ export class UI {
     this.mapT -= dt;
     if (this.mapT <= 0) { this.mapT = this.mapRotate ? 0.05 : 0.12; drawMap(G, $('minimap'), false); }
     $('minimap').classList.toggle('big', this.mapBig);
+    $('hud').classList.toggle('mapbig', this.mapBig);   // v8.9: the houses line and team bars move down with it (style.css --mm)
 
     // surge marker at the screen edge, pointing at where it comes from
     const mk = ['walk', 'stand'].includes(G.phase) && P.alive ? G.surge.marker() : null;

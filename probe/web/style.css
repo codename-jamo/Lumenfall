@@ -16,10 +16,13 @@ canvas#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block;
 #banner .t { font-family: "Cinzel", Georgia, serif; font-size: 28px; letter-spacing: 0.2em; display: flex; align-items: center; gap: 16px; justify-content: center; color: var(--gold); text-shadow: 0 2px 6px #000; }
 #banner .t:before, #banner .t:after { content: ""; width: 70px; height: 1px; background: var(--gold); opacity: 0.7; }
 #banner .s { font-family: "Cinzel", Georgia, serif; font-size: 14px; color: var(--amber2); margin-top: 4px; text-shadow: 0 1px 4px #000; }
-#minimap { position: absolute; top: 14px; right: 14px; width: 170px; height: 170px; border-radius: 4px; transition: width 0.2s, height 0.2s; }
-#minimap.big { width: 340px; height: 340px; }
-#houses { position: absolute; top: 190px; right: 14px; text-align: right; text-shadow: 0 1px 4px #000; }
-#minimap.big + #houses { top: 360px; }
+/* v8.9 minimap size: --mm on #hud. Large (default) 250 px, Small 170 px (pause menu setting, body.mm-small), M = big
+   (#hud.mapbig). The houses line and the co-op team bars stack under the map, so the big map never covers them. */
+#hud { --mm: 250px; }
+body.mm-small #hud { --mm: 170px; }
+#hud.mapbig { --mm: min(420px, 55vh, 50vw - 160px); }   /* clear of the ember bar in the middle */
+#minimap { position: absolute; top: 14px; right: 14px; width: var(--mm); height: var(--mm); border-radius: 4px; transition: width 0.2s, height 0.2s; }
+#houses { position: absolute; top: calc(var(--mm) + 20px); right: 14px; text-align: right; text-shadow: 0 1px 4px #000; transition: top 0.2s; }
 #houses b { display: block; font-family: "Cinzel", Georgia, serif; font-size: 12px; letter-spacing: 0.12em; color: var(--gold); }
 #houses small { display: block; font-size: 11px; letter-spacing: 0.15em; color: var(--amber2); opacity: 0.85; }
 #lamps { position: absolute; bottom: 22px; right: 26px; text-align: right; text-shadow: 0 1px 4px #000; }
@@ -113,8 +116,9 @@ body.touch #crosshair { width: 38px; height: 38px; }
 #btn-pause { left: 14px; top: 14px; width: 42px; height: 42px; font-size: 14px; border-radius: 6px; }
 body.touch #lamps { bottom: auto; top: 66px; right: auto; left: 14px; text-align: left; }
 body.touch #lamps .row { font-size: 20px; }
-body.touch #houses { top: 150px; right: 10px; font-size: 13px; letter-spacing: 2px; }
-body.touch #minimap { width: 130px; height: 130px; top: 10px; right: 10px; }
+body.touch #houses { top: calc(var(--mm) + 20px); right: 10px; font-size: 13px; letter-spacing: 2px; }
+body.touch #hud { --mm: 130px; } body.touch #hud.mapbig { --mm: min(300px, 45vh); }
+body.touch #minimap { top: 10px; right: 10px; }
 body.touch #houses b { font-size: 10px; }
 body.touch #houses small { font-size: 9px; }
 body.touch #banner { top: 10px; }
@@ -125,7 +129,7 @@ body.touch #banner .t { font-size: 18px; white-space: nowrap; letter-spacing: 0.
 body.touch #banner .t:before, body.touch #banner .t:after { width: 30px; }
 
 @media (max-width: 600px) { body:not(.touch) #banner .t { font-size: 18px; } body:not(.touch) #banner .t:before, body:not(.touch) #banner .t:after { width: 24px; }
-  body:not(.touch) #minimap { width: 130px; height: 130px; } body:not(.touch) #houses { top: 150px; } }
+  body:not(.touch) #hud { --mm: 130px; } body:not(.touch) #hud.mapbig { --mm: min(300px, 50vh); } }
 @media (max-width: 600px) { #houses { font-size: 16px; right: 12px; } .card { width: 150px; min-height: 190px; padding: 10px; } .card .ico { font-size: 30px; } }
 #hint { opacity: 0; }
 #reseed { font-size: 12px; padding: 6px 10px; margin: 0; }
@@ -264,7 +268,7 @@ body.touch #oilspent { bottom: auto; top: 180px; left: 12px; }
 .coop-p i { width: 14px; height: 14px; border-radius: 50%; display: inline-block; box-shadow: 0 0 8px currentColor; }
 .coop-p small { opacity: 0.6; font-size: 12px; letter-spacing: 0.1em; }
 .coop-note { max-width: 600px; margin: 14px auto 0; opacity: 0.75; line-height: 1.45; }
-#team { position: absolute; top: 250px; right: 14px; text-align: right; }
+#team { position: absolute; top: calc(var(--mm) + 64px); right: 14px; text-align: right; transition: top 0.2s; }
 .mate { display: flex; align-items: center; justify-content: flex-end; gap: 7px; margin: 4px 0; font-size: 12px; letter-spacing: 0.06em; text-shadow: 0 1px 3px #000; }
 .mate i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
 .mate .bar { width: 70px; height: 5px; background: rgba(0,0,0,0.5); border: 1px solid rgba(255,240,200,0.25); }
