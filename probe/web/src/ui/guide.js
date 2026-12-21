@@ -25,8 +25,8 @@ export function chipInfo(G, st) {
   if (G.phase === 'boss' || G.phase === 'bossIntro') {
     if (r <= 0.05) return { cls: 'hold', arrow: '\u25A0', word: 'Holding', line: C.boss, burst };
   }
-  if (P.oil >= G.stats0.maxOil - 0.01 && r > -0.05) return { cls: 'full', arrow: '\u25CF', word: 'Full', line: P.station ? C.station : C.full, burst };
-  if (r > 0.05) return { cls: 'up', arrow: '\u25B2', word: 'Refilling', line: P.station ? C.station : cl === BLAZING ? C.upFast : C.up, burst };
+  if (P.oil >= G.stats0.maxOil - 0.01 && r > -0.05) return { cls: 'full', arrow: '\u25CF', word: 'Full', line: P.station ? (P.station === 'hearth' ? C.hearth : C.station) : C.full, burst };
+  if (r > 0.05) return { cls: 'up', arrow: '\u25B2', word: 'Refilling', line: P.station ? (P.station === 'hearth' ? C.hearth : C.station) : cl === BLAZING ? C.upFast : C.up, burst };
   if (r < -0.05) return P.inCut ? { cls: 'cut', arrow: '\u25BC', word: 'Draining', line: C.cut, burst } : { cls: 'down', arrow: '\u25BC', word: 'Draining', line: C.down, burst };
   if (P.stationDry) return { cls: 'hold', arrow: '\u25A0', word: 'Holding', line: C.dry, burst };
   return { cls: 'hold', arrow: '\u25A0', word: 'Holding', line: cl >= LIT && P.atCap ? C.cap : C.hold, burst };

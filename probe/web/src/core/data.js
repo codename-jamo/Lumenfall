@@ -643,6 +643,7 @@ export const DATA = {
       up: 'Connected light: trickles back to half',
       upFast: 'Two lights overlap: refilling faster, to 3/4',
       station: 'Station: refilling from its reservoir',
+      hearth: 'The Hearth: refilling \u00B7 it never runs dry',
       dry: 'Station reservoir is dry: wait or try another',
       cap: 'Light only refills to half: find a station',
       full: 'Light holds it \u00B7 stations refill it',
