@@ -5,6 +5,12 @@ import { DATA } from './data.js';
 const TK = DATA.classes.tinkerer.name;   // the 4th class's name lives in one place (data.js)
 export const CHANGELOG = [
   {
+    v: 'v8.8.6', date: '2026-12-21', title: 'Fresh coats',
+    notes: [
+      'Your lamplighters have new bodies: tailored greatcoats with lit double-breasted buttons, turned-up collars, proper boots and gloves. The Keeper wears a trimmed hood and bell cape with a vial bandolier, the Lamplighter a flared stovepipe hat and goggles with a hooked lighting pole, the Arc-wright a layered pauldron and battery pack, and the Tinkerer a work apron under a spool-and-antenna rig.',
+    ],
+  },
+  {
     v: 'v8.8.5', date: '2026-12-21', title: 'The glutton',
     notes: [
       'The Lamp-Eater has a new body: a hulking coal-hided brute with embers cracking through its hide, a cage of bone ribs gripping its glowing core, a split jaw lined with teeth and broken lamp posts grown into its arms. The swallowed lamps on its back still show how much health it has left.',
