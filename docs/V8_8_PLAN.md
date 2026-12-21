@@ -1,5 +1,7 @@
 # v8.8 plan (next update)
 
+**Status: built and merged 2026-12-21** (see `docs/HANDOFF.md`). Gloam rework and Lamp-Eater polish moved to the Blender art work.
+
 ## In
 - **New models** in the game, behind the `newModels` flag (`docs/MODELS_MERGE.md`), then default on once they look right in play.
 - **Kill rule: decided.** Keep "Beam sears" (the beam can finish enemies anywhere). Remove the "Overlap only" option, its

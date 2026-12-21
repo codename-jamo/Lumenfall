@@ -5,6 +5,21 @@ import { DATA } from './data.js';
 const TK = DATA.classes.tinkerer.name;   // the 4th class's name lives in one place (data.js)
 export const CHANGELOG = [
   {
+    v: 'v8.8', date: '2026-12-21', title: 'New faces in the dark',
+    notes: [
+      'New models for every Murk creature and every lamplighter, and each class holds its own lantern. (Add #flags=-newModels to the address to see the old ones.)',
+      'Blazing is back with your lantern: stand in a lamp\'s bright light and your own lantern makes it Blazing. Where two placed lights overlap, oil also refills faster, up to 3/4.',
+      'The Hearth refills you twice as fast. Every station shows how much oil it has left: a column of glowing cells by the door.',
+      'Fog of war: houses appear on the map only once someone has found them.',
+      'Cards say exactly what they do, with the numbers for each level, and whether they help ONLY YOU or the WHOLE TEAM. Your card list is grouped the same way, in the pause menu, on the Tab screen and at the end of a run.',
+      'Co-op: while you are down you watch a teammate (click to switch, V for your own view).',
+      'Difficulty: solo has a little fewer Murk; co-op has a few more, a little tougher, per extra player.',
+      'Music style: Ambient (new default: wind, creaks, drones that swell when danger is near), Full (the old score) or Off. The wind is louder and creepier, and the music no longer goes quiet when the game stutters.',
+      'Fixed Snuffers getting stuck inside houses or pacing between lamps.',
+      'The kill rule option is gone (the beam finishes Murk anywhere, as before). The text on the bottom bar no longer overlaps on smaller screens. New questions in Send feedback.',
+    ],
+  },
+  {
     v: 'v8.7', date: '2026-12-20', title: `The ${TK}`,
     notes: [
       `New class: the ${TK}, the fixer. Cheap repairs: relighting a lamp that was lit earlier tonight costs 10 oil and is 40% faster, restoring an ember is free, and it picks up its own lamps fast.`,

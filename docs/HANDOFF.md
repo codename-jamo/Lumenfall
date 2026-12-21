@@ -6,28 +6,24 @@ Read this after `CLAUDE.md` when starting a new session. Update it when you stop
 - **v8.7 is live**: https://codename-jamo.github.io/Lumenfall/ (gh-pages). The model gallery preview is at `/models/gallery.html` there.
 - Working branch is `lamplighters`. `main` is the dormant Unity project.
 
-## v8.8 in progress (`docs/V8_8_PLAN.md`)
-Four parallel branches, each finished or nearly finished. **Not yet merged into `lamplighters`.**
-
-| Branch | State | What |
-| --- | --- | --- |
-| `agent/cards-ui` | done, pushed | Card wording with real numbers; ONLY YOU / WHOLE TEAM labels; grouped card lists; descriptions in the co-op tray; kill rule removed; HUD overlap at 1280 px fixed; new Send-feedback questions. Golden same. |
-| `agent/models` | done, pushed | v9 models in the game behind `#flags=newModels` (enemies, teammates, first-person lanterns). Flag off = unchanged. Golden same. |
-| `agent/world` | done, pushed | Fog of war for houses on the map; oil gauges at stations; stuck-snuffer fix plus `tests/snuffer.js`; Hearth refill 12 → 24/s; lantern + lamp Blazing; Blazing refills faster. **Golden differs on purpose.** |
-| `agent/coop-audio` | in progress (cloud session) | Spectator view while down; solo easier / co-op harder; Music Full / Ambient / Off; music-gap fix. |
-
-**Merge steps (lead):**
-1. Merge the branches into `lamplighters` one at a time: cards-ui, models, world, coop-audio. Expected conflicts are in `core/data.js`, `main.js`, `net/net.js`, `ui/ui.js`, `index.html`, `style.css`, `README.md`, `tests/run.js` and `tests/coop.js`.
-2. Run `npm test` and `npm run test:coop`.
-3. Re-check balance with the bot. World alone took the bot from 0/12 to 5/12 wins; with "solo easier" on top, the game may now be too easy. The knobs are `light.enemyDamageTaken[2]` and `enemies.lampEater.nonBlazingDamage`.
-4. Run `npm run golden:record` once (gameplay changed on purpose), bump `VERSION` to v8.8, and write the changelog entry.
-5. Run `npm run deploy` (a dry run). Push with `npm run deploy -- --push` **only after the user OKs it**.
+## v8.8: merged into `lamplighters`, not deployed yet
+All four branches are merged: cards-ui, models, world, coop-audio. `VERSION` is v8.8 with a changelog entry, the new
+models are on by default (`#flags=-newModels` turns them off), and the golden baseline was re-recorded.
+`npm test` and `npm run test:coop` pass.
+- **Deploy:** run `npm run deploy` (a dry run), then `npm run deploy -- --push` **only after the user OKs it**. Then update
+  the claude.ai artifact copy.
+- **Balance (bot, seeds 1–3 × 4 classes, solo):** v8.7 won 0/12, average night reached 2.3. v8.8 won 2/12, average
+  night 2.8, with about 65% of the run in Blazing. That is a little easier; let playtests decide. The knobs are
+  `light.enemyDamageTaken[2]` and `enemies.lampEater.nonBlazingDamage`.
+- **Needs human ears:** the Ambient music style (the new default), wind loudness, and whether the creaks read as creaks.
 
 Leftovers noted by the agents:
 - The enemy "gutter" state (`e.gutter`) is now dead code.
 - The Keeper's refusal messages hard-code 6 m and 10 m.
 - A teal cut-off ring shows under a downed teammate.
 - The model CPU cost (`rig.aim` allocations) could be trimmed for phones.
+- Oil Blazing (two placed lights) is not the same as visual Blazing (lantern + lamp); the HUD chip says when the
+  faster refill applies.
 
 ## Next: art in Blender (run on the user's PC; Blender is installed there)
 The cloud session can't reach the PC. Art work happens in a Claude Code session on the PC itself.
@@ -39,7 +35,7 @@ Gallery feedback (issue #18):
 
 First task: **rework the Gloam**, then polish the Lamp-Eater.
 
-Today the models are built in code: `probe/web/src/view/models/enemyModels.js`, `avatarModels.js` and `rig.js`, which merge primitives into one skinned mesh per model. The gallery is `probe/web/gallery.html`. The models branch is `agent/models`; branch from it or from `lamplighters` once it is merged.
+Today the models are built in code: `probe/web/src/view/models/enemyModels.js`, `avatarModels.js` and `rig.js`, which merge primitives into one skinned mesh per model. The gallery is `probe/web/gallery.html`. Branch from `lamplighters`.
 
 Suggested approach for the PC session:
 1. Check Blender from the command line (`blender --version`). Script it headless (`blender -b -P script.py`) to model, render previews (look at them), and export **glTF (.glb)**. glTF loads in three.js now and in Unity or Godot later.
