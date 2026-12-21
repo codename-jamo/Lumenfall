@@ -1,0 +1,8 @@
+#!/bin/sh
+# Quick check before each commit (a few seconds): version matches the changelog, every JS file parses,
+# rules/core keep to the import rule. Only runs when the commit touches probe/.
+# Skip once in an emergency with: git commit --no-verify
+git diff --cached --name-only | grep -q '^probe/' || exit 0
+command -v node >/dev/null 2>&1 || { echo "pre-commit: node not found, skipping the check"; exit 0; }
+root=$(git rev-parse --show-toplevel)
+node "$root/probe/tools/check-version.js" || { echo "pre-commit: fix the problem above, then commit again"; exit 1; }
