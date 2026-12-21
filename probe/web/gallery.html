@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>The Lamplighters: model gallery (v9 rework)</title>
+<title>PTR: The Lamplighters: model gallery (v9 rework)</title>
+<script>/* PTR: its own saves. Every storage key gets a 'ptr:' prefix, so the live game's progress and settings on this site are never read or changed. */(function(){try{var P='ptr:',S=Storage.prototype,g=S.getItem,s=S.setItem,r=S.removeItem;S.getItem=function(k){return g.call(this,P+k)};S.setItem=function(k,v){return s.call(this,P+k,v)};S.removeItem=function(k){return r.call(this,P+k)}}catch(e){}})();</script>
 <script type="importmap">
 { "imports": { "three": "./vendor/three.module.js" } }
 </script>
@@ -25,6 +26,7 @@
 </style>
 </head>
 <body>
+<div id="ptr-banner" style="position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:9999;pointer-events:none;font:bold 11px/1.4 Georgia,serif;letter-spacing:0.16em;color:#ffd9a0;background:rgba(90,30,10,0.82);border:1px solid #c0703a;border-radius:3px;padding:2px 10px">PTR &middot; TEST REALM &middot; SEPARATE SAVES</div>
 <canvas id="c"></canvas>
 <div id="ui">
   <h1>MODEL GALLERY · v9 players &amp; Murk</h1>
@@ -34,7 +36,7 @@
   <div class="row"><b>Light</b><span id="v-light"></span></div>
   <div class="row"><b>Distance</b><span id="v-dist"></span></div>
   <div class="row"><b>Options</b><span id="v-opts"></span></div>
-  <div class="row" style="color:#8f7a55">keys: 1-5 view · ←/→ model · ↑/↓ pose · L light · D distance · F fog · O old/new · E elite · H hp · U hide UI · space pause</div>
+  <div class="row" style="color:#8f7a55">keys: 1-6 view · ←/→ model · ↑/↓ pose · L light · D distance · F fog · O old/new · E elite · H hp · U hide UI · space pause</div>
   <div id="info"></div>
 </div>
 <div id="label"></div>

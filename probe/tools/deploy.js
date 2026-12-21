@@ -1,6 +1,10 @@
 // Publish probe/web to GitHub Pages (the gh-pages branch), with cache-busting stamps on every module URL.
 //
-//   npm run deploy -- [--push] [--skip-tests] [--commit <sha>] [--no-fetch] [--keep-tmp]
+//   npm run deploy -- [--push] [--skip-tests] [--commit <sha>] [--no-fetch] [--keep-tmp] [--ptr]
+//
+// --ptr: the PTR (public test realm, branch `ptr`). The build goes into gh-pages ptr/ only (served at /ptr/); the live
+// game and every other folder stay as they are. data.js must say CHANNEL = 'ptr' for --ptr, and a build that says
+// 'ptr' is refused without it, so a test build can never replace the live game. A live deploy keeps ptr/ (step 7).
 //
 // Without --push it is a dry run: it builds, stamps and boot-checks the build, stages it on a temp checkout of
 // gh-pages and prints the diff stat, but commits and pushes nothing. Steps:
@@ -27,6 +31,7 @@ const opt = (k) => argv.includes(k);
 const val = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : undefined; };
 const PUSH = opt('--push'), SKIP_TESTS = opt('--skip-tests'), NO_FETCH = opt('--no-fetch'), KEEP = opt('--keep-tmp');
 const COMMIT_ARG = val('--commit');
+const PTR = opt('--ptr');
 
 const ROOT = git(['rev-parse', '--show-toplevel'], PROBE).trim();
 const WEB_REL = path.relative(ROOT, path.join(PROBE, 'web')).split(path.sep).join('/');   // "probe/web"
@@ -148,6 +153,11 @@ async function main() {
   if (vp) die(vp);
   const VERSION = vers.version, stamp = `${VERSION}-${short}`;
   console.log(`  ${VERSION} (${vf.data}) matches the newest changelog entry; stamp ?v=${stamp}`);
+  const ch = /export\s+const\s+CHANNEL\s*=\s*['"`]([^'"`]+)['"`]/.exec(show(vf.data));
+  const channel = ch ? ch[1] : 'live';
+  if (PTR && channel !== 'ptr') die(`--ptr, but ${vf.data} says CHANNEL '${channel}': only a PTR build goes to /ptr/.`);
+  if (!PTR && channel === 'ptr') die(`${vf.data} says CHANNEL 'ptr': this is a test build. Deploy it with --ptr (to /ptr/), never over the live game.`);
+  console.log(`  channel: ${channel}${PTR ? ' -> gh-pages ptr/' : ''}`);
 
   step(SKIP_TESTS ? 'Tests: skipped (--skip-tests)' : 'Tests: npm test');
   if (!SKIP_TESTS) {
@@ -185,16 +195,26 @@ async function main() {
     else console.log('  (--no-fetch: using the local origin/gh-pages, which may be behind)');
     git(['worktree', 'add', '--detach', pages, 'origin/gh-pages'], ROOT, { stdio: 'pipe' });
     worktreeAdded = true;
-    const top = git(['ls-tree', '--name-only', 'HEAD'], pages).trim().split('\n').filter(Boolean);
-    const buildTop = new Set(fs.readdirSync(build));
-    const kept = top.filter((n) => !buildTop.has(n) && fs.statSync(path.join(pages, n)).isDirectory());
-    const remove = top.filter((n) => !kept.includes(n));
-    if (remove.length) git(['rm', '-rq', '--', ...remove], pages);
-    fs.cpSync(build, pages, { recursive: true });
-    git(['add', '-A'], pages);
+    let kept = [];
+    if (PTR) {
+      // only ptr/ changes; the .nojekyll at the site root already covers it
+      if (fs.existsSync(path.join(pages, 'ptr'))) git(['rm', '-rq', '--', 'ptr'], pages);
+      fs.rmSync(path.join(build, '.nojekyll'), { force: true });
+      fs.cpSync(build, path.join(pages, 'ptr'), { recursive: true });
+      git(['add', '-A', '--', 'ptr'], pages);
+      console.log('  PTR: replacing ptr/ only; the live game is untouched');
+    } else {
+      const top = git(['ls-tree', '--name-only', 'HEAD'], pages).trim().split('\n').filter(Boolean);
+      const buildTop = new Set(fs.readdirSync(build));
+      kept = top.filter((n) => !buildTop.has(n) && fs.statSync(path.join(pages, n)).isDirectory());
+      const remove = top.filter((n) => !kept.includes(n));
+      if (remove.length) git(['rm', '-rq', '--', ...remove], pages);
+      fs.cpSync(build, pages, { recursive: true });
+      git(['add', '-A'], pages);
+    }
     if (kept.length) console.log(`  kept preview folders not in the build: ${kept.join(', ')}`);
     const stat = git(['diff', '--cached', '--stat', 'HEAD'], pages).trim();
-    const message = `Deploy ${VERSION} (${short})`;
+    const message = `Deploy ${PTR ? 'PTR ' : ''}${VERSION} (${short})`;
     if (!stat) { console.log('  gh-pages already has exactly this build; nothing to deploy.'); cleanup(); return; }
     console.log(stat.split('\n').map((l) => '  ' + l).join('\n'));
     if (!PUSH) {
@@ -205,7 +225,10 @@ async function main() {
       git(['push', 'origin', 'HEAD:gh-pages'], pages, { stdio: 'inherit' });
       console.log(`\nDeployed ${VERSION} (${short}) to gh-pages.`);
     }
-    console.log(`\nNext:
+    if (PTR) console.log(`\nNext:
+  - The PTR is at https://codename-jamo.github.io/Lumenfall/ptr/ (title screen shows "${VERSION}"; Pages takes a few
+    minutes). No artifact update: the claude.ai copy is the live game only.`);
+    else console.log(`\nNext:
   - Players see "${VERSION}" on the title screen. Pages can take a few minutes to rebuild; the ?v=${stamp} stamps make
     browsers fetch the new modules as soon as they get the new index.html (itself cached up to 10 minutes).
   - Update the claude.ai artifact copy (slug 4eac7240-afab-420f-bc59-8c85c5e1687f) with the changed files:

@@ -16,6 +16,7 @@ import { spawnEnemy } from '../rules/enemies/index.js';
 import { enemyVisual, ensureEnemyMesh } from './enemyView.js';
 import { createPost } from './post.js';
 import { flag } from '../core/flags.js';
+import { createArcBeacon } from './arcBeacon.js';
 
 // ------------------------------------------------------------------ renderer / scene (as main.js)
 const canvas = document.getElementById('c');
@@ -80,10 +81,12 @@ AVATAR_CLASSES.forEach((c, i) => {
   A.arc.visible = false; models.oldAvatars[c] = A;
 });
 const fakeG = { scene, rng: makeRng(9), fx: { puff() {}, sparks() {} }, enemies: [], time: 0, players: [{ cards: [] }], world: null };
+// the Arc Beacon quality test: Blender model, baked PBR maps, three.js standard lighting (not the game's shaders)
+const beacon = createArcBeacon(renderer); scene.add(beacon.root);
 for (const t of ENEMY_TYPES) { const e = spawnEnemy(fakeG, t, ENEMY_X[t], 0); ensureEnemyMesh(fakeG, e); e.rise = 1; models.oldEnemies[t] = e; }
 
 // ------------------------------------------------------------------ view state
-const VIEWS = ['avatars', 'enemies', 'focus', 'coop', 'viewmodel'];
+const VIEWS = ['avatars', 'enemies', 'focus', 'coop', 'viewmodel', 'beacon'];
 const FOCUS = [...AVATAR_CLASSES, ...ENEMY_TYPES];
 const AV_POSES = ['idle', 'walk', 'run', 'jump', 'aim up', 'beam', 'beam down', 'relight', 'hold E', 'revive', 'pickup', 'plant', 'cast', 'low oil', 'shuttered', 'overcharged', 'downed', 'being revived'];
 const EN_POSES = ['idle', 'walk', 'tell', 'attack', 'watch', 'scatter', 'pinned', 'gutter', 'beamed', 'death', 'rise', 'boss: drink', 'boss: roar', 'boss: phase 2'];
@@ -164,6 +167,8 @@ function placeAll(t, dt) {
   const showEn = view === 'enemies' || (fpose && S.focus >= 4);
   const avPose = AV_POSES[S.avPose], enPose = EN_POSES[S.enPose];
   const lights = [];
+  beacon.root.visible = view === 'beacon';
+  if (view === 'beacon') beacon.update(t, camera.position);
   // --- avatars
   AVATAR_CLASSES.forEach((c, i) => {
     const A = models.avatars[c], O = models.oldAvatars[c];
@@ -252,6 +257,7 @@ function setLights(extra) {
   const cp = camera.position;
   push(cp.x, cp.z, S.view === 'viewmodel' ? 3.85 : 2.0, S.view === 'viewmodel' ? 7 : 3.2, 0);
   const L = S.light, wide = S.view === 'enemies' || (S.view === 'focus' && FOCUS[S.focus] === 'lampEater') ? 1.5 : 1;
+  if (S.view === 'beacon' && L < 2) push(0, 0, 4.5, 8.5, 12);   // the beacon's own pool on the street (Lit+ already has the plaza lamps)
   if (L === 1) push(0, -6, 0, 10 * wide, 3);
   if (L >= 2) push(LAMPS[0][0], LAMPS[0][1], 9 * wide, 11 * wide, 12);
   if (L >= 3) push(LAMPS[1][0], LAMPS[1][1], 9 * wide, 11 * wide, 12);
@@ -267,9 +273,10 @@ function placeCamera() {
   if (S.view === 'enemies') { cx = 0; ty = 1.5; }
   if (S.view === 'focus') { const f = FOCUS[S.focus]; ty = f === 'lampEater' ? 2.6 : f === 'snuffer' ? 1.6 : f === 'gloam' ? 1.2 : f === 'wisp' ? 1.0 : 1.0; }
   if (S.view === 'coop') { ty = 0.8; }
-  const a = S.camYaw;
+  if (S.view === 'beacon') ty = S.dist === 3 ? 2.2 : 1.55;
+  const a = S.camYaw + (S.view === 'beacon' ? beaconYaw : 0);
   if (S.view === 'viewmodel') { camera.position.set(0, DATA.player.eyeHeight, 3.5); camera.lookAt(0, 1.1, -10); return; }
-  camera.position.set(cx + Math.sin(a) * d, DATA.player.eyeHeight + (S.view === 'coop' ? 2.5 : 0), cz + Math.cos(a) * d);
+  camera.position.set(cx + Math.sin(a) * d, DATA.player.eyeHeight + (S.view === 'coop' ? 2.5 : 0) + (S.view === 'beacon' && S.dist === 3 ? 0.6 : 0), cz + Math.cos(a) * d);
   camera.lookAt(cx, ty, cz);
 }
 
@@ -309,7 +316,7 @@ function refreshUI() {
 }
 window.addEventListener('keydown', (ev) => {
   const k = ev.key, enemyish = S.view === 'enemies' || (S.view === 'focus' && S.focus >= 4);
-  if (k >= '1' && k <= '5') S.view = VIEWS[+k - 1];
+  if (k >= '1' && k <= '6') S.view = VIEWS[+k - 1];
   else if (k === 'ArrowRight') { S.focus = (S.focus + 1) % FOCUS.length; S.view = 'focus'; }
   else if (k === 'ArrowLeft') { S.focus = (S.focus + FOCUS.length - 1) % FOCUS.length; S.view = 'focus'; }
   else if (k === 'ArrowDown' || k === 'ArrowUp') { const d = k === 'ArrowDown' ? 1 : -1; if (enemyish) S.enPose = (S.enPose + d + EN_POSES.length) % EN_POSES.length; else S.avPose = (S.avPose + d + AV_POSES.length) % AV_POSES.length; }
@@ -326,7 +333,7 @@ window.addEventListener('keydown', (ev) => {
 });
 
 // ------------------------------------------------------------------ loop
-let t = 0, last = performance.now();
+let t = 0, last = performance.now(), beaconYaw = 0.5;
 const fxHalo = [];
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
@@ -335,7 +342,7 @@ function resize() {
 }
 window.addEventListener('resize', resize); resize();
 function frame(dt) {
-  if (!S.paused) t += dt;
+  if (!S.paused) { t += dt; if (S.view === 'beacon' && S.loopT === null) beaconYaw += dt * 0.18; }
   const tt = S.loopT !== null ? S.loopT : t;
   U.uTime.value = tt;
   placeCamera();
@@ -381,7 +388,7 @@ function measureOne(objs) {
   return r;
 }
 window.__gallery = {
-  S, ready: true,
+  S, ready: true, beacon,
   set(o) { Object.assign(S, o); refreshUI(); for (let i = 0; i < (o.warm ?? 30); i++) frame(1 / 60); return label.textContent; },
   frames(n = 1, dt = 1 / 60) { for (let i = 0; i < n; i++) frame(dt); },
   measure() {
@@ -400,6 +407,7 @@ window.__gallery = {
       const O = models.oldEnemies[t]; rows.push({ model: 'OLD ' + t, tris: O.mesh.geometry.attributes.position.count / 3, full: measureOne([O.mesh]) });
     }
     rows.push({ model: 'viewmodel lanterns', tris: vms.map((V) => { let n = 0; V.L.traverse((o) => { if (o.isMesh) n += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; }); V.arm.traverse((o) => { if (o.isMesh) n += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; }); return n; }), meshes: vms.map((V) => { let n = 0; V.L.traverse((o) => { if (o.isMesh) n++; }); V.arm.traverse((o) => { if (o.isMesh) n++; }); return n; }) });
+    rows.push({ model: 'arc beacon (baked PBR test)', tris: beacon.tris });
     return rows;
   },
 };
@@ -418,6 +426,6 @@ fb.addEventListener('click', () => {
     `Page: model gallery`, `View: ${looking}`, `Screen: ${innerWidth}x${innerHeight}`, `User agent: ${navigator.userAgent}`,
     '```', '</details>',
   ].join('\n');
-  const q = new URLSearchParams({ labels: 'feedback', title: `Model gallery feedback: ${looking.split(' · ')[1] || 'models'}`, body });
+  const q = new URLSearchParams({ labels: 'feedback,ptr', title: `PTR model gallery feedback: ${looking.split(' · ')[1] || 'models'}`, body });
   fb.href = 'https://github.com/codename-jamo/Lumenfall/issues/new?' + q.toString();
 });

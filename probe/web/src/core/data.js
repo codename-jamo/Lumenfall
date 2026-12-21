@@ -8,7 +8,10 @@
 // =====================================================================================
 
 // Shown on the title screen, in the pause screen and in feedback reports. Bump on every deploy.
-export const VERSION = 'v8.9.4';
+export const VERSION = 'v8.9.4-ptr.1';
+// PTR (public test realm): a separate build at /ptr/ for testing the grounded-realism look. Own saves (index.html
+// prefixes storage keys), own co-op rooms (idPrefix), feedback labelled 'ptr'. The live game is CHANNEL 'live'.
+export const CHANNEL = 'ptr';
 
 export const DATA = {
   // Light field ------------------------------------------------------------------------
@@ -328,7 +331,7 @@ export const DATA = {
     interpDelay: 0.1,             // s: clients draw Murk and teammates this far in the past (smooth)
     fullStateEvery: 1.0,          // s: lamp / house strings are re-sent at least this often
     maxClientSpeed: 1.6,          // host accepts a client's movement up to sprint speed x this (sanity clamp)
-    idPrefix: 'lamplighters-',
+    idPrefix: 'lamplighters-ptr-',   // PTR rooms never meet live rooms
     codeLength: 5,
     codeAlphabet: 'CDFGHJKMNPQRTVWXY', // no vowels (no words), no B/8, I/1/L, O/0, S/5, Z/2
     joinTimeout: 15,              // s before a join attempt gives up

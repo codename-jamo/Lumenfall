@@ -5,6 +5,14 @@ import { DATA } from './data.js';
 const TK = DATA.classes.tinkerer.name;   // the 4th class's name lives in one place (data.js)
 export const CHANGELOG = [
   {
+    v: 'v8.9.4-ptr.1', date: '2026-12-21', title: 'Test realm opens',
+    notes: [
+      'This is the PTR, the public test realm: a separate copy of the game for trying out a more realistic, grounded look before it reaches the main game. Things here may be rough, slow or change without warning.',
+      'Your progress, settings and co-op rooms here are separate from the main game.',
+      'First test: the Arc Beacon, a detailed model with realistic metal, brass and glass, in the model gallery (view 6).',
+    ],
+  },
+  {
     v: 'v8.9.4', date: '2026-12-21', title: 'Pools of light',
     notes: [
       'Lit ground is warm stone now, not flat yellow: it glows amber toward each light, in pools round lamps, the Hearth and your own feet. Lit, Dim and Dark keep their own brightness and dashed rings.',

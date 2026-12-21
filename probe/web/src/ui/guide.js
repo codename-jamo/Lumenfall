@@ -215,14 +215,14 @@ export function runStats(G) {
   return lines.join('\n');
 }
 export function feedbackUrl(G, maxLen = 6000) {
-  const title = `Lamplighters probe feedback (seed ${G.seed})`;
+  const title = `Lamplighters PTR feedback (seed ${G.seed})`;
   const build = (stats) => {
     const body = [
       '**What happened? Anything confusing, annoying, or really fun?**', '', '', '',
       ...GATES.flatMap((q, i) => [`**${i + 1}. ${q}**`, '', '', '']),
       '<details><summary>Run stats (added automatically)</summary>', '', '```', stats, '```', '</details>',
     ].join('\n');
-    return `${FEEDBACK_URL}?labels=feedback&title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
+    return `${FEEDBACK_URL}?labels=feedback,ptr&title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
   };
   let stats = runStats(G), url = build(stats);
   // trim stats first (user agent, then the end of the block), never the questions
