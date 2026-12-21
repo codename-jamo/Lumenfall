@@ -6,10 +6,71 @@
 <title>The Lamplighters (design probe)</title>
 <meta name="claude:search" content="A first-person gaslamp game prototype. The dark has taken the city: you venture out from the last lit hearth with a lantern, relight street lamps into a chain of light, save houses and burn shadow creatures with your beam while waves of dark smog surge back. Flat amber and teal art. A light-versus-dark action roguelite design probe.">
 <script type="importmap">
-{ "imports": { "three": "./vendor/three.module.js" } }
+{
+  "imports": {
+    "three": "./vendor/three.module.js",
+    "./src/audio/audio.js": "./src/audio/audio.js?v=v8.8-7040d1c",
+    "./src/audio/music.js": "./src/audio/music.js?v=v8.8-7040d1c",
+    "./src/core/changelog.js": "./src/core/changelog.js?v=v8.8-7040d1c",
+    "./src/core/data.js": "./src/core/data.js?v=v8.8-7040d1c",
+    "./src/core/flags.js": "./src/core/flags.js?v=v8.8-7040d1c",
+    "./src/core/math.js": "./src/core/math.js?v=v8.8-7040d1c",
+    "./src/main.js": "./src/main.js?v=v8.8-7040d1c",
+    "./src/net/net.js": "./src/net/net.js?v=v8.8-7040d1c",
+    "./src/qa.js": "./src/qa.js?v=v8.8-7040d1c",
+    "./src/rules/bar.js": "./src/rules/bar.js?v=v8.8-7040d1c",
+    "./src/rules/cards.js": "./src/rules/cards.js?v=v8.8-7040d1c",
+    "./src/rules/chain.js": "./src/rules/chain.js?v=v8.8-7040d1c",
+    "./src/rules/classes/arcwright.js": "./src/rules/classes/arcwright.js?v=v8.8-7040d1c",
+    "./src/rules/classes/index.js": "./src/rules/classes/index.js?v=v8.8-7040d1c",
+    "./src/rules/classes/keeper.js": "./src/rules/classes/keeper.js?v=v8.8-7040d1c",
+    "./src/rules/classes/lamplighter.js": "./src/rules/classes/lamplighter.js?v=v8.8-7040d1c",
+    "./src/rules/classes/tinkerer.js": "./src/rules/classes/tinkerer.js?v=v8.8-7040d1c",
+    "./src/rules/enemies/gloam.js": "./src/rules/enemies/gloam.js?v=v8.8-7040d1c",
+    "./src/rules/enemies/index.js": "./src/rules/enemies/index.js?v=v8.8-7040d1c",
+    "./src/rules/enemies/lampEater.js": "./src/rules/enemies/lampEater.js?v=v8.8-7040d1c",
+    "./src/rules/enemies/snuffer.js": "./src/rules/enemies/snuffer.js?v=v8.8-7040d1c",
+    "./src/rules/enemies/wisp.js": "./src/rules/enemies/wisp.js?v=v8.8-7040d1c",
+    "./src/rules/houses.js": "./src/rules/houses.js?v=v8.8-7040d1c",
+    "./src/rules/lamps.js": "./src/rules/lamps.js?v=v8.8-7040d1c",
+    "./src/rules/light.js": "./src/rules/light.js?v=v8.8-7040d1c",
+    "./src/rules/meta.js": "./src/rules/meta.js?v=v8.8-7040d1c",
+    "./src/rules/nav.js": "./src/rules/nav.js?v=v8.8-7040d1c",
+    "./src/rules/player.js": "./src/rules/player.js?v=v8.8-7040d1c",
+    "./src/rules/run.js": "./src/rules/run.js?v=v8.8-7040d1c",
+    "./src/rules/stations.js": "./src/rules/stations.js?v=v8.8-7040d1c",
+    "./src/rules/surge.js": "./src/rules/surge.js?v=v8.8-7040d1c",
+    "./src/rules/tutorial.js": "./src/rules/tutorial.js?v=v8.8-7040d1c",
+    "./src/rules/world.js": "./src/rules/world.js?v=v8.8-7040d1c",
+    "./src/ui/guide.js": "./src/ui/guide.js?v=v8.8-7040d1c",
+    "./src/ui/hud82.js": "./src/ui/hud82.js?v=v8.8-7040d1c",
+    "./src/ui/input.js": "./src/ui/input.js?v=v8.8-7040d1c",
+    "./src/ui/ui.js": "./src/ui/ui.js?v=v8.8-7040d1c",
+    "./src/view/avatars.js": "./src/view/avatars.js?v=v8.8-7040d1c",
+    "./src/view/barView.js": "./src/view/barView.js?v=v8.8-7040d1c",
+    "./src/view/chainView.js": "./src/view/chainView.js?v=v8.8-7040d1c",
+    "./src/view/enemyView.js": "./src/view/enemyView.js?v=v8.8-7040d1c",
+    "./src/view/fx.js": "./src/view/fx.js?v=v8.8-7040d1c",
+    "./src/view/gallery.js": "./src/view/gallery.js?v=v8.8-7040d1c",
+    "./src/view/geom.js": "./src/view/geom.js?v=v8.8-7040d1c",
+    "./src/view/houseModels.js": "./src/view/houseModels.js?v=v8.8-7040d1c",
+    "./src/view/lampView.js": "./src/view/lampView.js?v=v8.8-7040d1c",
+    "./src/view/models/avatarModels.js": "./src/view/models/avatarModels.js?v=v8.8-7040d1c",
+    "./src/view/models/enemyModels.js": "./src/view/models/enemyModels.js?v=v8.8-7040d1c",
+    "./src/view/models/rig.js": "./src/view/models/rig.js?v=v8.8-7040d1c",
+    "./src/view/props.js": "./src/view/props.js?v=v8.8-7040d1c",
+    "./src/view/shaders.js": "./src/view/shaders.js?v=v8.8-7040d1c",
+    "./src/view/skyline.js": "./src/view/skyline.js?v=v8.8-7040d1c",
+    "./src/view/spectate.js": "./src/view/spectate.js?v=v8.8-7040d1c",
+    "./src/view/surgeView.js": "./src/view/surgeView.js?v=v8.8-7040d1c",
+    "./src/view/tinkerView.js": "./src/view/tinkerView.js?v=v8.8-7040d1c",
+    "./src/view/viewmodel.js": "./src/view/viewmodel.js?v=v8.8-7040d1c",
+    "./src/view/worldView.js": "./src/view/worldView.js?v=v8.8-7040d1c"
+  }
+}
 </script>
 <link rel="icon" href="./icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./style.css?v=v8.8-7040d1c">
 </head>
 <body>
 <canvas id="c"></canvas>
@@ -71,9 +132,9 @@
      chain of light, save the households in the dark, and carry the chain to the great beacon. Three nights. The Murk surges back.</p>
   <div class="opts">
     <span>Seed</span><span><input type="text" id="seed" maxlength="12"> <button class="btn ghost" id="reseed">New</button></span>
-    <span>Kill rule</span><span class="seg" id="killrule"><button data-v="beam" class="on">Beam sears</button><button data-v="overlap">Overlap only</button></span>
     <span>Volume</span><span><input type="range" id="vol-title" class="vol" min="0" max="1" step="0.05" value="0.8" aria-label="Volume"></span>
     <span>Music</span><span><input type="range" id="mus-title" class="musvol" min="0" max="1" step="0.05" value="0.6" aria-label="Music volume"></span>
+    <span>Music style</span><span class="seg musmode" id="musmode-title" title="Full: the score. Ambient: no melody, only wind, creaks and drones that swell with danger. Off: no music."><button data-v="full">Full</button><button data-v="ambient" class="on">Ambient</button><button data-v="off">Off</button></span>
   </div>
   <div class="classpick" id="cp-title"></div>
   <button class="btn" id="start">Play solo</button>
@@ -107,10 +168,10 @@
   <div id="fieldguide"></div>
   <div id="pause-team" class="hidden"></div>
   <div class="opts">
-    <span>Kill rule</span><span class="seg" id="killrule2"><button data-v="beam">Beam sears</button><button data-v="overlap">Overlap only</button></span>
     <span>Look speed</span><span><input type="range" id="sens" min="0.3" max="2.5" step="0.1" value="1"></span>
     <span>Volume</span><span><input type="range" id="vol" class="vol" min="0" max="1" step="0.05" value="0.8"></span>
     <span>Music</span><span><input type="range" id="mus" class="musvol" min="0" max="1" step="0.05" value="0.6" aria-label="Music volume"></span>
+    <span>Music style</span><span class="seg musmode" id="musmode-pause" title="Full: the score. Ambient: no melody, only wind, creaks and drones that swell with danger. Off: no music."><button data-v="full">Full</button><button data-v="ambient" class="on">Ambient</button><button data-v="off">Off</button></span>
     <span>Map turns with you</span><span class="seg" id="maprot"><button data-v="off" class="on">Off</button><button data-v="on">On</button></span>
   </div>
   <div class="row"><button class="btn" id="resume">Resume</button>
@@ -137,6 +198,7 @@
   <div id="end-families"></div>
   <div id="end-news"></div>
   <div class="stats" id="end-stats"></div>
+  <div id="end-cards"></div>
   <div class="seedline"><span id="end-seed"></span> <button class="btn ghost mini" id="copy-seed">Copy seed</button> <span id="copy-note" class="small"></span></div>
   <div>
     <button class="btn" id="again">Run again (new seed)</button>
@@ -163,7 +225,8 @@
   <div id="coop-players"></div>
   <div class="classpick" id="cp-coop"></div>
   <div class="opts"><span>Volume</span><span><input type="range" id="vol-coop" class="vol" min="0" max="1" step="0.05" value="0.8" aria-label="Volume"></span>
-    <span>Music</span><span><input type="range" id="mus-coop" class="musvol" min="0" max="1" step="0.05" value="0.6" aria-label="Music volume"></span></div>
+    <span>Music</span><span><input type="range" id="mus-coop" class="musvol" min="0" max="1" step="0.05" value="0.6" aria-label="Music volume"></span>
+    <span>Music style</span><span class="seg musmode" id="musmode-coop" title="Full: the score. Ambient: no melody, only wind, creaks and drones that swell with danger. Off: no music."><button data-v="full">Full</button><button data-v="ambient" class="on">Ambient</button><button data-v="off">Off</button></span></div>
   <div><button class="btn hidden" id="coop-start" type="button">Start the night</button> <button class="btn ghost" id="coop-back" type="button">Back</button></div>
   <p class="small coop-note">The host&rsquo;s browser runs the night; you connect to each other directly (peer-to-peer). Each of you carries your own lamps;
     the chain is shared. At 0 oil you gutter: a teammate holds E on you to revive you. Some networks block direct connections:
@@ -197,6 +260,6 @@
   </div>
 </div>
 
-<script type="module" src="./src/main.js"></script>
+<script type="module" src="./src/main.js?v=v8.8-7040d1c"></script>
 </body>
 </html>
