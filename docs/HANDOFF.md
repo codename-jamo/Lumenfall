@@ -6,12 +6,11 @@ Read this after `CLAUDE.md` when starting a new session. Update it when you stop
 - **v8.7 is live**: https://codename-jamo.github.io/Lumenfall/ (gh-pages). The model gallery preview is at `/models/gallery.html` there.
 - Working branch is `lamplighters`. `main` is the dormant Unity project.
 
-## v8.8: merged into `lamplighters`, not deployed yet
+## v8.8: live (deployed 2026-12-21, gh-pages and the claude.ai copy)
 All four branches are merged: cards-ui, models, world, coop-audio. `VERSION` is v8.8 with a changelog entry, the new
 models are on by default (`#flags=-newModels` turns them off), and the golden baseline was re-recorded.
 `npm test` and `npm run test:coop` pass.
-- **Deploy:** run `npm run deploy` (a dry run), then `npm run deploy -- --push` **only after the user OKs it**. Then update
-  the claude.ai artifact copy.
+- **Deployed** with `npm run deploy -- --push` after the user OK'd it; the claude.ai copy was updated (all files replaced for the new layout).
 - **Balance (bot, seeds 1–3 × 4 classes, solo):** v8.7 won 0/12, average night reached 2.3. v8.8 won 2/12, average
   night 2.8, with about 65% of the run in Blazing. That is a little easier; let playtests decide. The knobs are
   `light.enemyDamageTaken[2]` and `enemies.lampEater.nonBlazingDamage`.
