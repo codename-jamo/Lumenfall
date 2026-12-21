@@ -313,12 +313,12 @@ export function updatePlayer(G, dt, input) {
             removeLamp(G, lamp, 'quiet');
             P.lamps = Math.max(P.lamps, Math.min(st.maxLamps + 1, P.lamps + 1));
             G.fx.sparks(lamp.x, 2.4, lamp.z, 10, true, 2);
-            G.audio.lampPickup && G.audio.lampPickup();
+            G.audio.playAt('lampPickup', lamp.x, lamp.z);
             G.stats.lampsPickedUp = (G.stats.lampsPickedUp || 0) + 1;
             // Salvage (Tinkerer): oil back; level 3 leaves a free Snap Trap where it stood
             const so = pnum(P, 'salvage', 'oil');
             if (so) { P.oil = Math.min(st.maxOil, P.oil + so); G.ui.pulseOil && G.ui.pulseOil(); }
-            if (lv(P, 'salvage') >= 3) { placeTrap(G, P, lamp.x, lamp.z, Math.max(1, lv(P, 'snap_trap'))); G.audio.ratchet && G.audio.ratchet(lamp.x, lamp.z, 2); }
+            if (lv(P, 'salvage') >= 3) { placeTrap(G, P, lamp.x, lamp.z, Math.max(1, lv(P, 'snap_trap'))); G.audio.ratchet && G.audio.playAt('ratchet', lamp.x, lamp.z, lamp.x, lamp.z, 2); }
             G.ui.toast(`Lamp picked up (${P.lamps} carried)${so ? ` \u00B7 Salvage +${so} oil` : ''}`, 'good');
           }
         }

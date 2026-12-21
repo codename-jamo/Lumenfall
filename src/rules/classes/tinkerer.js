@@ -71,7 +71,7 @@ function springTrap(G, t, e) {
   pinEnemy(G, e, secs, O, t.l >= 3);
   G.damageEnemy(e, num('snap_trap', 'dmg', t.l), 'trap');
   removeTrap(G, t, 'sprung');
-  G.audio.springThunk && G.audio.springThunk(t.x, t.z);
+  G.audio.springThunk && G.audio.playAt('springThunk', t.x, t.z, t.x, t.z);
   fxEvent(G, 'sparks', t.x, 0.4, t.z, 14, true, 3);
   fxEvent(G, 'ring', t.x, t.z, 0.9, COPPER[0], COPPER[1], COPPER[2]);
 }
@@ -114,7 +114,7 @@ export function burstDecoy(G, d, why = 'snuffed') {
   fxEvent(G, 'burst', d.x, d.z, R);
   fxEvent(G, 'sparks', d.x, 1.2, d.z, 30, true, 6);
   fxEvent(G, 'addShake', 0.2);
-  G.audio.decoyBurst && G.audio.decoyBurst(d.x, d.z);
+  G.audio.decoyBurst && G.audio.playAt('decoyBurst', d.x, d.z, d.x, d.z);
   G.stats.decoyBursts = (G.stats.decoyBursts || 0) + 1;
   if (why === 'boss') G.ui.toast('The Lamp-Eater lunged at the decoy: no lamp to drink', 'good');
   return n;
@@ -199,7 +199,7 @@ export function updateTinker(G, dt) {
     if (t > tr.until) { removeTrap(G, tr, 'expired'); continue; }
     const was = tr.power;
     tr.power = trapPower(G, tr.x, tr.z);
-    if (tr.power && !was) G.audio.ratchet && G.audio.ratchet(tr.x, tr.z, 2);   // it just armed: a couple of clicks
+    if (tr.power && !was) G.audio.ratchet && G.audio.playAt('ratchet', tr.x, tr.z, tr.x, tr.z, 2);   // it just armed: a couple of clicks
     if (!tr.power) continue;
     for (const e of G.enemies) {
       if (e.dead || e.rise < 1 || e.type === 'lampEater' || e.pinUntil > t) continue;
@@ -234,7 +234,7 @@ export function updateTinker(G, dt) {
       e.spliceT = t + A().spliceShockEvery;
       G.damageEnemy(e, A().spliceShock, 'splice');
       fxEvent(G, 'sparks', e.x, 1.2, e.z, 8, true, 3);
-      G.audio.tripZap && G.audio.tripZap(e.x, e.z);
+      G.audio.tripZap && G.audio.playAt('tripZap', e.x, e.z, e.x, e.z);
     }
   }
 }
@@ -244,7 +244,7 @@ export function updateTinker(G, dt) {
 export function snap_trap(G, P, l) {
   const [x, z] = aimPoint(G, P, A().trapRange);
   const t = placeTrap(G, P, x, z, l);
-  G.audio.ratchet && G.audio.ratchet(x, z, 3);
+  G.audio.ratchet && G.audio.playAt('ratchet', x, z, x, z, 3);
   if (!t.power) G.ui.hint(DATA.hints.trapCold, 'trapCold');
   return null;
 }
@@ -254,14 +254,14 @@ export function splice(G, P, l) {
   const a = spliceAnchor(G, tgt, R);
   if (!a) return `No connected light within ${R} m of that lamp`;
   makeSplice(G, P, a, tgt, l);
-  G.audio.splice && G.audio.splice(tgt.x, tgt.z);
+  G.audio.splice && G.audio.playAt('splice', tgt.x, tgt.z, tgt.x, tgt.z);
   fxEvent(G, 'sparks', tgt.x, 2.6, tgt.z, 14, true, 3);
   return null;
 }
 export function decoy_lamp(G, P, l) {
   const [x, z] = aimPoint(G, P, A().decoyRange);
   const d = throwDecoy(G, P, x, z, l);
-  G.audio.ratchet && G.audio.ratchet(d.x, d.z, 4);
+  G.audio.ratchet && G.audio.playAt('ratchet', d.x, d.z, d.x, d.z, 4);
   fxEvent(G, 'sparks', d.x, 1.2, d.z, 12, true, 3);
   return null;
 }

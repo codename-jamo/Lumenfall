@@ -42,7 +42,7 @@ export function spawnBarEmbers(G, x, z, n, why = '') {
     if (!best) best = { tx: x, tz: z };
     G.barEmbers.push({ id: ++G.barSeq, sx: x, sz: z, tx: best.tx, tz: best.tz, x, z, t: 0, why, seed: rng() * 10 });
   }
-  if (G.audio.emberSpawn) G.audio.emberSpawn(x, z);
+  if (G.audio.emberSpawn) G.audio.playAt('emberSpawn', x, z, x, z);
   G.stats.embersSpawned = (G.stats.embersSpawned || 0) + n;
 }
 

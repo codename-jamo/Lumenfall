@@ -23,7 +23,7 @@ export function updateGloam(G, e, sv) {
       let ang = Math.atan2(dpx, dpz) - e.windYaw; ang = Math.atan2(Math.sin(ang), Math.cos(ang));
       const inWedge = dP < R + P.radius && (Math.abs(ang) < half + Math.atan2(P.radius, Math.max(0.3, dP)) || dP < 0.9);
       if (inWedge) G.hurtPlayer(D.attackDamage, e.x, e.z, 'gloam', P);
-      G.audio.slam(0.5);
+      G.audio.playAt('slam', e.x, e.z, 0.5);
       // the swipe itself: a spray of embers along the arc
       for (let i = 0; i < 12; i++) {
         const a = e.windYaw - half + 2 * half * (i / 11);
@@ -31,7 +31,7 @@ export function updateGloam(G, e, sv) {
       }
     }
   } else if (!bell && !guttering && dP < D.attackRange && e.cd <= 0 && e.rise >= 1) {
-    e.state = 'windup'; e.windEnd = e.t + D.windup; e.windYaw = Math.atan2(dpx, dpz); G.audio.growl();
+    e.state = 'windup'; e.windEnd = e.t + D.windup; e.windYaw = Math.atan2(dpx, dpz); G.audio.playAt('growl', e.x, e.z);
     sfx(G, 'telegraph', 'gloam', D.windup);
   }
 }

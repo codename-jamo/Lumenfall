@@ -21,7 +21,7 @@ export function plantLamp(G, x, z, type = 'lamp', owner = 0, opts = {}) {
   lamp.uid = opts.uid !== undefined ? opts.uid : (G.lampUid = (G.lampUid || 0) + 1);
   G.lamps.push(lamp);
   G.fx.sparks(x, 2.4, z, 14, true, 3);
-  if (!opts.quiet) { G.audio.plant(); G.stats.lampsPlanted++; }
+  if (!opts.quiet) { G.audio.playAt('plant', x, z); G.stats.lampsPlanted++; }
   return lamp;
 }
 
@@ -30,7 +30,7 @@ export function removeLamp(G, lamp, why = 'snuffed') {
   if (G.view && G.view.removeLamp) G.view.removeLamp(G, lamp);
   G.lamps = G.lamps.filter((l) => l !== lamp);
   G.fx.puff(lamp.x, 2.4, lamp.z, 8, 1.2, true);
-  if (why !== 'quiet') G.audio.snuff();
+  if (why !== 'quiet') G.audio.playAt('snuff', lamp.x, lamp.z);
 }
 
 // the glass look of a street lamp: 4 lit, 5 dead, 7 dim-only (relit from embers), 8 embers
@@ -41,7 +41,7 @@ export function relightStreetLamp(G, l) {
   l.lit = true; l.gutterT = 0; l.joined = false; l.connected = undefined; l.ember = false; l.dimOnly = false;
   streetGlass(G, l);
   G.fx.sparks(l.x, 3.4, l.z, 18, true, 3);
-  G.audio.relight();
+  G.audio.playAt('relight', l.x, l.z);
   G.stats.lampsRelit++;
   // v8.2: the first relight of this lamp tonight shakes loose embers for the bar (re-relights give nothing)
   if (!l.barDone) { l.barDone = true; if (G.phase === 'walk' || G.phase === 'stand') spawnBarEmbers(G, l.x, l.z, DATA.bar.embers.street, 'street'); }
@@ -51,7 +51,7 @@ export function snuffStreetLamp(G, l, ember = false) {
   l.lit = false; l.gutterT = 0; l.joined = false; l.connected = undefined; l.cutValue = 0; l.dimOnly = false; l.ember = !!ember;
   streetGlass(G, l);
   G.fx.puff(l.x, 3.5, l.z, 8, 1.2, true);
-  G.audio.snuff();
+  G.audio.playAt('snuff', l.x, l.z);
 }
 // EMBERS (v8): the chain touched an ember lamp: the relink wave brings it back DIM-ONLY (links, no Lit core)
 export function emberRelight(G, l, at) {
@@ -67,7 +67,7 @@ export function restoreStreetLamp(G, l) {
   streetGlass(G, l);
   l.flareAt = G.time;
   G.fx.sparks(l.x, 3.4, l.z, 16, true, 3);
-  G.audio.relight();
+  G.audio.playAt('relight', l.x, l.z);
   G.audio.relinkChime && G.audio.relinkChime(2);
   G.stats.embersRestored = (G.stats.embersRestored || 0) + 1;
 }
@@ -115,12 +115,12 @@ export function updateLamps(G, dt, view = false) {
             const x = lamp.x + (best.x - lamp.x) * t + (G.fx.rng() - 0.5) * j, y = 2.42 + (best.y + 0.8 - 2.42) * t + (G.fx.rng() - 0.5) * j, z = lamp.z + (best.z - lamp.z) * t + (G.fx.rng() - 0.5) * j;
             G.fx.glow.emit(x, y, z, 0, 0, 0, 0.18, 0.75, 0.92, 1, 1, 0.22, 0.05, 0);
           }
-          G.audio.zap();
+          G.audio.playAt('zap', lamp.x, lamp.z);
         } else lamp.zapT = 0.2;
       }
     } else if (lamp.type === 'bell') {
       lamp.ringT -= dt;
-      if (lamp.ringT <= 0) { lamp.ringT = T.ringEvery; G.audio.bellLamp(lamp.x, lamp.z); G.fx.sparks(lamp.x, 2.5, lamp.z, 5, false, 1.5); }
+      if (lamp.ringT <= 0) { lamp.ringT = T.ringEvery; G.audio.playAt('bellLamp', lamp.x, lamp.z, lamp.x, lamp.z); G.fx.sparks(lamp.x, 2.5, lamp.z, 5, false, 1.5); }
     } else if (lamp.type === 'mirror') {
       updateMirror(G, lamp, T, dt);
     } else if (lamp.type === 'furnace') {
@@ -167,7 +167,7 @@ function updateSpring(G, lamp, dt) {
   lamp.puffAt = G.time;
   G.stats.springPuffs = (G.stats.springPuffs || 0) + 1;
   fxEvent(G, 'spring', lamp.x, lamp.z, lamp.litR);   // drawn here and on every client
-  G.audio.steamHiss && G.audio.steamHiss(lamp.x, lamp.z);
+  G.audio.steamHiss && G.audio.playAt('steamHiss', lamp.x, lamp.z, lamp.x, lamp.z);
 }
 // white steam rolling out across the Lit ring (host and client draw the same)
 export function springPuffFx(G, lamp) {
@@ -201,7 +201,7 @@ function updateTripwire(G, lamp, T) {
     }
     G.damageEnemy(e, dmg, 'trip');
     G.fx.sparks(e.x, 0.6, e.z, 10, true, 3);
-    G.audio.tripZap && G.audio.tripZap(e.x, e.z);
+    G.audio.tripZap && G.audio.playAt('tripZap', e.x, e.z, e.x, e.z);
     G.stats.trips = (G.stats.trips || 0) + 1;
   }
 }
@@ -240,7 +240,7 @@ function updateMirror(G, lamp, T, dt) {
     if (G.fx.rng() < dt * 25) G.fx.ember(e.x, ey, e.z, (e.x - lamp.x) / d * 1.5, 1.2, (e.z - lamp.z) / d * 1.5, 1, e.lvl === BLAZING);
   }
   if (G.fx.rng() < dt * 12) G.fx.ember(lamp.x, hy, lamp.z, 0, 0.5, 0, 1.2, true);
-  if (cand.length && typeof G.audio.mirror === 'function') G.audio.mirror(); // self rate-limited
+  if (cand.length) G.audio.playAt('mirror', lamp.x, lamp.z); // self rate-limited
 }
 
 // Builds G.lights (all sources, gameplay); the view hook then uploads the nearest MAXL to the shader.

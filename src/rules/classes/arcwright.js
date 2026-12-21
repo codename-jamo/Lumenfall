@@ -36,7 +36,7 @@ export function doFlash(G, P, l) {
     if (e.state === 'watch') { e.state = 'scatter'; e.scatterEnd = e.t + DATA.watchers.scatterTime; }
     if (e.state === 'tell' || e.state === 'windup') { e.state = 'approach'; e.cd = Math.max(e.cd || 0, 1); }
   }
-  G.audio.flash && G.audio.flash(P.x, P.z);
+  G.audio.flash && G.audio.playAt('flash', P.x, P.z, P.x, P.z);
   fxEvent(G, 'flashOut', P.x, P.z, R);
   fxEvent(G, 'addShake', 0.3);
   G.stats.flashes = (G.stats.flashes || 0) + 1;

@@ -58,7 +58,7 @@ function killEnemy(G, e, source, lvl) {
   G.stats.kills++;
   G.fx.sparks(e.x, e.y + 1, e.z, e.type === 'lampEater' ? 60 : 12, lvl >= LIT, 4);
   G.fx.puff(e.x, e.y + 0.6, e.z, e.type === 'lampEater' ? 30 : 5, e.type === 'lampEater' ? 3 : 1.2, true);
-  G.audio.enemyDie(e.type);
+  G.audio.playAt('enemyDie', e.x, e.z, e.type);
   // fling the corpse away from the lantern (it dissolves while drifting)
   if (source === 'beam' || source === 'burst') {
     const bm = e.lastBeam || G.beam;
@@ -88,7 +88,7 @@ export function doBurst(G, b) {
     if (chain >= 1) G.ui.toast(`CHAIN \u00D7${chain + 1}`, 'good');
   }
   G.fx.addShake(0.25 + 0.1 * Math.min(4, chain));
-  G.audio.burst(chain); // chain index: the audio engineer may pitch it up per link
+  G.audio.playAt('burst', b.x, b.z, chain); // chain index: the audio engineer may pitch it up per link
   G.stats.bursts++;
   G.ui.flash(0.12 + 0.04 * Math.min(3, chain));
   for (const o of G.enemies) {
@@ -164,7 +164,7 @@ function watchStep(G, e, P, dt, dpx, dpz, dP) {
     e.state = 'scatter'; e.scatterEnd = e.t + Wt.scatterTime;
     // a scattered watcher comes back sooner, and nearer to its attack
     e.commitAt = Math.min(e.commitAt, e.watchT + 3 + 5 * e.seed);
-    sfx(G, 'watcherScatter', e.x, e.z);
+    G.audio.playAt('watcherScatter', e.x, e.z, e.x, e.z);
   }
   if (e.state === 'scatter') {
     if (e.t > e.scatterEnd) e.state = 'watch';
@@ -174,7 +174,7 @@ function watchStep(G, e, P, dt, dpx, dpz, dP) {
   if (!P.alive || e.watchT > e.commitAt * (0.35 + 0.65 * oilF)) {
     e.state = 'approach';
     G.stats.watcherCommits = (G.stats.watcherCommits || 0) + 1;
-    sfx(G, 'watcherCommit', e.x, e.z);
+    G.audio.playAt('watcherCommit', e.x, e.z, e.x, e.z);
     return null;
   }
   // hang just outside the ring, keeping roughly its bearing from you (it follows as you walk) with a slow drift
@@ -192,7 +192,7 @@ function watchStep(G, e, P, dt, dpx, dpz, dP) {
   if (dT < 0.5) want = false;
   if (!e.posed && dT < 1.6 && dP < R + 3) {
     e.posed = true;
-    if (dP < 16) { sfx(G, 'watcherCue', e.x, e.z); if (!G.tut) G.ui.caption(DATA.hints.watcher, 'cap:watcher'); }
+    if (dP < 16) { G.audio.playAt('watcherCue', e.x, e.z, e.x, e.z); if (!G.tut) G.ui.caption(DATA.hints.watcher, 'cap:watcher'); }
   }
   return { tx, tz, speed: D.speed * Wt.speed * (dT > 4 ? 1.6 : 1), want };
 }
@@ -260,7 +260,7 @@ export function updateEnemies(G, dt) {
       if (pre === BLAZING && e.critCd <= 0) {
         e.critCd = DATA.beam.critPopCooldown;
         G.fx.sparks(e.x, e.y + 1.2 * e.scale, e.z, 10, true, 5);
-        G.audio.crit();
+        G.audio.playAt('crit', e.x, e.z);
         G.stats.crits++;
         damageEnemy(G, e, DATA.beam.critPop, 'beam');
         if (e.dead) break;
@@ -417,7 +417,7 @@ export function updateEnemies(G, dt) {
     // for the view (view/enemyView.js poses the mesh from these each frame); the hit flash fades here
     e.flash = Math.max(0, e.flash - dt * 4);
     e.mirrored = mirrored; e.guttering = guttering;
-    if (e.beamed && G.time - e.lastHitSnd > 0.12) { e.lastHitSnd = G.time; G.audio.sizzle(e.lvl === BLAZING); }
+    if (e.beamed && G.time - e.lastHitSnd > 0.12) { e.lastHitSnd = G.time; G.audio.playAt('sizzle', e.x, e.z, e.lvl === BLAZING); }
   }
   // a lamp nobody is snuffing recovers
   for (const arr of [G.world.streetLamps, G.lamps]) for (const l of arr) {
