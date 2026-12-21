@@ -5,6 +5,13 @@ import { DATA } from './data.js';
 const TK = DATA.classes.tinkerer.name;   // the 4th class's name lives in one place (data.js)
 export const CHANGELOG = [
   {
+    v: 'v8.9.3', date: '2026-12-21', title: 'Steady hand',
+    notes: [
+      'Your first-person arm is new: a gloved hand closed round the lantern\'s wooden grip, thumb toward you, the forearm coming in from the side in a folded coat sleeve. The lantern\'s glow catches the edges of your glove and sleeve and dims with it as your oil runs low.',
+      'The lantern now hangs turned in your hand so the heat gauge faces you.',
+    ],
+  },
+  {
     v: 'v8.9.2', date: '2026-12-21', title: 'Glow',
     notes: [
       'Light now glows: street lamps, lantern glass, lit windows, the Hearth and your beam bleed soft halos into the night instead of stopping at a hard edge, and the whole picture is graded toward teal shadows and amber light. (Add #flags=-post to the address to see it without.)',
