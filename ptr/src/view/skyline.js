@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { makeRng, hashSeed } from '../core/math.js';
 import { place, merge } from './geom.js';
-import { U } from './shaders.js';
+import { U, legacy } from './shaders.js';
 
 const NOISE = /* glsl */`
 float h12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
@@ -118,7 +118,7 @@ export function buildSkyline(world) {
     }
   });
   const geo = merge(parts).geometry;
-  const mat = new THREE.ShaderMaterial({ uniforms: { uFogCol: U.uFogCol, uTime: U.uTime, uCam: U.uCam }, vertexShader: SKY_VERT, fragmentShader: SKY_FRAG });
+  const mat = new THREE.ShaderMaterial({ uniforms: { uFogCol: U.uFogCol, uTime: U.uTime, uCam: U.uCam }, vertexShader: SKY_VERT, fragmentShader: legacy(SKY_FRAG) });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.renderOrder = -5;
   return mesh;
@@ -146,7 +146,7 @@ export function buildSmog(world) {
   const grp = new THREE.Group();
   for (const [R, y0, h, k] of [[E * 0.5 + 40, 2, 26, 1], [E * 0.5 + 78, 6, 36, -0.7]]) {
     const g = new THREE.CylinderGeometry(R, R, h, 48, 1, true);
-    const m = new THREE.ShaderMaterial({ uniforms: { uTime: U.uTime, uFogCol: U.uFogCol, uK: { value: k } }, vertexShader: SMOG_VERT, fragmentShader: SMOG_FRAG,
+    const m = new THREE.ShaderMaterial({ uniforms: { uTime: U.uTime, uFogCol: U.uFogCol, uK: { value: k } }, vertexShader: SMOG_VERT, fragmentShader: legacy(SMOG_FRAG),
       transparent: true, depthWrite: false, side: THREE.BackSide });
     const mesh = new THREE.Mesh(g, m);
     mesh.position.set(E / 2, y0 + h / 2, E / 2);
@@ -213,7 +213,7 @@ export function buildSmoke(world, anchors) {
   g.setAttribute('aP', new THREE.BufferAttribute(prm, 4));
   const mat = new THREE.ShaderMaterial({
     uniforms: { uTime: U.uTime, uFogCol: U.uFogCol, uPx: { value: 400 }, uWind: { value: new THREE.Vector2(0.55, 0.3) } },
-    vertexShader: SMOKE_VERT, fragmentShader: SMOKE_FRAG,
+    vertexShader: SMOKE_VERT, fragmentShader: legacy(SMOKE_FRAG),
   });
   const pts = new THREE.Points(g, mat);
   pts.frustumCulled = false;

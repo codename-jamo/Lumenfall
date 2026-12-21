@@ -9,7 +9,7 @@
 // Also: viewmodelLantern(cls) — the per-class first-person lantern, gloved fist, sleeve and cuff (MeshBasicMaterial, like player.js).
 import * as THREE from 'three';
 import { DATA } from '../../core/data.js';
-import { allyMaterial, allyBeamMaterial, decalMaterial } from '../shaders.js';
+import { allyMaterial, allyBeamMaterial, decalMaterial, legacy } from '../shaders.js';
 import { RigBuilder, Pose, clamp01, smooth01, approach } from './rig.js';
 import { radialTexture } from '../geom.js';
 import AVATAR_MESH from './avatarMesh.js';
@@ -444,7 +444,7 @@ function vmRimMaterial(k) {
         vP = w.xyz; vN = normalize(mat3(modelMatrix) * normal);
         gl_Position = projectionMatrix * viewMatrix * w;
       }`,
-    fragmentShader: /* glsl */`
+    fragmentShader: legacy(/* glsl */`
       uniform vec3 uLamp; uniform vec3 uRim; uniform float uK;
       varying vec3 vC; varying vec3 vN; varying vec3 vP;
       void main() {
@@ -455,7 +455,7 @@ function vmRimMaterial(k) {
         float att = 1.0 / (1.0 + d * d * 30.0);
         vec3 warm = uRim * vec3(1.0, 0.78, 0.5);
         gl_FragColor = vec4(vC + warm * uK * att * (face * 0.45 + face * fres * 1.6), 1.0);
-      }`,
+      }`),
   });
 }
 

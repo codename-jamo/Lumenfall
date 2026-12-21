@@ -39,7 +39,7 @@ import { Spectate } from './view/spectate.js';
 import { updateStations, drawStations } from './rules/stations.js';
 
 import { drawEnemies } from './view/enemyView.js';
-import { createPost } from './view/post.js';
+import { createPost, POST } from './view/post.js';
 import { flag } from './core/flags.js';
 import { initMusic, updateMusic, setMusicVolume, setMusicMode, MUSIC_MODES, MUSIC_MODE_DEFAULT, musicIdle, gameMusicState } from './audio/music.js'; // MUSIC HOOK
 
@@ -48,6 +48,8 @@ const canvas = document.getElementById('c');
 const isCoarse = matchMedia('(pointer: coarse)').matches; // touch UI also switches on at the first touch
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: !isCoarse, powerPreference: 'high-performance' });
 renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+// PTR flag 'pbr': linear light, sRGB-encoded in post.js; moonlight shadows (view/pbrWorld.js)
+if (flag('pbr')) { POST.encode = true; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; }
 let pixelRatio = Math.min(devicePixelRatio, isCoarse ? 1.35 : 1.75);
 renderer.setPixelRatio(pixelRatio);
 renderer.autoClear = false;
@@ -151,7 +153,7 @@ G.emit = (name, data) => { for (const fn of G.listeners[name] || []) { try { fn(
 G.players = [G.player]; G.local = G.player; G.player.beam.P = G.player; G.beam = G.player.beam;
 G.player.cards = G.cards; G.player.unlocked = G.unlockedLamps; G.player.stats0 = G.stats0;
 G.fx = new FX(scene);
-G.worldView = new WorldView(scene);
+G.worldView = new WorldView(scene, renderer);
 G.surge = new Surges();
 G.surgeView = new SurgeView(scene);
 G.view = Object.assign(G.view || {}, { addLamp: addLampMesh, removeLamp: removeLampMesh, uploadLights });   // hooks the rules call (rules/lamps.js)
