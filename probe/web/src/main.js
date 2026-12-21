@@ -35,6 +35,7 @@ import { clampWalkable } from './rules/world.js';
 import { Net, cleanCode } from './net/net.js';
 import { installQA } from './qa.js';
 import { Avatars } from './view/avatars.js';
+import { Spectate } from './view/spectate.js';
 import { updateStations, drawStations } from './rules/stations.js';
 
 import { drawEnemies } from './view/enemyView.js';
@@ -354,6 +355,10 @@ function syncVisuals(dt) {
   const deadDrop = P.alive ? 0 : G.coop ? (P.state === 'out' ? 1.2 : 1.05) * downK : Math.min(1.1, G.phaseT * 0.6);
   camera.position.set(P.x + sx, DATA.player.eyeHeight + (P.y || 0) + bobY + sy - deadDrop, P.z + sz);
   camera.rotation.set(P.pitch + (P.hurtT > 0 ? P.hurtT * 0.08 : 0), P.yaw, P.alive ? 0 : G.coop ? 0.25 * downK : Math.min(0.5, G.phaseT * 0.3));
+  // v8.8 co-op spectator view: guttering / out, the camera can follow a standing teammate (view only)
+  const watch = G.spectate.update(G, dt, specInput());
+  if (watch) G.spectate.pose(G, watch, dt, camera);
+  G.watching = watch;
   if (G.avatars) G.avatars.update(G, dt);
   drawBar(G);
   sky.position.set(P.x, 38, P.z);
@@ -379,11 +384,22 @@ function syncVisuals(dt) {
   G.lightLevelAtPlayer = levelAt(G, P.x, P.z);
 }
 
+// spectator input edges for this frame: click / BEAM = next teammate, V / USE = toggle, movement keys = back to your view
+G.spectate = new Spectate();
+let specPrev = { b: false, u: false }, specKeyV = false;
+function specInput() {
+  const I = G.input, T = I.touch, on = I.enabled;
+  const b = on && !!(I.mouseBeam || T.beam), u = on && I.isTouch && !!T.use;
+  const k = I.keys, moving = on && (k.has('KeyW') || k.has('KeyA') || k.has('KeyS') || k.has('KeyD') || k.has('ArrowUp') || k.has('ArrowDown') || Math.hypot(T.x, T.y) > 0.3);
+  const ev = { next: (b && !specPrev.b) || G.specQ === 'next', toggle: specKeyV || (u && !specPrev.u) || G.specQ === 'toggle', moving };
+  specPrev = { b, u }; specKeyV = false; G.specQ = null;
+  return ev;
+}
 function render() {
   renderer.info.reset();
   renderer.clear();
   renderer.render(scene, camera);
-  if (G.world && G.phase !== 'title') { renderer.clearDepth(); renderer.render(G.vm.scene, G.vm.cam); }
+  if (G.world && G.phase !== 'title' && !G.watching) { renderer.clearDepth(); renderer.render(G.vm.scene, G.vm.cam); }
 }
 
 function resize() {
@@ -576,6 +592,7 @@ G.input.onLockChange = (locked) => {
 G.input.onKey = (code) => {
   if (code === 'KeyH') G.ui.cycleHud();
   if (code === 'KeyM') G.ui.mapBig = !G.ui.mapBig;
+  if (code === 'KeyV' && G.input.enabled) specKeyV = true;
   if ((code === 'Escape' || code === 'KeyP') && G.input.enabled && (G.input.noLock || !G.input.locked)) pause();
 };
 

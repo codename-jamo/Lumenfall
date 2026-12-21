@@ -1,6 +1,6 @@
 // Co-op: a host and a client in two browsers over a local PeerJS signaling server (no internet needed).
 // Checks: lobby class choice (one class per player), the run starts on both, the shared ember bar, card offers that
-// don't overlap, a client's ability shows on the host, a client's jump shows on the host, no page errors.
+// don't overlap, a client's ability shows on the host, a client's jump shows on the host, a guttering client's spectator camera follows the host (v8.8), no page errors.
 const { PeerServer } = require('peer');
 const { newPage, assert } = require('./lib');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -69,6 +69,16 @@ exports.run = async ({ browser, url, log }) => {
     await C.evaluate(() => __game.hold(null));
     assert(maxY > 0.2, `client jump not seen on the host (max y ${maxY})`);
     log(`offers ok, flare seen, jump ${maxY.toFixed(2)} m`);
+    // v8.8 spectator view: a guttering client's camera follows the standing host (behind them, a few metres off)
+    await H.evaluate(() => __game.setPlayerOil(1, 0));
+    await C.waitForFunction(() => __game.spectate().watching === 0, null, { timeout: 20000 });
+    await sleep(600);
+    const sp = await C.evaluate(() => __game.spectate()), hp = await H.evaluate(() => __game.players().find((p) => p.id === 0));
+    const camD = Math.hypot(sp.camX - hp.x, sp.camZ - hp.z);
+    assert(camD < 6 && sp.camY > 1.5, `spectating client camera not near the host: ${JSON.stringify(sp)} host ${hp.x.toFixed(1)},${hp.z.toFixed(1)}`);
+    await C.evaluate(() => __game.specKey('toggle')); await sleep(400);
+    assert((await C.evaluate(() => __game.spectate())).watching === null, 'V did not return the client to its own view');
+    log(`spectator: client camera ${camD.toFixed(1)} m from the host, V returns to own view`);
     const errs = [...H.errs.map((e) => 'host ' + e), ...C.errs.map((e) => 'client ' + e)].filter((e) => !/peer|WebSocket|ERR_/i.test(e));
     assert(errs.length === 0, errs.join(' | '));
   } finally {
