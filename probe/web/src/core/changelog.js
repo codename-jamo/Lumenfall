@@ -5,6 +5,12 @@ import { DATA } from './data.js';
 const TK = DATA.classes.tinkerer.name;   // the 4th class's name lives in one place (data.js)
 export const CHANGELOG = [
   {
+    v: 'v8.8.5', date: '2026-12-21', title: 'The glutton',
+    notes: [
+      'The Lamp-Eater has a new body: a hulking coal-hided brute with embers cracking through its hide, a cage of bone ribs gripping its glowing core, a split jaw lined with teeth and broken lamp posts grown into its arms. The swallowed lamps on its back still show how much health it has left.',
+    ],
+  },
+  {
     v: 'v8.8.4', date: '2026-12-21', title: 'The drowned flame',
     notes: [
       'The Wisp has a new body: a cracked skull glowing through a cold flame of smoke, a ragged collar, dripping strands under its jaw and three twisting tails. Its eyes still merge into one bright slit and its tails still fan into a crown just before it lunges.',
