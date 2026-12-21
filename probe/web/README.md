@@ -78,6 +78,8 @@ and asks for capture again on your next click. The game pauses when the window l
   pact). Its gauge above the brazier is one unbroken gold column with light flowing up it under an infinity loop (no
   cells), its ground ring stays full with a bead of light running round it, and its map ring is always full. Anchored
   houses and the beacon keep their reservoirs; Wellspring's reservoir size and refill speed apply to them only.
+- **Houses refill in about a minute** (`DATA.stations.house.recover` 1.67/s, was 1.0): an anchored house's 100-oil
+  reservoir comes back from empty in ~60 s (was 100 s) while nobody draws on it (Wellspring still multiplies it).
 
 ## v8.8: world, map and light (changes on top of v8.7 below)
 
@@ -269,7 +271,7 @@ everywhere. v8 fixes those. Every number is in `src/data.js`.
   0.5). Outside your chain it still drains 2.25/s (1.2/s in cut-off light). Hits still cost oil.
 - **Refill stations** (`src/stations.js`, `DATA.stations`): the **Hearth** and every **anchored house** (a saved house
   your chain has reached). Stand in the station's inner ring (Hearth 3.6 m, doorstep 2.1 m) and you refill 12/s from
-  the station's own **reservoir** (Hearth 150, house 100; recovers 1.5/s and 1.0/s while nobody draws on it; v8.9: the Hearth's is endless). The
+  the station's own **reservoir** (Hearth 150, house 100; recovers 1.5/s and 1.0/s while nobody draws on it; v8.9: the Hearth's is endless, houses 1.67/s). The
   ring on the ground is the reservoir: a bright amber arc that empties clockwise; dry = a teal ring. The Hearth's
   flame and an anchor's doorstep glow burn lower as their reservoir empties. Stations are ringed on the minimap with
   the same arc. In co-op the reservoirs are shared (the host owns them; snapshots carry them).

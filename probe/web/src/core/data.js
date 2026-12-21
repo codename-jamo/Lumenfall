@@ -112,7 +112,8 @@ export const DATA = {
     refillRate: 12,               // oil/s into you while you stand in the ring (from the reservoir)
     hearth: { ring: 6.0, capacity: 150, endless: true, rateMul: 2 },   // ring: m from the brazier's centre. v8.8: the Hearth refills at 2x refillRate (24/s, was 12).
                                   // v8.9: ENDLESS (never runs dry; was a 150 reservoir recovering 1.5/s). capacity only sizes its gauge
-    house: { ring: 2.1, capacity: 100, recover: 1.0 },    // ring: m from the doorstep (where the anchor rings are drawn)
+    house: { ring: 2.1, capacity: 100, recover: 1.67 },   // ring: m from the doorstep (where the anchor rings are drawn).
+                                  // v8.9: recover 1.67/s = empty to full in ~60 s (was 1.0/s = 100 s); Wellspring multiplies it
     beacon: { ring: 2.6, capacity: 120, recover: 2.0 },   // the lit beacon during the stand (while connected), at its hold spot
     minToUse: 1,                  // a reservoir below this is "dry"
     gaugeCell: 20, gaugeRange: 40, // v8.8: the upright oil gauge at each station: one cell per this much oil, drawn within this many m
@@ -654,7 +655,7 @@ export const DATA = {
     chainRules: [
       ['The chain', 'A light is CONNECTED when its ring touches a root (the Hearth or an anchored house) or another connected light.'],
       ['Relighting', 'Costs 20 oil, and light only gives oil back to half: spend it where the chain needs it.'],
-      ['Stations', 'The Hearth and every anchored house refill your oil fast. The Hearth never runs dry; a house\u2019s reservoir (the ring around it, also on the map) refills while nobody draws on it. Saving a house gives +50.'],
+      ['Stations', 'The Hearth and every anchored house refill your oil fast. The Hearth never runs dry; a house\u2019s reservoir (the ring around it, also on the map) refills from empty in about a minute while nobody draws on it. Saving a house gives +50.'],
       ['Embers', 'A cut-off street lamp that burns out keeps embers until dawn. Reconnect to it and it relights DIM (no Lit core); tap E (5 oil) to restore it.'],
       ['Loops', 'Two ways home: one break can\u2019t cut it off. Solid bright links are looped; thin flickering amber ones are bridges: lose one and all past it is cut off.'],
       ['Cut off', 'Flickers teal and dies in 20 s. Relight or plant across the gap and the section catches again in a wave.'],
