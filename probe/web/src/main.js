@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { DATA } from './core/data.js';
 import { U } from './view/shaders.js';
 import { FX } from './view/fx.js';
+import { WorldView } from './view/worldView.js';
 import { Surges } from './rules/surge.js';
 import { SurgeView } from './view/surgeView.js';
 import { Input } from './ui/input.js';
@@ -142,6 +143,7 @@ G.emit = (name, data) => { for (const fn of G.listeners[name] || []) { try { fn(
 G.players = [G.player]; G.local = G.player; G.player.beam.P = G.player; G.beam = G.player.beam;
 G.player.cards = G.cards; G.player.unlocked = G.unlockedLamps; G.player.stats0 = G.stats0;
 G.fx = new FX(scene);
+G.worldView = new WorldView(scene);
 G.surge = new Surges();
 G.surgeView = new SurgeView(scene);
 G.view = Object.assign(G.view || {}, { addLamp: addLampMesh, removeLamp: removeLampMesh, uploadLights });   // hooks the rules call (rules/lamps.js)
