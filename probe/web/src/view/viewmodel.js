@@ -29,6 +29,7 @@ export class Viewmodel {
     this.cuff = cuff;
     const hand = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.04, 0.05), M(0x2a1c12));
     hand.position.set(0.0, 0.008, 0.0); hand.rotation.z = 0.2; g.add(hand);
+    this.armParts = [arm, rim, cuff, hand];   // replaced by the class's modelled fist, sleeve and cuff in setClass()
     // lantern hangs below the hand
     const L = new THREE.Group(); L.position.set(0, -0.06, 0); g.add(L);
     const handle = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.008, 6, 16, Math.PI), brassDark);
@@ -99,11 +100,12 @@ export class Viewmodel {
     // keep the lantern in the bottom-right on tall phone screens
     const portrait = aspect < 1;
     this.base.set(portrait ? 0.075 : 0.22, portrait ? -0.17 : -0.04, portrait ? -0.7 : -0.62);
-    this.root.scale.setScalar(portrait ? 0.5 : 0.6);
+    // v8.9.1: the modelled lanterns are drawn a fifth larger (they carry the detail now)
+    this.root.scale.setScalar((portrait ? 0.5 : 0.6) * (flag('newModels') ? 1.2 : 1));
     this.portrait = portrait;
   }
-  // v9 (flag newModels): the lantern head and cuff of your class (view/models/avatarModels.js viewmodelLantern), rebuilt
-  // when the class changes (the lobby). The arm, halo, oil gauge and beam stay as they are.
+  // v9 (flag newModels): the lantern, gloved fist, sleeve and cuff of your class (view/models/avatarModels.js
+  // viewmodelLantern, modelled in Blender), rebuilt when the class changes (the lobby). The halo, oil gauge and beam stay.
   setClass(cls) {
     if (this.vmCls === cls) return;
     this.vmCls = cls;
@@ -111,11 +113,8 @@ export class Viewmodel {
     const disposeAll = (o) => o.traverse((m) => { if (m.isMesh) { m.geometry.dispose(); m.material.dispose(); } });
     for (const c of [...this.L.children]) if (c !== this.halo) { this.L.remove(c); disposeAll(c); }
     for (const c of [...V.L.children]) this.L.add(c);
-    if (this.cuff) {
-      V.cuff.quaternion.copy(this.cuff.quaternion); V.cuff.position.copy(this.cuff.position);
-      this.cuff.parent.add(V.cuff); this.cuff.parent.remove(this.cuff); disposeAll(this.cuff);
-    }
-    this.cuff = V.cuff;
+    for (const m of this.armParts) { this.root.remove(m); disposeAll(m); }
+    this.root.add(V.arm); this.armParts = [V.arm];
     this.glassMat = V.glassMat; this.flameMat = V.flameMat; this.flame = V.flame; this.needle = V.needle;
     this.halo.position.y = V.haloY;
     this.vmx = V; this.vmMem = {};
