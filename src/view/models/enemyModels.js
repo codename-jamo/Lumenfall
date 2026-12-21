@@ -14,6 +14,7 @@ import { streetLampModel } from '../props.js';
 import WISP_MESH from './wispMesh.js';
 import GLOAM_MESH from './gloamMesh.js';
 import SNUFFER_MESH from './snufferMesh.js';
+import LAMP_EATER_MESH from './lampEaterMesh.js';
 
 
 export const ENEMY_TYPES = ['wisp', 'gloam', 'snuffer', 'lampEater'];
@@ -114,34 +115,9 @@ function lampEater(R, tier) {
     void a;
   }
   const legL = R.bone('legL', pelvis, [-0.72, 1.45, -0.3]), legR = R.bone('legR', pelvis, [0.72, 1.45, -0.3]);
-  // the mass: hunched torso, a hump, a sagging belly
-  R.add(R.ball(1.1, 12, 8), { bone: torso, at: [0, 2.45, 0], s: [1.4, 1.12, 1.1], col: BODY });
-  R.add(R.ball(0.9, 10, 7), { bone: torso, at: [0, 3.25, -0.15], s: [1.7, 0.85, 1.05], col: BODY });
-  R.add(R.ball(0.8, 9, 6), { bone: torso, at: [0, 1.85, 0.45], s: [1.25, 0.9, 1.0], col: BODY2 });
-  // the core in its chest behind cage ribs (amber when it stands in Blazing: vulnerable)
-  R.add(R.ball(0.42, 8, 6), { bone: torso, at: [0, 2.45, 1.12], s: [1, 1, 0.7], col: [1, 1, 1], glow: GLOWC });
-  for (let i = 0; i < 4; i++) R.add(R.torus(0.5, 0.05, 3, 8, Math.PI * 0.85), { bone: torso, at: [0, 2.05 + i * 0.26, 1.08 - Math.abs(i - 1.5) * 0.06], rot: [0, 0, Math.PI * 0.075 + Math.PI], s: [1, 0.55, 1], col: BODY2 });
-  // the head: low and forward, a heavy brow, small eyes, the vertical split jaw (two halves that swing open sideways)
-  R.add(R.ball(0.55, 9, 7), { bone: head, at: [0, 3.4, 1.2], s: [1.15, 0.85, 1.05], col: BODY });
-  R.add(R.box(1.0, 0.16, 0.35), { bone: head, at: [0, 3.66, 1.55], rot: [0.35, 0, 0], col: BODY2 });
-  for (const s of [-1, 1]) R.add(R.ball(0.075, 5, 4), { bone: head, at: [0.26 * s, 3.55, 1.72], s: [1.3, 0.8, 1], col: [1, 1, 1], glow: GLOWC });
-  R.add(R.ball(0.3, 7, 5), { bone: head, at: [0, 3.05, 1.45], col: [1, 1, 1], glow: SLOT(6) });   // the maw's glow, seen when it gapes
-  for (const [s, b] of [[-1, jawL], [1, jawR]]) {
-    R.add(new THREE.SphereGeometry(0.5, 7, 6, s < 0 ? -Math.PI / 2 : Math.PI / 2, Math.PI), { bone: b, at: [0.03 * s, 3.02, 1.55], s: [0.62, 1.25, 1.0], col: BODY });
-    for (let i = 0; i < 4; i++) R.add(R.cone(0.045, 0.2, 3), { bone: b, at: [0.04 * s, 2.6 + i * 0.22, 1.98 - Math.abs(i - 1.5) * 0.12], rot: [0, 0, s * Math.PI / 2], col: [0.36, 0.38, 0.34] });
-  }
-  // massive forelimbs on the knuckles, short legs
-  for (const s of [-1, 1]) {
-    const a = s < 0 ? 'armL' : 'armR';
-    R.add(R.limb([1.3 * s, 3.05, 0.5], [1.75 * s, 1.75, 0.95], 0.45, 0.36, 7), { bone: a, col: BODY });
-    R.add(R.limb([1.75 * s, 1.75, 0.95], [1.72 * s, 0.32, 1.25], 0.36, 0.5, 7), { bone: a, col: BODY });
-    R.add(R.box(0.7, 0.3, 0.55), { bone: a, at: [1.72 * s, 0.2, 1.35], col: BODY2 });
-    for (let i = 0; i < 3; i++) R.add(R.cone(0.07, 0.5, 4), { bone: a, at: [(1.72 + (i - 1) * 0.2) * s, 0.12, 1.75], rot: [Math.PI / 2 + 0.3, 0, 0], col: BODY2 });
-  }
-  for (const [s, b] of [[-1, legL], [1, legR]]) {
-    R.add(R.limb([0.72 * s, 1.5, -0.3], [0.8 * s, 0.12, -0.2], 0.45, 0.34, 7), { bone: b, col: BODY });
-    R.add(R.box(0.6, 0.2, 0.75), { bone: b, at: [0.8 * s, 0.1, 0.0], col: BODY2 });
-  }
+  // the mass, core and rib cage, ember cracks, skull, split jaw with teeth, forelimbs and legs: modelled in Blender
+  // (probe/tools/models/blender/lampEater.py). The quills below stay here: they are the world's own street-lamp prop.
+  R.baked(LAMP_EATER_MESH);
   // the quills: six crooked, swallowed street-lamp posts on its spine (props.js streetLampModel at 0.6); the glass heads
   // are its health and phase readout (glow slots 0..5)
   QUILLS.forEach((q, k) => {
