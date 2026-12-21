@@ -276,6 +276,16 @@ body.touch #oilspent { bottom: auto; top: 180px; left: 12px; }
 #downed small { display: block; font-size: 14px; color: #d6fbf5; margin-top: 4px; }
 #downed .bar { width: 220px; height: 6px; margin: 8px auto 0; background: rgba(0,0,0,0.5); border: 1px solid rgba(143,247,228,0.5); }
 #downed .bar .fill { height: 100%; background: #ffcf7a; }
+/* v8.8 co-op spectator view: who you watch + how to switch at the top (under the ember bar), your guttering timer under it */
+#spectate { position: fixed; left: 50%; top: 112px; transform: translateX(-50%); text-align: center; pointer-events: none; z-index: 3; text-shadow: 0 2px 6px #000; }
+#spectate .sp-w { font-family: "Cinzel", Georgia, serif; font-size: 18px; letter-spacing: 0.16em; color: #d6fbf5; }
+#spectate .sp-w b { font-weight: 700; }
+#spectate .sp-k { font-size: 13px; color: #bff8f0; margin-top: 3px; letter-spacing: 0.04em; }
+#spectate:not(.watching) { top: auto; bottom: 26%; }
+body.spectating #downed { top: 166px; }
+body.spectating #downed b { font-size: 18px; }
+body.spectating #downed small { display: none; }
+body.spectating #crosshair { display: none; }
 .matemark { position: fixed; left: 0; top: 0; pointer-events: none; width: 0; height: 0; z-index: 3; }
 .matemark .arr { position: absolute; left: -14px; top: -14px; width: 28px; height: 28px; text-align: center; font-size: 24px; line-height: 28px; color: #8ff7e4; text-shadow: 0 0 8px #2f6e66, 0 0 2px #000; animation: surgepulse 0.5s infinite alternate; }
 .matemark .lbl { position: absolute; left: -90px; top: 16px; width: 180px; text-align: center; font-size: 12px; letter-spacing: 0.1em; color: #bff8f0; text-shadow: 0 1px 3px #000; }

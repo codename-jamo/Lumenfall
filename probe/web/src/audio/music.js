@@ -6,6 +6,8 @@
 //                                          verb: optional ConvolverNode to share; audio: the Audio instance (ducking hook).
 //   updateMusic(state, dt)                 state from gameMusicState(G, audio) (or any object with the same fields)
 //   setMusicVolume(v)                      0..1, works before init (remembered)
+//   setMusicMode(m)                        v8.8: 'full' (the score) | 'ambient' (no melody: drones, creaks, the Murk's
+//                                          breath, swelling with danger and surges) | 'off'. Works before init.
 //   stinger(name)                          'beacon' | 'lose' | 'dawn' | 'victory' | 'surgeEnd'
 //   duckMusic(depth, holdSeconds)          pull the score down under a gameplay cue (also driven by audio cue names)
 //   musicInfo()                            QA: mode, layer levels, voices
@@ -23,7 +25,8 @@
 // with reclaimed ground and the night number.
 
 const AMB = { warmUp: 20, warmDown: 28, dread: 9 }; // v8.4 ambient pacing (seconds)
-const LOOK = 0.25;           // s scheduled ahead
+const LOOK = 0.25;           // s scheduled ahead (at least: see lookAhead())
+const LOOK_MAX = 1.6;        // v8.8: slow or stalled frames stretch the look-ahead up to this (no gaps between calls)
 const MAX_VOICES = 44;
 const VOL_DEFAULT = 0.6;
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
@@ -52,6 +55,9 @@ const DAWN_PROG = ['Cmaj9', 'Fmaj7', 'Am7', 'Gsus', 'C'];
 const STAND_PROG = ['Am7', 'Fmaj7', 'G6', 'Am7', 'Dm9', 'G6'];   // one per beacon bell (A B C D E G)
 
 let volWanted = VOL_DEFAULT;
+export const MUSIC_MODES = ['full', 'ambient', 'off'];
+export const MUSIC_MODE_DEFAULT = 'ambient';   // v8.8: testers asked for ambience over melody; Full is one click away
+let modeWanted = MUSIC_MODE_DEFAULT;
 let M = null;          // the live music state (null until initMusic)
 let failed = false;
 
@@ -64,9 +70,15 @@ function makeRng(seed) {
 export function setMusicVolume(v) {
   v = Number(v); if (!Number.isFinite(v)) return;
   volWanted = clamp01(v);
-  if (M) M.vol.gain.setTargetAtTime(volWanted, M.ctx.currentTime, 0.05);
+  if (M) M.vol.gain.setTargetAtTime(modeWanted === 'off' ? 0 : volWanted, M.ctx.currentTime, 0.05);
 }
 export function getMusicVolume() { return volWanted; }
+export function setMusicMode(m) {
+  if (!MUSIC_MODES.includes(m)) return;
+  modeWanted = m;
+  if (M) { M.vol.gain.setTargetAtTime(m === 'off' ? 0 : volWanted, M.ctx.currentTime, 0.3); M.mode = ''; }   // re-enter the mode: drop queued phrases
+}
+export function getMusicMode() { return modeWanted; }
 
 export function initMusic(ctx, bus, opts = {}) {
   if (failed || !ctx || !bus) return;
@@ -76,7 +88,7 @@ export function initMusic(ctx, bus, opts = {}) {
 
 function build(ctx, bus, opts) {
   const g = (v, to) => { const n = ctx.createGain(); n.gain.value = v; if (to) n.connect(to); return n; };
-  const vol = g(volWanted, bus);
+  const vol = g(modeWanted === 'off' ? 0 : volWanted, bus);
   if (opts.verb) { const s = g(0.35, opts.verb); vol.connect(s); }
   const duck = g(1, vol);
   const gate = g(0, duck);
@@ -91,7 +103,9 @@ function build(ctx, bus, opts) {
   const echoIn = g(1, echo);
   const lay = {
     drone: g(0, mix), pad: g(0), keys: g(0, mix), glass: g(0, mix), bell: g(0), perc: g(0, mix), pluck: g(0, mix),
+    amb: g(0, mix), dread: g(0, mix),   // v8.8 Ambient: one-shot creaks / knocks / breath, and the low dread cluster
   };
+  lay.amb.connect(echoIn);
   lay.keys.connect(echoIn); const glassEcho = g(0.5, echoIn); lay.glass.connect(glassEcho);
   const padLP = ctx.createBiquadFilter(); padLP.type = 'lowpass'; padLP.frequency.value = 900; padLP.Q.value = 0.5;
   lay.pad.connect(padLP); padLP.connect(mix);
@@ -110,12 +124,24 @@ function build(ctx, bus, opts) {
   const droneWob = [lfo(0.07, 3, drone[0].o.detune), lfo(0.053, 3, drone[1].o.detune)];
   lfo(0.031, 120, droneLP.frequency);
 
+  // v8.8 Ambient: the dread cluster, A2 against Bb2 (a slow, sick beat) and a tritone, bowed through a drifting band so it
+  // carries on small speakers; it swells with danger and surges
+  const dreadBP = ctx.createBiquadFilter(); dreadBP.type = 'bandpass'; dreadBP.frequency.value = 420; dreadBP.Q.value = 1.1; dreadBP.connect(lay.dread);
+  const dreadO = [];
+  for (const [type, f, amp] of [['sawtooth', 110, 0.07], ['sawtooth', 116.54, 0.055], ['triangle', 155.56, 0.05], ['sine', 220.6, 0.03]]) {
+    const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; const a = g(amp, dreadBP); o.connect(a); o.start(); dreadO.push(o);
+  }
+  lfo(0.023, 160, dreadBP.frequency); lfo(0.09, 6, dreadO[0].detune); lfo(0.061, 9, dreadO[1].detune);
+  const dreadTrem = g(0, lay.dread.gain); // a slow breathing tremolo on the cluster (depth set per frame)
+  const tremSrc = ctx.createOscillator(); tremSrc.frequency.value = 0.13; tremSrc.connect(dreadTrem); tremSrc.start();
+
   // short noise for felt mallets / toms
   const nb = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.5), ctx.sampleRate);
   { const d = nb.getChannelData(0); const r = makeRng(7); for (let i = 0; i < d.length; i++) d[i] = r() * 2 - 1; }
 
   const m = {
-    ctx, bus, vol, duck, gate, sting, mix, lay, padLP, bellLP, droneLP, drone, droneWob, noise: nb,
+    ctx, bus, vol, duck, gate, sting, mix, lay, padLP, bellLP, droneLP, drone, droneWob, noise: nb, dreadBP, dreadTrem,
+    creakT: 0, knockT: 0, breathT: 0, ambBellT: 0,
     ends: [], queue: [], rng: makeRng(1), seed: -1, night: -1,
     mode: '', prevPhase: '', modeT: 0, lastT: ctx.currentTime,
     w: 0.5, dread: 0.5, bright: 0.3, chord: 'Am7', chordEnd: 0, chordStep: 0,
@@ -154,10 +180,11 @@ export function duckMusic(depth = 0.5, hold = 0.8) {
 }
 
 // ---------------------------------------------------------------- voices
-function voice(end) {
+function voice(end, prio = 0) {
   const t = M.ctx.currentTime;
   if (M.ends.length >= MAX_VOICES) M.ends = M.ends.filter((e) => e > t);
-  if (M.ends.length >= MAX_VOICES) return false;
+  // v8.8: a dropped chord note left the pad silent for a whole 14-22 s chord; chords get a little headroom over the cap
+  if (M.ends.length >= MAX_VOICES + (prio ? 8 : 0)) return false;
   M.ends.push(end); return true;
 }
 function env(t, a, peak, hold, rel) {
@@ -173,7 +200,7 @@ function osc(type, f, t, end, dest, det = 0) {
 }
 // harmonium reed: two detuned saws
 function padNote(mid, t, dur, amp, dest = M.lay.pad, det = 0) {
-  const a = 1.6, rel = 2.6, end = t + dur + rel + 0.2; if (!voice(end)) return;
+  const a = 1.6, rel = 2.6, end = t + dur + rel + 0.2; if (!voice(end, 1)) return;
   const e = env(t, a, amp, Math.max(0, dur - a), rel); e.connect(dest);
   osc('sawtooth', mtof(mid), t, end, e, -5 + det); osc('sawtooth', mtof(mid), t, end, e, 5 + det);
 }
@@ -293,12 +320,25 @@ const PHASE_MODE = { title: 'title', walk: 'walk', intro: 'walk', stand: 'stand'
 
 export function updateMusic(s, dtIn) {
   if (!M || !s) return;
+  M.calls = (M.calls || 0) + 1; M.lastCall = M.ctx.currentTime;
   try { conduct(s, dtIn); } catch (e) { if (!M.warned) { M.warned = true; console.warn('music:', e); } }
+}
+
+// v8.8 music gaps: the score was scheduled only 0.25 s ahead, once per animation frame. Any frame slower than that (a weak
+// GPU at a few fps, a night being built, a GC pause) or no frames at all (a co-op host's hidden tab) left the score with
+// nothing queued: notes went missing, grids reset and the music fell silent until frames came back. Now the look-ahead
+// follows the recent gap between calls (x1.5, up to LOOK_MAX), and main.js also calls updateMusic from a timer when
+// frames stall, so there is always enough scheduled to reach the next call.
+function lookAhead(gap) {
+  M.gapMax = Math.max(gap, (M.gapMax || 0) * 0.995);   // slowly forgets a past hitch
+  return Math.min(LOOK_MAX, Math.max(LOOK, M.gapMax * 1.5 + 0.05));
 }
 
 function conduct(s) {
   const ctx = M.ctx, now = ctx.currentTime;
-  let dt = now - M.lastT; M.lastT = now; if (!(dt >= 0) || dt > 0.5) dt = 0.016;
+  const gap = now - M.lastT;
+  let dt = gap; M.lastT = now; if (!(dt >= 0) || dt > 0.5) dt = 0.016;
+  M.look = lookAhead(gap >= 0 && gap < 5 ? gap : 0);
   // reseed per run / night so a seed always plays its own score
   if (s.seed !== M.seed || s.night !== M.night) { M.seed = s.seed; M.night = s.night; M.rng = makeRng((s.seed * 7919 + s.night * 104729 + 17) >>> 0); }
 
@@ -337,7 +377,7 @@ function conduct(s) {
   M.surgeWas = s.surge;
 
   // layer targets per mode
-  const L = { drone: 0, pad: 0, keys: 0, glass: 0, bell: 0, perc: 0, pluck: 0 };
+  const L = { drone: 0, pad: 0, keys: 0, glass: 0, bell: 0, perc: 0, pluck: 0, amb: 0, dread: 0 };
   let gateT = 1, padCut = 500 + 1700 * b, droneCut = 260;
   if (mode === 'title') { Object.assign(L, { drone: 0.2, pad: 0.75, keys: 1, glass: 0.6, bell: 0.7 }); padCut = 1400; }
   else if (mode === 'walk') {
@@ -356,6 +396,20 @@ function conduct(s) {
   else if (mode === 'boss') { Object.assign(L, { drone: 0.7, pad: 0.55, keys: 0.25, glass: 0.6, bell: 0.7, perc: 0.85, pluck: 0.8 }); padCut = 700; droneCut = 520; }
   else if (mode === 'dawn') { Object.assign(L, { drone: 0.15, pad: 1.1, keys: 1.2, glass: 0.7, bell: 0.8 }); padCut = 1900; }
   else if (mode === 'lose') { Object.assign(L, { drone: 0.5, glass: 0.5, bell: 0.4 }); gateT = M.modeT < 6 ? 1 : 0.5; droneCut = 160; }
+  // v8.8 Ambient: no melody. The drone (opened up so it carries), the dread cluster swelling with danger and surges, creaks,
+  // knocks, the Murk's breath and a rare distant toll; a heartbeat-like pulse under surges and the Lamp-Eater
+  const ambient = modeWanted === 'ambient';
+  let swell = 0;
+  if (ambient) {
+    swell = mode === 'walk' ? clamp01(0.12 + 0.6 * d - 0.2 * w + 0.75 * M.tension + (s.alive ? 0 : 0.2))
+      : mode === 'stand' ? 0.35 + 0.45 * s.beacon : mode === 'boss' ? 0.9 : mode === 'lose' ? 0.6 : mode === 'title' ? 0.18 : 0.06;
+    const tn = mode === 'walk' ? M.tension : 0;
+    Object.assign(L, { drone: mode === 'dawn' ? 0.2 : 0.45 + 0.4 * swell, pad: 0, keys: 0, glass: 0, bell: mode === 'dawn' ? 0.7 : 0.6, pluck: 0,
+      perc: mode === 'walk' ? Math.max(tn, s.oil < 0.3 ? 0.5 : 0) : mode === 'boss' ? 0.8 : mode === 'stand' ? 0.3 + 0.4 * s.beacon : 0,
+      amb: 1, dread: 0.15 + 0.85 * swell });
+    droneCut = 340 + 520 * swell;
+    if (mode === 'lose') gateT = M.modeT < 6 ? 1 : 0.6;
+  }
   if (s.paused) gateT *= 0.45;
 
   const st = (p, v, tc) => p.setTargetAtTime(v, now, tc);
@@ -368,14 +422,18 @@ function conduct(s) {
   const spread = 3 + 16 * (mode === 'walk' ? d : mode === 'boss' ? 0.8 : mode === 'lose' ? 1 : 0.1);
   st(M.drone[0].o.detune, -spread, 1.5); st(M.drone[1].o.detune, spread, 1.5);
   st(M.droneWob[0].gain, 2 + spread * 0.5, 1.5); st(M.droneWob[1].gain, 2 + spread * 0.5, 1.5);
+  st(M.dreadTrem.gain, ambient ? L.dread * 0.35 : 0, 1.5);
+  st(M.dreadBP.frequency, 360 + 420 * swell, 2);
   st(M.drone[3].a.gain, mode === 'walk' ? 0.12 * w : mode === 'dawn' || mode === 'title' ? 0.12 : 0, 1.5);
   if (mode === 'lose' && !M.droneSunk) { [55, 55, 110, 82.41].forEach((f, i) => M.drone[i].o.frequency.setTargetAtTime(f * 0.944, now, 1.5)); M.droneSunk = true; } // sinks a semitone
   if (mode !== 'lose' && M.droneSunk) { M.droneSunk = false; [55, 55, 110, 82.41].forEach((f, i) => M.drone[i].o.frequency.setTargetAtTime(f, now, 1.0)); }
 
-  const horizon = now + LOOK;
+  const horizon = now + M.look;
   if (M.chordEnd < now - 1) M.chordEnd = now;   // tab was hidden: don't burst-schedule the backlog
   if (M.queue.length && M.queue[0][0] < now - 1) M.queue = M.queue.filter((e) => e[0] >= now - 0.05);
   flush(horizon);
+  if (modeWanted === 'off') { M.queue.length = 0; return; }
+  if (ambient) { ambientBed(now, horizon, s, mode, swell); return; }
   if (mode === 'title') title(now, horizon);
   else if (mode === 'walk') walk(now, horizon, s, w, d, b, tempo);
   else if (mode === 'stand') stand(now, horizon, s);
@@ -525,11 +583,72 @@ function lose(now, horizon) {
   if (M.bellT <= horizon || M.bellT > now + 30) { const t = Math.max(now, M.bellT); if (M.modeT > 4) bellNote(40, t, 0.04); M.bellT = t + 11; }
 }
 
+// v8.8 Ambient: the soundscape that replaces the melodic score (no notes in a key, nothing that loops audibly)
+function ambientBed(now, horizon, s, mode, swell) {
+  const r = M.rng;
+  if (M.creakT <= horizon) {   // timber / rope creaks somewhere in the street, more often as dread rises
+    const t = Math.max(now, M.creakT);
+    if (M.creakT > 0 && mode !== 'dawn') creak(t, 0.05 + 0.06 * swell, r() * 1.6 - 0.8);
+    M.creakT = t + lerp(15, 5, swell) * (0.6 + 0.8 * r());
+  }
+  if (M.knockT <= horizon) {   // two or three distant knocks when it is bad
+    const t = Math.max(now, M.knockT);
+    if (M.knockT > 0 && swell > 0.4 && (mode === 'walk' || mode === 'lose' || mode === 'boss')) {
+      const n = 2 + (r() < 0.4 ? 1 : 0); for (let i = 0; i < n; i++) thump(t + i * (0.3 + 0.1 * r()), 0.05 + 0.05 * swell, 170, 95, 0.3, M.lay.amb, 0.7);
+    }
+    M.knockT = t + 12 + r() * 20;
+  }
+  if (M.breathT <= horizon) {  // the Murk's breath: a long airy whistle that sinks a little
+    const t = Math.max(now, M.breathT);
+    if (M.breathT > 0 && swell > 0.22 && mode !== 'dawn') breath(t, 0.035 + 0.05 * swell);
+    M.breathT = t + lerp(18, 7, swell) * (0.7 + 0.6 * r());
+  }
+  if (M.ambBellT <= horizon) { // a distant toll now and then (dawn: a warmer one)
+    const t = Math.max(now, M.ambBellT);
+    if (M.ambBellT > 0) bellNote(mode === 'dawn' ? 48 : r() < 0.5 ? 40 : 41, t, mode === 'dawn' ? 0.045 : 0.03);
+    M.ambBellT = t + (mode === 'dawn' ? 9 : 26) + r() * 26;
+  }
+  // a low heartbeat pulse under surges, the Lamp-Eater, the beacon stand and low oil (felt, not a tune)
+  const beat = mode === 'boss' ? 0.75 : mode === 'stand' ? 1.1 - 0.4 * s.beacon : mode === 'walk' && (M.tension > 0.05 || s.oil < 0.3) ? lerp(1.6, 0.8, Math.max(M.tension, 1 - s.oil / 0.3)) : 0;
+  if (!beat) M.pulseT = 0;
+  else {
+    if (!M.pulseT || M.pulseT < now - 0.2) M.pulseT = now + 0.05;
+    while (M.pulseT < horizon) { const t = M.pulseT; thump(t, 0.12, 80, 52, 0.5, M.lay.perc, 0.3); thump(t + 0.24, 0.07, 72, 48, 0.45, M.lay.perc, 0.2); M.pulseT += beat; }
+  }
+}
+// a creak: a slow sawtooth buzz (the "clicks" of wood on wood) through a narrow, drifting band
+function creak(t, amp, pan) {
+  const r = M.rng, dur = 0.7 + r() * 1.1, end = t + dur + 0.3; if (!voice(end)) return;
+  const o = M.ctx.createOscillator(); o.type = 'sawtooth';
+  const f0 = 13 + r() * 12; o.frequency.setValueAtTime(f0, t); o.frequency.linearRampToValueAtTime(f0 * (1.4 + r() * 0.8), t + dur * 0.45); o.frequency.linearRampToValueAtTime(f0 * 0.9, t + dur);
+  const bp = M.ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 6; const fc = 480 + r() * 600;
+  bp.frequency.setValueAtTime(fc, t); bp.frequency.linearRampToValueAtTime(fc * (0.8 + r() * 0.5), t + dur);
+  const e = env(t, 0.12, amp, dur * 0.45, dur * 0.5);
+  const p = M.ctx.createStereoPanner(); p.pan.value = pan;
+  o.connect(bp); bp.connect(e); e.connect(p); p.connect(M.lay.amb); o.start(t); o.stop(end);
+}
+// breath: filtered noise through a resonant band that glides down, slow in and out
+function breath(t, amp) {
+  const r = M.rng, dur = 3 + r() * 3, end = t + dur + 1.2; if (!voice(end)) return;
+  const n = M.ctx.createBufferSource(); n.buffer = M.noise; n.loop = true;
+  const bp = M.ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 10; const f = 620 + r() * 380;
+  bp.frequency.setValueAtTime(f, t); bp.frequency.exponentialRampToValueAtTime(f * 0.72, t + dur);
+  const e = env(t, dur * 0.4, amp, dur * 0.2, dur * 0.5);
+  const p = M.ctx.createStereoPanner(); p.pan.value = r() * 1.2 - 0.6;
+  n.connect(bp); bp.connect(e); e.connect(p); p.connect(M.lay.amb); n.start(t); n.stop(end);
+}
+
 // ---------------------------------------------------------------- stingers (skip the hush gate; still ducked + Music volume)
 export function stinger(name) {
-  if (!M) return;
+  if (!M || modeWanted === 'off') return;
   try {
     const t = M.ctx.currentTime + 0.03, S = M.sting;
+    if (modeWanted === 'ambient') {   // no tunes: only bells
+      if (name === 'beacon' || name === 'victory') { bellNote(36, t, 0.08, S, 7); if (name === 'victory') bellNote(43, t + 1.2, 0.05, S, 7); }
+      else if (name === 'lose') { bellNote(33, t + 0.2, 0.07, S, 7); bellNote(34, t + 0.25, 0.035, S, 6); }
+      else if (name === 'dawn') bellNote(48, t, 0.05, S, 6);
+      return;
+    }
     if (name === 'beacon' || name === 'victory') {
       // resolving: a rising C major arpeggio over a Cmaj9 swell, a low C bell (houseSaved's C-E-G bells ring with it)
       [60, 64, 67, 72, 76].forEach((m, i) => keyNote(m, t + 0.25 + i * 0.11, 0.05, S, 0, 2.4));
@@ -552,9 +671,11 @@ export function stinger(name) {
   } catch (e) { /* music is optional */ }
 }
 
+// seconds of audio-clock time since the conductor last ran (main.js's stall timer reads it)
+export function musicIdle() { return M ? M.ctx.currentTime - (M.lastCall || 0) : 0; }
 export function musicInfo() {
-  if (!M) return { ready: false, vol: volWanted };
+  if (!M) return { ready: false, vol: volWanted, setting: modeWanted };
   const t = M.ctx.currentTime;
-  return { ready: true, mode: M.mode, chord: M.chord, warmth: +M.w.toFixed(2), dread: +M.dread.toFixed(2), bright: +M.bright.toFixed(2), tension: +M.tension.toFixed(2),
+  return { ready: true, setting: modeWanted, look: +(M.look || LOOK).toFixed(2), calls: M.calls || 0, mode: M.mode, chord: M.chord, warmth: +M.w.toFixed(2), dread: +M.dread.toFixed(2), bright: +M.bright.toFixed(2), tension: +M.tension.toFixed(2),
     gate: +M.gate.gain.value.toFixed(2), duck: +M.duck.gain.value.toFixed(2), vol: volWanted, voices: M.ends.filter((e) => e > t).length, levels: { ...M.levels } };
 }

@@ -1,6 +1,6 @@
 // Co-op: a host and a client in two browsers over a local PeerJS signaling server (no internet needed).
 // Checks: lobby class choice (one class per player), the run starts on both, the shared ember bar, card offers that
-// don't overlap, a client's ability shows on the host, a client's jump shows on the host, no page errors.
+// don't overlap, a client's ability shows on the host, a client's jump shows on the host, a guttering client's spectator camera follows the host (v8.8), no page errors.
 const { PeerServer } = require('peer');
 const { newPage, assert } = require('./lib');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -37,6 +37,9 @@ exports.run = async ({ browser, url, log }) => {
     await C.waitForFunction(() => __game.state.phase === 'walk', null, { timeout: 15000 });
     await sleep(2000);
     await H.evaluate(() => __game.god(true));
+    // v8.8 team scaling: two lamplighters = Murk caps / surges x1.7 and health x1.1 (DATA.coop)
+    const sc = await H.evaluate(() => [window.G.coopScale, window.G.murkHp]);
+    assert(Math.abs(sc[0] - 1.7) < 1e-6 && Math.abs(sc[1] - 1.1) < 1e-6, `team scaling for 2 players: ${sc}`);
     const hh = await H.evaluate(() => __game.state.hearth);
     // shared bar: embers the client collects fill the bar on both screens
     await H.evaluate((h) => __game.teleport(h.x + 8, h.z + 8), hh);
@@ -77,6 +80,16 @@ exports.run = async ({ browser, url, log }) => {
     const seenC = await C.evaluate((ids) => ids.map((i) => __game.houseInfo()[i].seen), [fh.near.id, fh.far.id]);
     log(`fog: house found by the client: host ${seenH[0]}, client ${seenC[0]}; far house: host ${seenH[1]}, client ${seenC[1]}`);
     assert(seenH[0] && seenC[0] && !seenH[1] && !seenC[1], 'fog of war (house found) did not replicate');
+    // v8.8 spectator view: a guttering client's camera follows the standing host (behind them, a few metres off)
+    await H.evaluate(() => __game.setPlayerOil(1, 0));
+    await C.waitForFunction(() => __game.spectate().watching === 0, null, { timeout: 20000 });
+    await sleep(600);
+    const sp = await C.evaluate(() => __game.spectate()), hp = await H.evaluate(() => __game.players().find((p) => p.id === 0));
+    const camD = Math.hypot(sp.camX - hp.x, sp.camZ - hp.z);
+    assert(camD < 6 && sp.camY > 1.5, `spectating client camera not near the host: ${JSON.stringify(sp)} host ${hp.x.toFixed(1)},${hp.z.toFixed(1)}`);
+    await C.evaluate(() => __game.specKey('toggle')); await sleep(400);
+    assert((await C.evaluate(() => __game.spectate())).watching === null, 'V did not return the client to its own view');
+    log(`spectator: client camera ${camD.toFixed(1)} m from the host, V returns to own view`);
     const errs = [...H.errs.map((e) => 'host ' + e), ...C.errs.map((e) => 'client ' + e)].filter((e) => !/peer|WebSocket|ERR_/i.test(e));
     assert(errs.length === 0, errs.join(' | '));
   } finally {

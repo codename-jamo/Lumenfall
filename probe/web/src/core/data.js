@@ -303,7 +303,11 @@ export const DATA = {
     maxPlayers: 4,
     // Murk caps (roaming, stand, boss adds) and surge sizes are multiplied by 1 + this x (players - 1)
     // (v8: two players' glows no longer make Blazing, so co-op is harder without touching this)
-    scalePerExtraPlayer: 0.6,
+    // v8.8 (testers: solo "difficult", co-op "wasn't super difficult"): 0.6 -> 0.7, solo x0.85, and Murk health grows
+    // with the team (every extra lamplighter brings another beam)
+    scalePerExtraPlayer: 0.7,
+    soloScale: 0.85,             // solo: Murk caps and surge sizes x this
+    hpPerExtraPlayer: 0.1,        // Murk health x (1 + this x (players - 1)); solo x1
     // GUTTERING (the co-op down state): at 0 oil you go down for downTime s as a dim cut-off light
     downTime: 30,
     downGlow: 2.2,                // Dim radius of a downed lamplighter's light (no Lit band: never a Blazing owner)

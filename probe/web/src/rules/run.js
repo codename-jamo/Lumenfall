@@ -50,7 +50,15 @@ function makePlayers(G) {
   });
   G.local = G.players.find((P) => P.id === (G.localId || 0)) || G.players[0];
   G.player = G.local; G.beam = G.local.beam; G.cards = G.local.cards; G.unlockedLamps = G.local.unlocked;
-  G.coopScale = 1 + DATA.coop.scalePerExtraPlayer * (G.players.length - 1);
+  teamScales(G);
+}
+
+// v8.8 player-count scaling: solo a little gentler; each extra lamplighter brings more Murk (caps, surge sizes) and
+// tougher Murk (health), since every player adds a beam. Call again when the team changes (a player leaves).
+export function teamScales(G) {
+  const C = DATA.coop, n = (G.players && G.players.length) || 1;
+  G.coopScale = n < 2 ? C.soloScale : 1 + C.scalePerExtraPlayer * (n - 1);
+  G.murkHp = n < 2 ? 1 : 1 + C.hpPerExtraPlayer * (n - 1);
 }
 
 export function newRun(G, seed) {

@@ -30,15 +30,16 @@ import { updateHud82, teamHTML } from './ui/hud82.js';
 
 import { updateBar, pickOffer, canPick } from './rules/bar.js';
 import { drawBar } from './view/barView.js';
-import { newRun, startNight, startStand, updateRun, draftChoices, takeCard, computeStats, computeAllStats } from './rules/run.js';
+import { newRun, startNight, startStand, updateRun, draftChoices, takeCard, computeStats, computeAllStats, teamScales } from './rules/run.js';
 import { clampWalkable } from './rules/world.js';
 import { Net, cleanCode } from './net/net.js';
 import { installQA } from './qa.js';
 import { Avatars } from './view/avatars.js';
+import { Spectate } from './view/spectate.js';
 import { updateStations, drawStations } from './rules/stations.js';
 
 import { drawEnemies } from './view/enemyView.js';
-import { initMusic, updateMusic, setMusicVolume, gameMusicState } from './audio/music.js'; // MUSIC HOOK
+import { initMusic, updateMusic, setMusicVolume, setMusicMode, MUSIC_MODES, MUSIC_MODE_DEFAULT, musicIdle, gameMusicState } from './audio/music.js'; // MUSIC HOOK
 
 // ------------------------------------------------------------------ renderer / scene
 const canvas = document.getElementById('c');
@@ -354,6 +355,10 @@ function syncVisuals(dt) {
   const deadDrop = P.alive ? 0 : G.coop ? (P.state === 'out' ? 1.2 : 1.05) * downK : Math.min(1.1, G.phaseT * 0.6);
   camera.position.set(P.x + sx, DATA.player.eyeHeight + (P.y || 0) + bobY + sy - deadDrop, P.z + sz);
   camera.rotation.set(P.pitch + (P.hurtT > 0 ? P.hurtT * 0.08 : 0), P.yaw, P.alive ? 0 : G.coop ? 0.25 * downK : Math.min(0.5, G.phaseT * 0.3));
+  // v8.8 co-op spectator view: guttering / out, the camera can follow a standing teammate (view only)
+  const watch = G.spectate.update(G, dt, specInput());
+  if (watch) G.spectate.pose(G, watch, dt, camera);
+  G.watching = watch;
   if (G.avatars) G.avatars.update(G, dt);
   drawBar(G);
   sky.position.set(P.x, 38, P.z);
@@ -379,11 +384,22 @@ function syncVisuals(dt) {
   G.lightLevelAtPlayer = levelAt(G, P.x, P.z);
 }
 
+// spectator input edges for this frame: click / BEAM = next teammate, V / USE = toggle, movement keys = back to your view
+G.spectate = new Spectate();
+let specPrev = { b: false, u: false }, specKeyV = false;
+function specInput() {
+  const I = G.input, T = I.touch, on = I.enabled;
+  const b = on && !!(I.mouseBeam || T.beam), u = on && I.isTouch && !!T.use;
+  const k = I.keys, moving = on && (k.has('KeyW') || k.has('KeyA') || k.has('KeyS') || k.has('KeyD') || k.has('ArrowUp') || k.has('ArrowDown') || Math.hypot(T.x, T.y) > 0.3);
+  const ev = { next: (b && !specPrev.b) || G.specQ === 'next', toggle: specKeyV || (u && !specPrev.u) || G.specQ === 'toggle', moving };
+  specPrev = { b, u }; specKeyV = false; G.specQ = null;
+  return ev;
+}
 function render() {
   renderer.info.reset();
   renderer.clear();
   renderer.render(scene, camera);
-  if (G.world && G.phase !== 'title') { renderer.clearDepth(); renderer.render(G.vm.scene, G.vm.cam); }
+  if (G.world && G.phase !== 'title' && !G.watching) { renderer.clearDepth(); renderer.render(G.vm.scene, G.vm.cam); }
 }
 
 function resize() {
@@ -441,6 +457,12 @@ function frame(now) {
   if (realAudio.ctx && !G.noMusic) { initMusic(realAudio.ctx, realAudio.musicBus, { verb: realAudio.verb, audio: realAudio }); updateMusic(gameMusicState(G, realAudio), dt); }
   if (!G.qaNoRender) render();
 }
+// v8.8 music gaps: when frames stall or stop (a co-op host's hidden tab, a slow frame) the score is still conducted from a
+// timer; music.js stretches its look-ahead to cover the time between calls
+setInterval(() => { if (realAudio.ctx && !G.noMusic && musicIdle() > 0.2) { initMusic(realAudio.ctx, realAudio.musicBus, { verb: realAudio.verb, audio: realAudio }); updateMusic(gameMusicState(G, realAudio), 0); } }, 250);
+// a browser can suspend the audio (tab in the background, a phone call, headphones unplugged): any key or click wakes it
+for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => { if (realAudio.ctx && realAudio.ctx.state !== 'running') realAudio.resume(); }, { capture: true });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && realAudio.ctx) realAudio.resume(); });
 // a co-op host keeps the night running while its tab is hidden (requestAnimationFrame stops there)
 setInterval(() => {
   if (G.netRole !== 'host' || !document.hidden || !net.inGame) return;
@@ -539,6 +561,18 @@ function setMusicVol(v, save = true) {
 G.setMusicVolume = setMusicVol;
 document.querySelectorAll('input.musvol').forEach((el) => el.addEventListener('input', (e) => setMusicVol(e.target.value)));
 if (!hashOpts.test) { try { const v = localStorage.getItem(MUSIC_KEY); if (v !== null) setMusicVol(v, false); } catch (e) { /* ignore */ } }
+// v8.8 music style: Full (the score) / Ambient (no melody: wind, creaks, drones that swell with danger) / Off; one shared
+// setting on the title, the co-op screen and the pause menu, remembered like the sliders
+const MUSIC_MODE_KEY = 'lamplighters.musicMode';
+function setMusicStyle(m, save = true) {
+  if (!MUSIC_MODES.includes(m)) return;
+  setMusicMode(m); realAudio.musicMode = m; G.musicMode = m;
+  document.querySelectorAll('.musmode button').forEach((b) => b.classList.toggle('on', b.dataset.v === m));
+  if (save && !G.testMode) { try { localStorage.setItem(MUSIC_MODE_KEY, m); } catch (e) { /* private mode */ } }
+}
+G.setMusicStyle = setMusicStyle;
+document.querySelectorAll('.musmode button').forEach((b) => b.addEventListener('click', () => setMusicStyle(b.dataset.v)));
+{ let m = MUSIC_MODE_DEFAULT; if (!hashOpts.test) { try { m = localStorage.getItem(MUSIC_MODE_KEY) || m; } catch (e) { /* ignore */ } } setMusicStyle(MUSIC_MODES.includes(m) ? m : MUSIC_MODE_DEFAULT, false); }
 // the title theme needs a running AudioContext: the first click / key on the title creates it (browsers need a gesture)
 for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => { if (!G.testMode) realAudio.init(); }, { once: true, capture: true });
 document.querySelectorAll('#maprot button').forEach((b) => b.addEventListener('click', () => G.ui.setMapRotate(b.dataset.v === 'on')));
@@ -569,6 +603,7 @@ G.input.onLockChange = (locked) => {
 G.input.onKey = (code) => {
   if (code === 'KeyH') G.ui.cycleHud();
   if (code === 'KeyM') G.ui.mapBig = !G.ui.mapBig;
+  if (code === 'KeyV' && G.input.enabled) specKeyV = true;
   if ((code === 'Escape' || code === 'KeyP') && G.input.enabled && (G.input.noLock || !G.input.locked)) pause();
 };
 
@@ -704,7 +739,7 @@ function hostPeerLeft(id) {
   const P = G.players.find((Q) => Q.id === id);
   if (!P) return;
   G.players = G.players.filter((Q) => Q !== P);
-  G.coopScale = 1 + DATA.coop.scalePerExtraPlayer * (G.players.length - 1);
+  teamScales(G);
   teamNews(`${P.name} left the game`, 'bad');
   if (G.phase === 'dawn') dawnAdvance();
   checkTeam();

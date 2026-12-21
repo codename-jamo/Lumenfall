@@ -22,6 +22,7 @@ export class Audio {
     this.ctx = null; this.vol = 0.8; this.muted = false;
     this.ends = []; this.last = Object.create(null); this.G = null;
     this.prevBeam = false; this.beatT = 0; this.step = 0; this.hbT = 0;
+    this.musicMode = 'ambient'; this.gustT = 0;   // v8.8: main.js sets the music setting; Ambient leans on the wind
   }
 
   init() {
@@ -33,7 +34,7 @@ export class Audio {
   }
 
   resume() {
-    try { if (this.ctx && this.ctx.state === 'suspended' && this.ctx.resume) { const p = this.ctx.resume(); if (p && p.catch) p.catch(() => {}); } } catch (e) { /* ignore */ }
+    try { if (this.ctx && (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted') && this.ctx.resume) { const p = this.ctx.resume(); if (p && p.catch) p.catch(() => {}); } } catch (e) { /* ignore */ }
   }
 
   _build() {
@@ -69,9 +70,18 @@ export class Audio {
 
     // ---- loops
     // wind through the streets: brown noise, slowly breathing lowpass, stereo pair
-    this.wind = this.loopNoise('lowpass', 320, 0.6, 0, this.brownBuf, -0.5);
-    this.wind2 = this.loopNoise('lowpass', 260, 0.6, 0, this.brownBuf, 0.5, 0.9);
+    // v8.8: a longer buffer (no 2 s loop), a gust gain the update loop drives, and a thin whistling howl through the gaps
+    this.windBus = ctx.createGain(); this.windBus.gain.value = 1; this.windBus.connect(this.amb);
+    { const len = sr * 9, b = ctx.createBuffer(1, len, sr), d = b.getChannelData(0); let l = 0;
+      for (let i = 0; i < len; i++) { l = (l + 0.02 * (Math.random() * 2 - 1)) / 1.02; d[i] = l * 3.5; }
+      const fade = Math.floor(sr * 0.25); for (let i = 0; i < fade; i++) { const k = i / fade; d[len - fade + i] = d[len - fade + i] * (1 - k) + d[i] * k; } // seamless loop
+      this.windBuf = b; }
+    this.wind = this.loopNoise('lowpass', 320, 0.6, 0, this.windBuf, -0.5, 0, this.windBus);
+    this.wind2 = this.loopNoise('lowpass', 260, 0.6, 0, this.windBuf, 0.5, 4.3, this.windBus);
     this.lfo(0.07, 140, this.wind.f.frequency); this.lfo(0.05, 110, this.wind2.f.frequency);
+    this.howl = this.loopNoise('bandpass', 760, 11, 0, this.noiseBuf, -0.35, 0, this.windBus);
+    this.howl2 = this.loopNoise('bandpass', 1180, 14, 0, this.noiseBuf, 0.4, 0.7, this.windBus);
+    this.lfo(0.041, 240, this.howl.f.frequency); this.lfo(0.13, 60, this.howl.f.frequency); this.lfo(0.029, 330, this.howl2.f.frequency);
     // your own lantern: a faint gas hiss
     this.hiss = this.loopNoise('bandpass', 4200, 0.9, 0);
     // street lamps near you: gas hiss + a soft flame "fwoo" with flicker
@@ -230,7 +240,18 @@ export class Audio {
     const hush = playing && G.surge && G.surge.hush;
     const amb = hush ? 0.04 : 1;
     this.set(this.amb.gain, 0.75 * amb, hush ? 0.35 : 0.8);
-    this.set(this.wind.g.gain, playing ? 0.1 : 0.04, 0.6); this.set(this.wind2.g.gain, playing ? 0.08 : 0.03, 0.6);
+    // v8.8 wind: louder and gustier than before (most in the Ambient music setting, where it carries the mood), the howl
+    // rising on the Murk's ground and with a surge
+    const amM = this.musicMode === 'ambient' ? 1 : 0, wk = (playing ? 1 : 0.45) * (1 + 0.45 * amM);
+    const surgeK = playing && G.surge ? G.surge.intensity || 0 : 0, murkK = playing && P.inMurk ? 1 : 0;
+    this.set(this.wind.g.gain, 0.12 * wk, 0.6); this.set(this.wind2.g.gain, 0.1 * wk, 0.6);
+    const howl = (0.012 + 0.02 * amM + 0.012 * murkK + 0.03 * surgeK) * (playing ? 1 : 0.6);
+    this.set(this.howl.g.gain, howl, 1.2); this.set(this.howl2.g.gain, howl * 0.6, 1.2);
+    if (now >= this.gustT) {   // gusts: the whole wind swells and falls on its own slow clock (Math.random: sound only)
+      const big = Math.random() < 0.3;
+      this.set(this.windBus.gain, big ? 1.5 + Math.random() * 0.5 : 0.6 + Math.random() * 0.6, big ? 1.4 : 2.5);
+      this.gustT = now + (big ? 2.5 : 4) + Math.random() * 6;
+    }
     this.set(this.hiss.g.gain, live ? 0.006 + 0.01 * oilF : 0, 0.2);
 
     // nearest lit lamps: gas hiss + flame, panned toward them

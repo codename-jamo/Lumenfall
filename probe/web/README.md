@@ -62,6 +62,7 @@ URL hash options (only `#name` hashes pass through the claude.ai artifact host):
 | Hold E | Hold USE | Relight a street lamp, save a house, light the beacon, revive, pick up your own planted lamp (1.5 s) |
 | 1 / 2 / 3 (X: later) | Tap a mini card | (v8.2) Take a card from the tray (only while you stand in connected light) |
 | Tab (hold) | | (v8.2, co-op) Team overlay: everyone's class, abilities and cards |
+| Click / V | BEAM / USE | (v8.8, co-op, while guttering or out) Spectator view: click = next teammate, V = your own view / watch again; moving takes a guttering player back to their own eyes |
 | M | | Bigger minimap |
 | H | | Cycles: normal (light chip + controls strip) / + test HUD (oil and oil rate, heat, light, chain, surge timer, fps) / clean |
 | Esc / P | II button | Pause: field guide (district map, chain rules, light tiers, Murk you've met, your lamps, houses, controls), your cards (co-op: everyone's) grouped ONLY YOU / WHOLE TEAM and by kind, look speed, volume, "Map turns with you", Send feedback |
@@ -303,6 +304,13 @@ everywhere. v8 fixes those. Every number is in `src/data.js`.
   remembered in this browser; not read in `#test` mode). Danger telemetry in the end screen and the Send feedback
   report: time below 25 oil (% of the run), downs / revives, station refills taken and oil drawn, cut-offs, embers
   made / relit / restored, time in Blazing.
+- **(v8.8) Music style**: Full / Ambient / Off on the title, the co-op screen and the pause menu (remembered in this
+  browser as `lamplighters.musicMode`; Ambient is the default). Full is the adaptive score (`src/audio/music.js`).
+  Ambient has no melody: the drone, a dread cluster that swells with danger and surges, creaks, distant knocks, the
+  Murk's breath, a rare far toll and a heartbeat pulse under surges / the stand / the boss; stingers are bells only.
+  The wind (audio.js) is louder and gusts, with a whistling howl that rises on the Murk's ground and with a surge (most
+  in Ambient). The score is scheduled ahead by the recent gap between calls (0.25-1.6 s) and a 250 ms timer keeps it
+  going when frames stall (a hidden co-op host tab), so it no longer falls silent.
 - **Taught night 1**: "Light HOLDS your oil" and a new step that sends you into the Hearth's station ring.
 - **For later (part 2)**: `G.on('reclaim', fn)` fires `{ gained, reclaimed, night }` whenever this night's best
   reclaimed share grows (host only) — the hook an upgrade bar fed by new ground would use.
@@ -408,7 +416,8 @@ silent for 12 s counts as gone (`DATA.coop.silentDrop`).
 - Light: each player's glow and beam count as separate owners, but **(v8) Blazing needs a placed light too**: two
   lanterns overlapping are Lit; a lantern next to a lamp, street lamp, house, beacon or the Hearth is Blazing.
 - **(v8)** Station reservoirs are shared: if your friend drains the Hearth, it is dry for you too.
-- The Murk targets the nearest standing player. Murk caps and surge sizes scale x(1 + 0.6 per extra player).
+- The Murk targets the nearest standing player. **(v8.8)** Murk caps and surge sizes scale x(1 + 0.7 per extra player)
+  (solo x0.85) and Murk health x(1 + 0.1 per extra player) (`rules/run.js` `teamScales`).
 - At 0 oil you **gutter** instead of dying: 30 s on the ground, crawling slowly, a dim teal glow. A teammate holds E
   on you (2 s; costs them 20 oil, you get up with 35), or you get back up slowly in connected Lit light. If the timer
   runs out you are **out until dawn** (back at the Hearth next night). The run is lost when nobody is standing.
@@ -416,6 +425,9 @@ silent for 12 s counts as gone (`DATA.coop.silentDrop`).
   `big_wicks` and `wardens` are marked `shared` and apply to everyone. The night starts when all have picked.
 - Night 1 in co-op is never the taught street; three short captions instead. Ledger perks and pacts are off in co-op.
 - **Esc opens a menu but does not pause** in co-op (the menu says so). It has **Leave the game**.
+- **(v8.8) Spectator view**: guttering (after 2.5 s) or out (after 1.2 s), your camera follows a standing teammate in a
+  calm third-person chase view (`view/spectate.js`, view-only). Click / BEAM cycles teammates, V / USE toggles your own
+  view, moving while guttering returns to your own eyes (to crawl). Your guttering timer and revive bar stay on screen.
 - The host leaving (or their tab dying) ends the game for everyone with a message; a client leaving lets the rest
   play on.
 
@@ -528,6 +540,10 @@ busy}]), `setReservoir(kind, id, v)`, `embers()` (street lamps with embers or di
 street lamp out, optionally leaving embers), `watchers()`, `watcherCount()`, `watch(type, x, z)` (spawns a watcher),
 `oilGauge()`, `partnerArcs()` (co-op: the arcs over teammates as drawn), `events('reclaim')` (counts reclaim events),
 `volume(v)`.
+
+**v8.8 additions**: `spectate()` (co-op: {on, id, watching (player id or null), camX/Y/Z}), `specKey('next'|'toggle')`
+(as a click / V), `musicStyle(m)` ('full' | 'ambient' | 'off'; get or set), `music()` adds `setting`, `look` (the current
+look-ahead, s) and `calls`.
 
 **v8.2 additions**: `state.player` adds `y` (jump height) and `cls`; `players()` adds `cls`, `y`, `offers`;
 `net()` adds `lastDrop` (host: last dropped peer {id, why}) and `lost` (client: why it lost the host).
