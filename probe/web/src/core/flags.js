@@ -6,7 +6,7 @@ export const FLAGS = {
   newModels: false,   // v8.8: the v9 avatar and Murk models (rig.js, avatarModels.js, enemyModels.js)
 };
 
-const m = /(?:^#|&)flags=([^&]*)/.exec(typeof location !== 'undefined' ? location.hash : '');
+const m = /(?:^#|&)flags=([^&]*)/.exec(globalThis.location ? globalThis.location.hash : '');
 if (m) for (const raw of decodeURIComponent(m[1]).split(',')) {
   const off = raw.startsWith('-'), k = raw.replace(/^[-+]/, '').trim();
   if (k in FLAGS) FLAGS[k] = !off; else if (k) console.warn(`unknown feature flag "${k}"`);

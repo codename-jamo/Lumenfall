@@ -11,12 +11,12 @@ const BLANK = () => ({ v: 1, families: {}, total: 0, runs: 0, wins: 0, best: nul
 let L = BLANK();
 export let storageOk = true;
 try {
-  const raw = localStorage.getItem(KEY);
+  const raw = globalThis.localStorage.getItem(KEY);   // globalThis: in plain Node (no browser) this throws and the ledger stays in memory
   if (raw) { const o = JSON.parse(raw); if (o && o.v === 1) L = { ...BLANK(), ...o }; }
 } catch (e) { storageOk = false; }
 
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(L)); storageOk = true; } catch (e) { storageOk = false; }
+  try { globalThis.localStorage.setItem(KEY, JSON.stringify(L)); storageOk = true; } catch (e) { storageOk = false; }
 }
 
 export const ledger = () => L;

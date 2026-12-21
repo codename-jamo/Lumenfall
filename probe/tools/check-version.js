@@ -1,6 +1,9 @@
 // Fast pre-flight checks, no browser:  node tools/check-version.js   (first step of `npm test`)
 //   1. VERSION in src/**/data.js equals the newest entry's `v` in src/**/changelog.js
 //   2. every .js under probe/web/src (as ES modules) and probe/tests (as CommonJS) parses.
+//   3. architecture: src/core/** imports only core/; src/rules/** imports only core/ and rules/ (never three, view/,
+//      ui/, audio/, net/) and uses no browser globals; and every rules/core module loads in plain Node (no browser),
+//      with a district generated for each night. This is what keeps gameplay testable without rendering.
 // Exit code 0 = pass. deploy.js reuses readVersions/versionProblem on a commit's files.
 'use strict';
 const fs = require('fs');
@@ -54,6 +57,34 @@ function syntaxErrors() {
   return { bad, count: web.length + tests.length + tools.length };
 }
 
+// 3. architecture rule: rules and core never reach the browser, the renderer, the UI, sound or the network.
+// (reaching the browser through `globalThis.x`, guarded so plain Node degrades gracefully, is allowed: meta.js storage)
+const BROWSER = /(?<![.\w])(document|window|localStorage|requestAnimationFrame|navigator|location)\s*[.[(]/;
+function architectureProblems() {
+  const src = path.join(WEB, 'src'), bad = [];
+  for (const area of ['core', 'rules']) {
+    for (const f of walk(path.join(src, area))) {
+      const text = fs.readFileSync(f, 'utf8'), rel = path.relative(src, f).split(path.sep).join('/');
+      for (const m of text.matchAll(/^\s*import\s[^;]*?from\s+['"]([^'"]+)['"]|^\s*import\s+['"]([^'"]+)['"]|\bimport\(\s*['"]([^'"]+)['"]/gm)) {
+        const spec = m[1] || m[2] || m[3];
+        const target = spec.startsWith('.') ? path.relative(src, path.resolve(path.dirname(f), spec)).split(path.sep).join('/') : spec;
+        const ok = area === 'core' ? target.startsWith('core/') : (target.startsWith('core/') || target.startsWith('rules/'));
+        if (!ok) bad.push(`${rel} imports ${spec}: ${area}/ may only import ${area === 'core' ? 'core/' : 'core/ and rules/'} (no three, view/, ui/, audio/, net/)`);
+      }
+      text.split('\n').forEach((line, i) => { const code = line.replace(/\/\/.*$/, ''); if (BROWSER.test(code)) bad.push(`${rel}:${i + 1} uses a browser global: ${line.trim().slice(0, 80)}`); });
+    }
+  }
+  // load every rules/core module in plain Node and generate the three nights' districts
+  const files = [...walk(path.join(src, 'core')), ...walk(path.join(src, 'rules'))].map((f) => require('url').pathToFileURL(f).href);
+  const script = `const fs=${JSON.stringify(files)}; for (const f of fs) await import(f);
+    const { generateNight } = await import(${JSON.stringify(require('url').pathToFileURL(path.join(src, 'rules/world.js')).href)});
+    const { DATA } = await import(${JSON.stringify(require('url').pathToFileURL(path.join(src, 'core/data.js')).href)});
+    for (let n = 0; n < DATA.nights.length; n++) { const w = generateNight(3, n, DATA.nights[n]); if (!w.houses.length || !w.streetLamps.length) throw new Error('empty district, night ' + (n + 1)); }`;
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8' });
+  if (r.status !== 0) bad.push(`rules/core do not load in plain Node: ${(r.stderr || '').split('\n').filter((l) => /Error|at file/.test(l)).slice(0, 3).join(' | ')}`);
+  return { bad, count: files.length };
+}
+
 function main() {
   const rel = walk(path.join(WEB, 'src')).map((f) => path.relative(WEB, f).split(path.sep).join('/'));
   const files = findVersionFiles(rel);
@@ -63,8 +94,10 @@ function main() {
   if (vp) problems.push(vp);
   const { bad, count } = syntaxErrors();
   problems.push(...bad);
+  const arch = architectureProblems();
+  problems.push(...arch.bad);
   if (problems.length) { console.log('check-version: FAIL\n' + problems.map((p) => '  ' + p).join('\n')); return 1; }
-  console.log(`check-version: ${vers.version} matches the changelog; ${count} JS files parse`);
+  console.log(`check-version: ${vers.version} matches the changelog; ${count} JS files parse; ${arch.count} rules/core modules load in Node and import only rules/core`);
   return 0;
 }
 
