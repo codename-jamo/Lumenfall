@@ -6,7 +6,7 @@
 // Colour: everything here is linear light; post.js encodes it to sRGB (POST.encode) before bloom and grade. The old
 // stylised shaders are converted back to linear (shaders.js legacy()) so they look as before during the move.
 import * as THREE from 'three';
-import { U, COMMON } from './shaders.js';
+import { U, COMMON, PBRL } from './shaders.js';
 
 // tuning (first pass): light brightness by kind, heights, colours
 export const PBR = {
@@ -25,28 +25,29 @@ export const PBR = {
 };
 
 const LIVE = [], MATS = [];
-const UPBR = {
-  uPbrK: { value: new THREE.Vector3() }, uPbrH: { value: new THREE.Vector2() },
-  uLampCol: { value: new THREE.Vector3() }, uLanternCol: { value: new THREE.Vector3() }, uCutCol: { value: new THREE.Vector3() },
-  uRingK: { value: 1 }, uExpo: { value: 1 }, uSmog: { value: new THREE.Vector2() }, uFill: { value: new THREE.Vector3() }, uFillCol: { value: new THREE.Vector3() },
-};
+// the shared rig lives in U (shaders.js) so the glass and Murk shaders see it too; only the ground's extras are here
+const UPBR = { uRingK: { value: 1 }, uSmog: { value: new THREE.Vector2() } };
+const MOON_COL = [0.55, 0.66, 0.80], MOON_DIR = new THREE.Vector3(-30, 45, 40).normalize();
+const HEMI_SKY = [0.16, 0.24, 0.27], HEMI_GND = [0.35, 0.22, 0.12];
 export function syncPbr() {
-  UPBR.uPbrK.value.set(PBR.lamp, PBR.lantern, PBR.cut); UPBR.uPbrH.value.set(PBR.lampH, PBR.lanternH);
-  UPBR.uLampCol.value.set(...PBR.lampCol); UPBR.uLanternCol.value.set(...PBR.lanternCol); UPBR.uCutCol.value.set(...PBR.cutCol);
-  UPBR.uRingK.value = PBR.ring; UPBR.uExpo.value = PBR.exposure; UPBR.uSmog.value.set(PBR.smogDark, PBR.smogDim);
+  U.uPbrK.value.set(PBR.lamp, PBR.lantern, PBR.cut); U.uPbrH.value.set(PBR.lampH, PBR.lanternH);
+  U.uLampCol.value.set(...PBR.lampCol); U.uLanternCol.value.set(...PBR.lanternCol); U.uCutCol.value.set(...PBR.cutCol);
+  U.uExpo.value = PBR.exposure; U.uEnvK.value = PBR.env;
+  U.uMoonDir.value.copy(MOON_DIR); U.uMoonCol.value.set(...MOON_COL).multiplyScalar(PBR.moon);
+  U.uHemiSky.value.set(...HEMI_SKY).multiplyScalar(PBR.hemi); U.uHemiGnd.value.set(...HEMI_GND).multiplyScalar(PBR.hemi);
+  UPBR.uRingK.value = PBR.ring; UPBR.uSmog.value.set(PBR.smogDark, PBR.smogDim);
   for (const l of LIVE) { l.moon.intensity = PBR.moon; l.hemi.intensity = PBR.hemi; }
   for (const m of MATS) m.envMapIntensity = PBR.env;
-  UPBR.uFill.value.set(PBR.fillDim, PBR.fillLit, PBR.fillBlaze); UPBR.uFillCol.value.set(...PBR.fillCol);
+  U.uFill.value.set(PBR.fillDim, PBR.fillLit, PBR.fillBlaze); U.uFillCol.value.set(...PBR.fillCol);
 }
 syncPbr();
 if (typeof window !== 'undefined') window.__pbr = { PBR, sync: syncPbr };
 
 const HEAD = /* glsl */`
 varying vec3 vWp; varying vec3 vWn;
-uniform vec3 uPbrK; uniform vec2 uPbrH; uniform vec3 uLampCol, uLanternCol, uCutCol; uniform float uRingK;
-uniform vec2 uTile; uniform float uGround; uniform vec3 uFill, uFillCol; uniform float uExpo; uniform vec2 uSmog;
+uniform float uRingK;
+uniform vec2 uTile; uniform float uGround; uniform vec2 uSmog;
 float pbLvl, pbRing, pbRingP, pbRecl, pbRingCut;
-vec3 linC(vec3 c){ return pow(max(c, vec3(0.0)), vec3(2.2)); }
 // world-space UVs: the ground on x/z, walls box-projected (x or z by facing, y up), tops on x/z
 vec2 worldUv(){
   if (uGround > 0.5) return vWp.xz / uTile.x;
@@ -172,7 +173,7 @@ function litMaterial(renderer, key, tile, ground) {
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWp; varying vec3 vWn;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.0)).xyz; vWn = normalize(mat3(modelMatrix) * objectNormal);');
-    let f = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + COMMON + HEAD);
+    let f = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + COMMON + PBRL + HEAD);
     for (const c of CHUNKS) f = f.replace(`#include <${c}>`, THREE.ShaderChunk[c].replace(UVS, 'wuv'));
     f = f.replace('#include <clipping_planes_fragment>', 'vec2 wuv = worldUv();\n#include <clipping_planes_fragment>')
       .replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\n' + LIGHTS)
@@ -191,8 +192,8 @@ export function pbrWallMaterial(renderer) { return litMaterial(renderer, 'Brick'
 export function pbrSceneLights(world) {
   const g = new THREE.Group();
   const c = world.E / 2;
-  const moon = new THREE.DirectionalLight(new THREE.Color(0.55, 0.66, 0.80), PBR.moon);
-  moon.position.set(c - 30, 45, c + 40);
+  const moon = new THREE.DirectionalLight(new THREE.Color(...MOON_COL), PBR.moon);
+  moon.position.set(c + MOON_DIR.x * 60, MOON_DIR.y * 60, c + MOON_DIR.z * 60);
   moon.target.position.set(c, 0, c);
   moon.castShadow = true;
   moon.shadow.mapSize.set(4096, 4096);
@@ -200,7 +201,7 @@ export function pbrSceneLights(world) {
   Object.assign(moon.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 1, far: 200 });
   moon.shadow.bias = -0.0005; moon.shadow.normalBias = 0.04;
   g.add(moon, moon.target);
-  const hemi = new THREE.HemisphereLight(new THREE.Color(0.16, 0.24, 0.27), new THREE.Color(0.35, 0.22, 0.12), PBR.hemi);
+  const hemi = new THREE.HemisphereLight(new THREE.Color(...HEMI_SKY), new THREE.Color(...HEMI_GND), PBR.hemi);
   g.add(hemi);
   LIVE.length = 0; LIVE.push({ moon, hemi });
   return g;

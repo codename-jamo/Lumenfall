@@ -8,7 +8,7 @@
 // =====================================================================================
 
 // Shown on the title screen, in the pause screen and in feedback reports. Bump on every deploy.
-export const VERSION = 'v8.9.4-ptr.3';
+export const VERSION = 'v8.9.4-ptr.4';
 // PTR (public test realm): a separate build at /ptr/ for testing the grounded-realism look. Own saves (index.html
 // prefixes storage keys), own co-op rooms (idPrefix), feedback labelled 'ptr'. The live game is CHANNEL 'live'.
 export const CHANNEL = 'ptr';
