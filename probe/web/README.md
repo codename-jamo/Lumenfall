@@ -71,6 +71,15 @@ If mouse capture is refused (sandboxed host, or Chrome's short re-lock cooldown 
 plain mouse movement plus **edge turning** (hold the cursor in the outer 10% of the screen) and the left/right arrows,
 and asks for capture again on your next click. The game pauses when the window loses focus or the tab is hidden.
 
+## v8.9: screen and sound (changes on top of v8.8 below)
+
+- **Low-oil heartbeat** (`src/audio/audio.js` `heartbeat`): below `DATA.player.lowOil` (25) your own lantern plays a soft,
+  low lub-dub (sine thumps 58->40 Hz and 52->37 Hz through a lowpass, with a breath of lowpassed brown noise). It beats
+  about 48 a minute just under 25 oil and quickens to about 105 at 0 (gap 1.25 - 0.68 k s, k = how far below 25),
+  getting a little louder, and stops once you are back above 25. It is always YOUR lantern (`G.local`), never a
+  teammate's. It replaced the thin valve whine and the sputter pops, which ducked the music; the Ambient score's own
+  pulse no longer reacts to low oil (it still beats under surges, the stand and the boss).
+
 ## v8.8: world, map and light (changes on top of v8.7 below)
 
 - **Fog of war on the maps** (`src/rules/houses.js` `discoverHouses`, `DATA.houses.discoverRange` 18): a house shows
@@ -280,8 +289,8 @@ everywhere. v8 fixes those. Every number is in `src/data.js`.
 - **Readable oil**: a slim curved gauge hugs the lantern on the viewmodel (bottom = empty), with ticks at one relight's
   cost and at half (where the trickle stops). It shows while draining, refilling or below 60%, and fades out when full
   and steady; it pulses hot red below 25 oil, cools teal while draining, and a bright band climbs it while refilling.
-  From half oil down the lantern **sputters**: the flame catches and dips with a wet pop (`audio.sputter`), more often
-  and harder toward empty. **Co-op**: a teammate's oil is an arc over their head in their colour (same ticks and modes),
+  From half oil down the lantern **sputters**: the flame catches and dips, more often and harder toward empty (silent
+  since v8.9: low oil is heard as a heartbeat, see v8.9). **Co-op**: a teammate's oil is an arc over their head in their colour (same ticks and modes),
   and a fill ring round their arrow on the minimap (red when low). When a teammate goes down you hear a two-note alarm
   and get a banner at the top ("NAME is guttering · go to them") on top of the existing edge arrow + Guttering marker.
 - **Embers** (`src/chain.js`, `src/lamps.js`): a cut-off **street lamp** that burns out keeps **embers** (red coals in

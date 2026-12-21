@@ -110,9 +110,7 @@ export class Audio {
     // a station pouring oil into your lantern (v8)
     this.pour = this.loopNoise('bandpass', 900, 0.8, 0, this.noiseBuf, 0, 0.3, this.sfx);
     this.lfo(4.3, 180, this.pour.f.frequency);
-    // low oil: a thin valve whine (heartbeat thumps are scheduled in update)
-    this.whine = this.loopOsc('triangle', 620, 'bandpass', 700, 0, this.sfx);
-    this.lfo(5.5, 14, this.whine.osc.frequency);
+    // low oil: a soft heartbeat, scheduled in update (v8.9: replaced the valve whine and the lantern's sputter pops)
 
     // ---- the Murk choir (louder in the Murk and when a surge rolls): a low dissonant cluster sung through drifting vowel formants, plus whispers
     this.choir = ctx.createGain(); this.choir.gain.value = 0;
@@ -302,18 +300,10 @@ export class Audio {
     const warn = on ? clamp01((h - 0.72) / 0.28) : 0;
     this.set(this.whistle.g.gain, warn * warn * 0.045, 0.06); this.set(this.whistle.osc.frequency, 1700 + warn * 900, 0.08);
 
-    // low oil: valve whine + heartbeat (lub-dub) that quickens as oil runs out
-    const low = live && oilF < 0.3 ? (0.3 - oilF) / 0.3 : 0;
-    this.set(this.whine.g.gain, low * 0.022, 0.3); this.set(this.whine.osc.frequency, 560 + low * 260, 0.3); this.set(this.whine.f.frequency, 600 + low * 300, 0.3);
-    if (low > 0) {
-      if (this.hbT < now) this.hbT = now + 0.05;
-      while (this.hbT < now + 0.12) {
-        const d = this.hbT - now, p = 0.08 + low * 0.12;
-        this.T({ f: 62, to: 40, dur: 0.16, peak: p, delay: d, a: 0.006 });
-        this.T({ f: 56, to: 38, dur: 0.2, peak: p * 0.7, delay: d + 0.2, a: 0.006 });
-        this.hbT += 1.15 - low * 0.5;
-      }
-    }
+    // v8.9 low oil: a soft, low heartbeat (lub-dub) from below DATA.player.lowOil; it quickens (about 48 -> 105 a minute)
+    // and grows a little louder as oil runs out, and stops once you are back above it. Always YOUR lantern (G.local):
+    // on a co-op host G.player can be another player mid-update, and teammates' oil never makes a sound here.
+    this.heartbeat(G, now);
 
     // the Murk choir: a low murmur on the Murk's ground, swelling as a surge closes in
     let tide = 0;
@@ -546,14 +536,27 @@ export class Audio {
     this.Nz({ type: 'lowpass', f: 150, to: 1400, dur: 3.5, peak: 0.16, a: 2.2, buf: this.brownBuf, verb: 0.4 });
     this.churchBell(98, 0.08, 0.4, 3.5);
   }
-  // ---- v8 one-shots
-  // the lantern sputters: a wet pop and a gasp of gas, k 0..1 how bad
-  sputter(k = 0.5) {
-    if (!this.gate('sputter', 0.25)) return;
-    this.Nz({ type: 'bandpass', f: this.r(700, 1300), q: 2.5, dur: 0.05 + 0.05 * k, peak: 0.05 + 0.07 * k, a: 0.002 });
-    this.Nz({ type: 'lowpass', f: 380, to: 120, dur: 0.18 + 0.12 * k, peak: 0.04 + 0.05 * k, delay: 0.03, buf: this.brownBuf });
-    if (k > 0.5) this.Nz({ type: 'highpass', f: 3800, to: 1800, dur: 0.22, peak: 0.02 * k, delay: 0.08 });
+  // the low-oil heartbeat (called from update): k 0..1 = how far below the threshold your oil is
+  heartbeat(G, now) {
+    const P = G.local || G.player, low = (G.data && G.data.player && G.data.player.lowOil) || 25;
+    const live = PLAY_PHASES.includes(G.phase) && !G.paused && P && P.alive;
+    const k = live && P.oil < low ? clamp01((low - P.oil) / low) : -1;
+    this.hbK = k;
+    if (k < 0) { this.hbT = 0; return; }
+    if (this.hbT < now) this.hbT = now + 0.05;
+    while (this.hbT < now + 0.15) {
+      const d = this.hbT - now, gap = 1.25 - 0.68 * k, p = 0.075 + 0.055 * k;
+      // lub: a felt sine thump with a lowpassed breath of brown noise for body; dub: softer, a little lower
+      this.T({ f: 58, to: 40, dur: 0.17, peak: p, delay: d, a: 0.012, lp: 180 });
+      this.Nz({ type: 'lowpass', f: 150, to: 80, dur: 0.12, peak: p * 0.5, delay: d, a: 0.01, buf: this.brownBuf });
+      const dub = d + Math.min(0.3, 0.2 + 0.08 * (1 - k));
+      this.T({ f: 52, to: 37, dur: 0.2, peak: p * 0.68, delay: dub, a: 0.014, lp: 160 });
+      this.Nz({ type: 'lowpass', f: 130, to: 70, dur: 0.12, peak: p * 0.3, delay: dub, a: 0.012, buf: this.brownBuf });
+      this.hbN = (this.hbN || 0) + 1;   // QA: beats scheduled (tests count these)
+      this.hbT += gap;
+    }
   }
+  // ---- v8 one-shots
   // unseen Murk: a wisp's skitter (dry clicks), a gloam's breath; panned and dulled by distance
   skitter(type, x, z) {
     const [g, pan] = this.spatial(x, z, 5); if (g < 0.04) return;

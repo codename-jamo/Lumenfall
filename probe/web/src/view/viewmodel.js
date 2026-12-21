@@ -135,7 +135,8 @@ export class Viewmodel {
     this.t += dt;
     if (flag('newModels')) { this.setClass(P.cls || G.cls || 'lamplighter'); this.vmx.update(this.t, { castT: this.castT(G, P), beam: P.beamOn }); }
     const oilF = clamp(P.oil / DATA.player.maxOil, 0, 1.3);
-    // v8 sputter: from half oil the flame catches and gutters (and the lantern pops), more often and harder toward empty
+    // v8 sputter: from half oil the flame catches and gutters, more often and harder toward empty (v8.9: silent; low oil
+    // is heard as audio.js's heartbeat instead of pops)
     const spk = P.alive && G.phase !== 'title' && oilF < 0.5 ? (0.5 - oilF) / 0.5 : 0;
     this.sputT = Math.max(0, this.sputT - dt);
     if (spk > 0 && dt > 0) {
@@ -143,7 +144,6 @@ export class Viewmodel {
       if (this.sputNext <= 0) {
         this.sputT = 0.12 + 0.22 * spk; this.sputK = spk;
         this.sputNext = (2.6 - 2.15 * spk) * (0.6 + 0.8 * Math.random());
-        G.audio.sputter && G.audio.sputter(spk);
       }
     } else this.sputNext = 0.4;
     const sputDip = this.sputT > 0 ? (0.35 + 0.5 * (this.sputK || 0)) * (0.6 + 0.4 * Math.sin(this.t * 60)) : 0;
