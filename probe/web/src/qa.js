@@ -197,6 +197,7 @@ export function installQA(ctx) {
     // v8.8 spectator view: who the camera follows (null = your own eyes) and where the camera is
     spectate() { const c = G.camera.position; return { ...G.spectate.info(), watching: G.watching ? G.watching.id : null, camX: +c.x.toFixed(2), camY: +c.y.toFixed(2), camZ: +c.z.toFixed(2) }; },
     specKey(k) { G.specQ = k; },   // 'next' (click) or 'toggle' (V)
+    musicStyle(m) { if (m) G.setMusicStyle(m); return G.musicMode; },   // v8.8 'full' | 'ambient' | 'off'
     music(v, on) { if (v !== undefined && v !== null) setMusicVol(v); if (on !== undefined) G.noMusic = !on; return musicInfo(); }, // MUSIC HOOK (QA)
     // ---- v8.7 the Tinkerer (tinker.js). Host-side state; on a co-op client these read the snapshot copies.
     traps() { return (G.traps || []).map((t) => ({ id: t.id, x: t.x, z: t.z, power: t.power, owner: t.owner, left: t.until ? +(t.until - G.time).toFixed(1) : null })); },

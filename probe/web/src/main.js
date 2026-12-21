@@ -39,7 +39,7 @@ import { Spectate } from './view/spectate.js';
 import { updateStations, drawStations } from './rules/stations.js';
 
 import { drawEnemies } from './view/enemyView.js';
-import { initMusic, updateMusic, setMusicVolume, gameMusicState } from './audio/music.js'; // MUSIC HOOK
+import { initMusic, updateMusic, setMusicVolume, setMusicMode, MUSIC_MODES, MUSIC_MODE_DEFAULT, musicIdle, gameMusicState } from './audio/music.js'; // MUSIC HOOK
 
 // ------------------------------------------------------------------ renderer / scene
 const canvas = document.getElementById('c');
@@ -457,6 +457,12 @@ function frame(now) {
   if (realAudio.ctx && !G.noMusic) { initMusic(realAudio.ctx, realAudio.musicBus, { verb: realAudio.verb, audio: realAudio }); updateMusic(gameMusicState(G, realAudio), dt); }
   if (!G.qaNoRender) render();
 }
+// v8.8 music gaps: when frames stall or stop (a co-op host's hidden tab, a slow frame) the score is still conducted from a
+// timer; music.js stretches its look-ahead to cover the time between calls
+setInterval(() => { if (realAudio.ctx && !G.noMusic && musicIdle() > 0.2) { initMusic(realAudio.ctx, realAudio.musicBus, { verb: realAudio.verb, audio: realAudio }); updateMusic(gameMusicState(G, realAudio), 0); } }, 250);
+// a browser can suspend the audio (tab in the background, a phone call, headphones unplugged): any key or click wakes it
+for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => { if (realAudio.ctx && realAudio.ctx.state !== 'running') realAudio.resume(); }, { capture: true });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && realAudio.ctx) realAudio.resume(); });
 // a co-op host keeps the night running while its tab is hidden (requestAnimationFrame stops there)
 setInterval(() => {
   if (G.netRole !== 'host' || !document.hidden || !net.inGame) return;
@@ -563,6 +569,18 @@ function setMusicVol(v, save = true) {
 G.setMusicVolume = setMusicVol;
 document.querySelectorAll('input.musvol').forEach((el) => el.addEventListener('input', (e) => setMusicVol(e.target.value)));
 if (!hashOpts.test) { try { const v = localStorage.getItem(MUSIC_KEY); if (v !== null) setMusicVol(v, false); } catch (e) { /* ignore */ } }
+// v8.8 music style: Full (the score) / Ambient (no melody: wind, creaks, drones that swell with danger) / Off; one shared
+// setting on the title, the co-op screen and the pause menu, remembered like the sliders
+const MUSIC_MODE_KEY = 'lamplighters.musicMode';
+function setMusicStyle(m, save = true) {
+  if (!MUSIC_MODES.includes(m)) return;
+  setMusicMode(m); realAudio.musicMode = m; G.musicMode = m;
+  document.querySelectorAll('.musmode button').forEach((b) => b.classList.toggle('on', b.dataset.v === m));
+  if (save && !G.testMode) { try { localStorage.setItem(MUSIC_MODE_KEY, m); } catch (e) { /* private mode */ } }
+}
+G.setMusicStyle = setMusicStyle;
+document.querySelectorAll('.musmode button').forEach((b) => b.addEventListener('click', () => setMusicStyle(b.dataset.v)));
+{ let m = MUSIC_MODE_DEFAULT; if (!hashOpts.test) { try { m = localStorage.getItem(MUSIC_MODE_KEY) || m; } catch (e) { /* ignore */ } } setMusicStyle(MUSIC_MODES.includes(m) ? m : MUSIC_MODE_DEFAULT, false); }
 // the title theme needs a running AudioContext: the first click / key on the title creates it (browsers need a gesture)
 for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => { if (!G.testMode) realAudio.init(); }, { once: true, capture: true });
 document.querySelectorAll('#maprot button').forEach((b) => b.addEventListener('click', () => G.ui.setMapRotate(b.dataset.v === 'on')));
