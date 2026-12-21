@@ -3,7 +3,8 @@
 // Read them anywhere with `import { flag } from './flags.js'` and `if (flag('newModels')) ...`.
 // When a flag has been on by default for a release, delete it and the old code path.
 export const FLAGS = {
-  newModels: true,    // v8.8 (default on since v8.8): the v9 avatar and Murk models (rig.js, avatarModels.js, enemyModels.js)
+  newModels: true,
+  post: true,         // v8.9.2: bloom + colour grade after the frame is drawn (view/post.js); #flags=-post to compare    // v8.8 (default on since v8.8): the v9 avatar and Murk models (rig.js, avatarModels.js, enemyModels.js)
 };
 
 const m = /(?:^#|&)flags=([^&]*)/.exec(globalThis.location ? globalThis.location.hash : '');
