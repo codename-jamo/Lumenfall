@@ -358,7 +358,8 @@ export function updateEnemies(G, dt) {
     // ---- move: straight at the target when the way is clear, else along the nav field (around the blocks)
     if (want && e.state !== 'retreat' && e.rise >= 1) {
       const nav = G.world.nav, dT = Math.hypot(tx - e.x, tz - e.z);
-      if (dT > 1.2 && (dT > 16 || !clearLine(nav, e.x, e.z, tx, tz))) {
+      // (v8.8: or when the straight line looked clear on the 1 m grid but a building corner is stopping it: e.stallT)
+      if (dT > 1.2 && (dT > 16 || e.stallT > 0.3 || !clearLine(nav, e.x, e.z, tx, tz))) {
         const nearP = Math.hypot(tx - P.x, tz - P.z) < 4;
         const ax = nearP ? P.x : tx, az = nearP ? P.z : tz;
         const field = fieldTo(nav, ax, az, G.time, nearP ? 0.4 : 1.0);
@@ -396,7 +397,13 @@ export function updateEnemies(G, dt) {
     e.px *= Math.max(0, 1 - dt * 4); e.pz *= Math.max(0, 1 - dt * 4);
     if (e.pinUntil > G.time) e.vx = e.vz = e.px = e.pz = 0;   // pinned: held where it stands
     let nx = e.x + (e.vx + e.px) * dt, nz = e.z + (e.vz + e.pz) * dt;
+    const wx = nx - e.x, wz = nz - e.z;
     [nx, nz] = clampWalkable(G.world, nx, nz, D.radius * Math.min(e.scale, 1.2));
+    // v8.8 STALLED: it wants to move but a wall takes most of the step (the straight line clipped a corner the 1 m grid
+    // missed). After 0.3 s it follows the nav field instead (above) until it has moved freely for a while.
+    const ww = wx * wx + wz * wz;
+    if (want && ww > 1e-4 && (nx - e.x) ** 2 + (nz - e.z) ** 2 < ww * 0.09) e.stallT = Math.min(2, (e.stallT || 0) + dt);
+    else if (e.stallT) e.stallT = Math.max(0, e.stallT - dt * 0.25);
     e.x = nx; e.z = nz;
     // face movement / player
     let faceX = dpx, faceZ = dpz;

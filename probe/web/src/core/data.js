@@ -239,7 +239,7 @@ export const DATA = {
                attackCooldown: 1.6, regenDark: 4, mass: 2.5, aggro: 18,
                // the swipe hits a wedge in front of it (shown as a dashed arc during the wind-up); step out to dodge
                attackReach: 2.6, attackArcDeg: 110 },
-    snuffer: { hp: 34, speed: 2.8, radius: 0.45, snuffTimeLamp: 3.0, snuffTimeHouse: 4.0, seekRange: 60,
+    snuffer: { hp: 34, speed: 2.8, radius: 0.45, snuffTimeLamp: 3.0, snuffTimeHouse: 4.0, seekRange: 60, keepTarget: 1.5,
                regenDark: 2, mass: 1.0 },
     lampEater: { hp: 2000, speed: 2.0, radius: 1.5, slamDamage: 22, slamRange: 4.0, windup: 1.0, cooldown: 2.4,
                drinkRange: 16, drinkTime: 2.0, drinkHeal: 120, drinkGrow: 0.1, spawnWispEvery: 5, mass: 14,
