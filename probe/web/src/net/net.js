@@ -516,7 +516,7 @@ export class Net {
       else if (kind === 'house') obj = W.houses.find((h) => h.id === key) || W.hearth;
       const cur = S.cur || { foes: [] };
       Object.assign(cur, { ox, oz, dx, dz, len, front, alpha, phase: ph ? 'roll' : 'warn', t, warn: wt || DATA.surge.warn, target: { obj, x: tx, z: tz, kind, y: ty } });
-      if (!S.cur) { S.cur = cur; S.group.visible = true; }
+      if (!S.cur) { S.cur = cur; G.surgeView.show(); }
     } else S.cur = null;
     S.count = m.sc;
     if (m.st) {

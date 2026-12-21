@@ -4,24 +4,29 @@ import { DATA } from './core/data.js';
 import { U } from './view/shaders.js';
 import { FX } from './view/fx.js';
 import { Surges } from './rules/surge.js';
+import { SurgeView } from './view/surgeView.js';
 import { Input } from './ui/input.js';
 import { UI } from './ui/ui.js';
 import { Audio } from './audio/audio.js';
 import { levelAt } from './rules/light.js';
-import { buildLights, uploadLights, updateLamps, collectHalos, plantLamp, relightStreetLamp, snuffStreetLamp, updatePickups } from './rules/lamps.js';
+import { buildLights, updateLamps, plantLamp, relightStreetLamp, snuffStreetLamp, updatePickups } from './rules/lamps.js';
+import { uploadLights, collectHalos, addLampMesh, removeLampMesh, syncLampMeshes } from './view/lampView.js';
 import { saveHouse } from './rules/houses.js';
 import { updateEnemies, damageEnemy, doBurst, spawnEnemy } from './rules/enemies/index.js';
 import { updatePlayer, hurtPlayer, Viewmodel, makePlayer, relightCost, relightCostFor, movePlayer, plantPreview } from './rules/player.js';
-import { updateChain, drawLinks, makeChain, poweredAt, updateCascade } from './rules/chain.js';
+import { updateChain, makeChain, poweredAt, updateCascade } from './rules/chain.js';
+import { drawLinks } from './view/chainView.js';
 import { fieldTo, stepAlong, pathDist } from './rules/nav.js';
-import { updateGuide, endTutorial, feedbackUrl, runStats } from './ui/guide.js';
+import { updateGuide, feedbackUrl, runStats } from './ui/guide.js';
+import { endTutorial } from './rules/tutorial.js';
 import { CARD, lv, abilitySlots, classOf, barNeed, applyCard, snuffSlow } from './rules/cards.js';
 import { useAbility, updateAbilities, freeFlash, playFx, cooldowns, aimPoint } from './rules/classes/index.js';
 import { drawTinker, placeTrap, throwDecoy, pinEnemy, trapPower } from './rules/classes/tinkerer.js';
 import { updateHud82, teamHTML } from './ui/hud82.js';
 import { spawnBarEmbers } from './rules/bar.js';
 import { linkBlocked } from './rules/light.js';
-import { updateBar, drawBar, pickOffer, canPick, dealOffer, barFull } from './rules/bar.js';
+import { updateBar, pickOffer, canPick, dealOffer, barFull } from './rules/bar.js';
+import { drawBar } from './view/barView.js';
 import { setPlayerClass, newRun, startNight, startStand, updateRun, draftChoices, takeCard, computeStats, depthOf, computeAllStats } from './rules/run.js';
 import { clampWalkable } from './rules/world.js';
 import { Net, cleanCode } from './net/net.js';
@@ -137,7 +142,9 @@ G.emit = (name, data) => { for (const fn of G.listeners[name] || []) { try { fn(
 G.players = [G.player]; G.local = G.player; G.player.beam.P = G.player; G.beam = G.player.beam;
 G.player.cards = G.cards; G.player.unlocked = G.unlockedLamps; G.player.stats0 = G.stats0;
 G.fx = new FX(scene);
-G.surge = new Surges(scene);
+G.surge = new Surges();
+G.surgeView = new SurgeView(scene);
+G.view = Object.assign(G.view || {}, { addLamp: addLampMesh, removeLamp: removeLampMesh, uploadLights });   // hooks the rules call (rules/lamps.js)
 G.input = new Input(canvas);
 G.ui = new UI(G);
 G.audio = new Audio();
@@ -322,7 +329,8 @@ function syncVisuals(dt) {
   const P = G.player;
   if (!G.world) return;
   uploadLights(G);   // visual only: G.lights (gameplay) is rebuilt by the sim step
-  G.surge.sync(G);
+  syncLampMeshes(G);
+  G.surgeView.sync(G);
   // fog: thin on reclaimed ground, thicker on the Murk's ground, thick inside a surge's smog
   {
     const F = DATA.fog, murk = P.inMurk && ['walk', 'stand'].includes(G.phase) ? 1 : 0;

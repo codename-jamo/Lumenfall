@@ -1,11 +1,8 @@
-// Planted lamps (your towers), street lamps, and the light-source list fed to gameplay + shader.
-import * as THREE from 'three';
+// Planted lamps (your towers), street lamps, and the light-source list fed to gameplay (G.lights).
+// Rules only: the lamp meshes, the shader upload and the halos live in view/lampView.js (reached through G.view).
 import { DATA } from '../core/data.js';
 import { spawnBarEmbers } from './bar.js';
-import { U, MAXL, wallMaterial } from '../view/shaders.js';
 import { BLAZING, beamReaches, segmentBlocked } from './light.js';
-import { paint, merge, place } from '../view/geom.js';
-import { flareOf } from './chain.js';
 import { lampLv, num, tlv, LAMP_CARD } from './cards.js';
 import { flareLights, fxEvent } from './classes/index.js';
 import { wirePartner, segDist } from './classes/tinkerer.js';
@@ -14,55 +11,13 @@ export const lampNum = (G, lamp, key) => num(LAMP_CARD[lamp.type], key, lampLv(G
 void tlv;
 export function lampRing(G, lamp) { return lamp.type === 'long' ? lampNum(G, lamp, 'ring') || 1 : 1; }
 
-const HEAD_COLORS = { hearth: 0xffb070, long: 0xfff0b0, lamp: 0xffe2a0, arc: 0xcfefff, bell: 0xffd27a, furnace: 0xff9a4a, mirror: 0xe8fbff, spring: 0xffa070, tripwire: 0xff8a5a };
-let postGeo = null, postMat = null;
-const headGeos = {};
-
-function lampMesh(type) {
-  if (!postGeo) {
-    const parts = [];
-    const p = new THREE.CylinderGeometry(0.05, 0.07, 2.2, 6).toNonIndexed(); place(p, 0, 1.1, 0); parts.push(p);
-    const f = new THREE.CylinderGeometry(0.35, 0.45, 0.15, 6).toNonIndexed(); place(f, 0, 0.07, 0); parts.push(f);
-    const c = new THREE.ConeGeometry(0.26, 0.26, 6).toNonIndexed(); place(c, 0, 2.72, 0); parts.push(c);
-    postGeo = merge(parts).geometry;
-    postMat = wallMaterial();
-  }
-  if (!headGeos[type]) {
-    let g;
-    if (type === 'bell') g = new THREE.CylinderGeometry(0.12, 0.28, 0.4, 8);
-    else if (type === 'furnace') g = new THREE.CylinderGeometry(0.32, 0.2, 0.36, 8);
-    else if (type === 'arc') g = new THREE.OctahedronGeometry(0.24);
-    else if (type === 'spring') g = new THREE.CylinderGeometry(0.2, 0.2, 0.34, 8);   // a squat brass boiler
-    else if (type === 'tripwire') g = new THREE.TetrahedronGeometry(0.22);
-    else if (type === 'mirror') g = new THREE.BoxGeometry(0.62, 0.62, 0.05).rotateZ(Math.PI / 4); // a diamond pane of polished glass
-    else g = new THREE.BoxGeometry(0.24, 0.38, 0.24);
-    headGeos[type] = g;
-  }
-  const grp = new THREE.Group();
-  grp.add(new THREE.Mesh(postGeo, postMat));
-  const head = new THREE.Mesh(headGeos[type], new THREE.MeshBasicMaterial({ color: HEAD_COLORS[type] }));
-  head.position.y = 2.42;
-  grp.add(head);
-  grp.userData.head = head;
-  return grp;
-}
-
 // owner: the planting player's id (co-op: the post gets a band in their colour). opts.uid / opts.quiet: a co-op client's
 // replica of a lamp the host planted (no sound, no stats).
-const bandGeo = new THREE.CylinderGeometry(0.11, 0.11, 0.34, 8);
 export function plantLamp(G, x, z, type = 'lamp', owner = 0, opts = {}) {
   const T = DATA.lamps.types[type];
-  const mesh = lampMesh(type);
-  mesh.position.set(x, 0, z);
-  mesh.scale.setScalar(0.01);
-  G.scene.add(mesh);
-  if (G.coop) {
-    const col = DATA.coop.colors[owner % DATA.coop.colors.length];
-    const band = new THREE.Mesh(bandGeo, new THREE.MeshBasicMaterial({ color: col }));
-    band.position.y = 1.55; mesh.add(band); mesh.userData.band = band;
-  }
-  const lamp = { kind: 'planted', type, x, z, lit: true, mesh, t: 0, zapT: 0.5, ringT: 0, hp: 1,
+  const lamp = { kind: 'planted', type, x, z, lit: true, mesh: null, t: 0, zapT: 0.5, ringT: 0, hp: 1,
     litR: T.litRadius, dimR: T.dimRadius, owner };
+  if (G.view && G.view.addLamp) G.view.addLamp(G, lamp);   // the post mesh (view/lampView.js)
   lamp.uid = opts.uid !== undefined ? opts.uid : (G.lampUid = (G.lampUid || 0) + 1);
   G.lamps.push(lamp);
   G.fx.sparks(x, 2.4, z, 14, true, 3);
@@ -72,9 +27,7 @@ export function plantLamp(G, x, z, type = 'lamp', owner = 0, opts = {}) {
 
 export function removeLamp(G, lamp, why = 'snuffed') {
   lamp.lit = false;
-  G.scene.remove(lamp.mesh);
-  lamp.mesh.userData.head.material.dispose();
-  if (lamp.mesh.userData.band) lamp.mesh.userData.band.material.dispose();
+  if (G.view && G.view.removeLamp) G.view.removeLamp(G, lamp);
   G.lamps = G.lamps.filter((l) => l !== lamp);
   G.fx.puff(lamp.x, 2.4, lamp.z, 8, 1.2, true);
   if (why !== 'quiet') G.audio.snuff();
@@ -121,7 +74,7 @@ export function restoreStreetLamp(G, l) {
 
 // gutter 0..1 for a source (cut off from the chain): drives shrink + flicker
 export function gutterOf(o) { return Math.min(1, (o.gutterT || 0) / DATA.chain.gutterTime); }
-function gutterScale(G, o, seed) {
+export function gutterScale(G, o, seed) {
   const g = gutterOf(o);
   if (g <= 0) return 1;
   const flick = 0.82 + 0.18 * Math.sin(G.time * (14 + 26 * g) + seed);
@@ -132,19 +85,12 @@ function gutterScale(G, o, seed) {
 export function updateLamps(G, dt, view = false) {
   const st = G.stats0; // derived stats
   for (const lamp of G.lamps.slice()) {
-    lamp.t += dt;
-    const s = Math.min(1, lamp.t * 4);
-    lamp.mesh.scale.setScalar(s < 1 ? 0.2 + 0.8 * (1 - (1 - s) * (1 - s)) * (1 + 0.15 * Math.sin(s * 9)) : 1);
+    lamp.t += dt;   // grow-in and head colour: view/lampView.js syncLampMeshes
     const T = DATA.lamps.types[lamp.type];
     const k = gutterScale(G, lamp, lamp.x);
     const ring = lampRing(G, lamp);
     lamp.litR = T.litRadius * st.lampRadius * k * ring; lamp.dimR = T.dimRadius * st.lampRadius * k * ring;
     lamp.gutter = gutterOf(lamp);
-    const head = lamp.mesh.userData.head;
-    if (lamp.type !== 'mirror') {
-      if (lamp.gutter > 0) head.material.color.setRGB(0.55 + 0.45 * (1 - lamp.gutter), 0.85, 0.8 - 0.2 * (1 - lamp.gutter));
-      else head.material.color.setHex(HEAD_COLORS[lamp.type]);
-    }
     if (view) continue;
     if (lamp.type === 'arc') {
       lamp.zapT -= dt;
@@ -264,15 +210,14 @@ function updateTripwire(G, lamp, T) {
 // reflectTargets enemies within reflectRange that it has a clear line to. Each ray deals reflectShare of your
 // beam's sear (Blazing crits apply), slows and shoves.
 function updateMirror(G, lamp, T, dt) {
-  const head = lamp.mesh.userData.head;
   lamp.lit2 = Math.max(0, (lamp.lit2 || 0) - dt * 4);
-  head.rotation.y += dt * (0.6 + 6 * lamp.lit2);
+  lamp.spin = (lamp.spin || 0) + dt * (0.6 + 6 * lamp.lit2);   // the pane's turn (drawn by view/lampView.js)
   // the first beam (any player's) that reaches the pane
   let B = null;
   for (const P of G.players || [G.player]) { const b = P.beam || G.beam; if (b.on && beamReaches(G, lamp.x, lamp.z, 0.45, b)) { B = b; break; } }
-  if (!B || lamp.t < 0.25) { head.material.color.setHex(HEAD_COLORS.mirror); return; }
+  if (!B || lamp.t < 0.25) { lamp.beamLit = false; return; }
   lamp.lit2 = 1;
-  head.material.color.setRGB(1, 0.97, 0.85);
+  lamp.beamLit = true;   // the pane glows white (view/lampView.js)
   const st = (B.P && B.P.stats0) || G.stats0, R2 = T.reflectRange * T.reflectRange, hy = 2.42;
   const cand = [];
   for (const e of G.enemies) {
@@ -298,7 +243,7 @@ function updateMirror(G, lamp, T, dt) {
   if (cand.length && typeof G.audio.mirror === 'function') G.audio.mirror(); // self rate-limited
 }
 
-// Builds G.lights (all sources, gameplay) and uploads the nearest MAXL to the shader.
+// Builds G.lights (all sources, gameplay); the view hook then uploads the nearest MAXL to the shader.
 // Each world light carries `connected` (set by src/chain.js): the shader draws cut-off rings teal and tints reclaimed ground.
 export function buildLights(G) {
   const P = G.player, st = G.stats0, H = DATA.houses, S = DATA.streetLamps, B = DATA.beacon, Hd = DATA.hearth;
@@ -332,87 +277,7 @@ export function buildLights(G) {
   }
   for (const l of G.lamps) if (l.lit) L.push({ x: l.x, z: l.z, lit: l.litR, dim: l.dimR, ref: l, kind: 'lamp', connected: !!l.connected });
   if (G.flares && G.flares.length) flareLights(G, L);
-  uploadLights(G);
-}
-
-// Shader upload of G.lights: player first, then the nearest world lights. Visual only: the render path calls this,
-// never buildLights (rebuilding the gameplay list once per real frame made the rules depend on frame timing).
-export function uploadLights(G) {
-  const P = G.player, L = G.lights;
-  const arr = U.uL.value, con = U.uLC.value;
-  const others = [];
-  for (let i = 1; i < L.length; i++) { const s = L[i]; s._d = (s.x - P.x) ** 2 + (s.z - P.z) ** 2; others.push(s); }
-  if (others.length > MAXL - 1) others.sort((a, b) => a._d - b._d);
-  const n = Math.min(MAXL, others.length + 1);
-  const jitter = P.oil < 30 ? (Math.sin(G.time * 31) * 0.5 + Math.sin(G.time * 13.7) * 0.5) * 0.06 * (1 - P.oil / 30) : 0;
-  arr[0] = P.x; arr[1] = P.z; arr[2] = Math.max(0, P.litR + jitter); arr[3] = Math.max(0, P.glowR + jitter); con[0] = P.state === 'down' ? -1 : 0;
-  const halo = DATA.chain.reclaimHalo;
-  for (let i = 1; i < n; i++) {
-    const s = others[i - 1], fl = s.ref && s.kind !== 'hearth' && s.kind !== 'beacon' ? flareOf(G, s.ref) : 1;
-    arr[i * 4] = s.x; arr[i * 4 + 1] = s.z; arr[i * 4 + 2] = s.lit * fl; arr[i * 4 + 3] = s.dim * Math.min(1.15, fl);
-    // connected: the reclaimed halo radius (> 0); cut off: -1
-    con[i] = s.player ? (s.down ? -1 : 0) : s.connected ? s.dim * halo : -1;
-  }
-  U.uLN.value = n;
-}
-
-// Halo sprites around every lit glass
-export function collectHalos(G) {
-  const out = [];
-  const W = G.world;
-  if (!W) return out;
-  const t = G.time;
-  const H = W.hearth, hs = (G.chain && G.chain.hearthScale) || 1;
-  const hres = H.res === undefined ? 1 : Math.max(0, Math.min(1, H.res / DATA.stations.hearth.capacity));
-  out.push({ x: H.x, y: 3.9, z: H.z, size: (6.5 + 0.4 * Math.sin(t * 5.3)) * (0.6 + 0.4 * hs) * (0.55 + 0.45 * hres), r: 1, g: 0.62 + 0.08 * hres, b: 0.25 + 0.07 * hres, a: 0.5 + 0.2 * hres });
-  for (const l of W.streetLamps) {
-    if (!l.lit) {
-      // embers: a small breathing red glow in the dead head until dawn
-      if (l.ember) { const br = 0.6 + 0.4 * Math.sin(t * 1.7 + l.id); out.push({ x: l.x, y: 3.3, z: l.z, size: 0.9 + 0.3 * br, r: 1, g: 0.3, b: 0.08, a: 0.55 * br }); }
-      continue;
-    }
-    const g = gutterOf(l), k = (g > 0 ? gutterScale(G, l, l.id) : 1) * flareOf(G, l), hot = Math.max(0, k - 1);
-    // dim-only: a smaller, cooler halo
-    if (l.dimOnly) { out.push({ x: l.x, y: 3.45, z: l.z, size: (1.2 + 0.06 * Math.sin(t * 9 + l.id)) * k * (1 + hot), r: 0.55, g: 0.78 + 0.2 * hot, b: 0.95, a: Math.min(1, 0.45 * k) }); continue; }
-    out.push({ x: l.x, y: 3.45, z: l.z, size: (2.2 + 0.08 * Math.sin(t * 7 + l.id)) * k * (1 + hot), r: 1 - 0.55 * g, g: 0.72 + 0.15 * g + 0.25 * hot, b: 0.35 + 0.45 * g + 0.5 * hot, a: Math.min(1, 0.55 * k) });
-  }
-  for (const h of W.houses) {
-    if (h.state === 'saved' && h.anchor) {
-      // an anchor: a hearth-like glow at the door (big, warm, flickering), a second root of your chain
-      const fl = 1 + 0.06 * Math.sin(t * 5.3 + h.id) + 0.04 * Math.sin(t * 11.1 + h.id);
-      out.push({ x: h.lanternX, y: 2.45, z: h.lanternZ, size: 2.6 * fl * flareOf(G, h), r: 1, g: 0.72, b: 0.32, a: 0.8 });
-      const ox = h.lightX - h.lanternX, oz = h.lightZ - h.lanternZ, ol = Math.hypot(ox, oz) || 1;
-      const hr = h.res === undefined ? 1 : Math.max(0, Math.min(1, h.res / DATA.stations.house.capacity));
-      out.push({ x: h.lanternX + ox / ol * 1.6, y: 0.9, z: h.lanternZ + oz / ol * 1.6, size: 3.4 * fl * (0.45 + 0.55 * hr), r: 1, g: 0.55, b: 0.18, a: 0.35 + 0.25 * hr });
-    } else if (h.state === 'saved') out.push({ x: h.lanternX, y: 2.45, z: h.lanternZ, size: h.connected === false ? 1.0 : 1.8, r: 1, g: 0.7, b: 0.3, a: h.connected === false ? 0.35 : 0.65 });
-    else if (h.state === 'dark') {
-      // inviting ember in the door lantern, readable from ~25 m, plus a slow glint behind one window
-      const p = 0.5 + 0.5 * Math.sin(t * 2.2 + h.id);
-      out.push({ x: h.lanternX, y: 2.45, z: h.lanternZ, size: 1.3 + 0.9 * p, r: 1, g: 0.6, b: 0.22, a: 0.6 + 0.35 * p });
-      const g = Math.max(0, Math.sin(t * 0.9 + h.id * 1.7));
-      if (g > 0.6 && h.glintX !== undefined) {
-        const k = (g - 0.6) / 0.4;
-        out.push({ x: h.glintX, y: h.glintY, z: h.glintZ, size: 1.4 * k, r: 1, g: 0.78, b: 0.4, a: 0.75 * k });
-      }
-    }
-  }
-  for (const l of G.lamps) {
-    const c = l.type === 'arc' ? [0.6, 0.85, 1] : l.type === 'furnace' ? [1, 0.5, 0.2] : l.type === 'mirror' ? [0.85, 0.95, 1] : l.type === 'spring' || l.type === 'tripwire' ? [1, 0.55, 0.32] : [1, 0.75, 0.4];
-    const g = l.gutter || 0;
-    const fl = (g > 0 ? (1 - 0.5 * g) * (0.7 + 0.3 * Math.sin(t * (14 + 26 * g) + l.x)) : 1) * flareOf(G, l);
-    out.push({ x: l.x, y: 2.42, z: l.z, size: (1.8 + 0.1 * Math.sin(t * 9 + l.x)) * fl, r: c[0] * (1 - 0.55 * g), g: c[1], b: c[2] + (1 - c[2]) * 0.6 * g, a: 0.6 * fl });
-  }
-  // pickups: a dropped lamp charge, bobbing and glowing where it lies
-  for (const p of G.pickups || []) {
-    const bob = 0.7 + DATA.pickups.bob * Math.sin(t * 3 + p.x);
-    out.push({ x: p.x, y: bob, z: p.z, size: 1.3 + 0.25 * Math.sin(t * 6 + p.z), r: 1, g: 0.86, b: 0.5, a: 0.9 });
-  }
-  const b = W.beacon;
-  if (b.progress > 0 || b.lit) {
-    const y = W.isHarbour ? 16.4 : 4.3;
-    out.push({ x: b.x, y, z: b.z, size: (W.isHarbour ? 8 : 4) * (0.4 + 0.6 * (b.lit ? 1 : b.progress)), r: 1, g: 0.78, b: 0.45, a: 0.7 });
-  }
-  return out;
+  if (G.view && G.view.uploadLights) G.view.uploadLights(G);   // view/lampView.js
 }
 
 // Pickups (dropped lamp charges): walk over one to collect it. Drawn as a bobbing glow + a small ground ring.

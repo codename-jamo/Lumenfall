@@ -2,31 +2,16 @@
 // the Hearth). Announced DATA.surge.warn s early: a horn, a marker at the screen edge pointing at it, and a teal swell of
 // smog rising over the rooftops where it starts. The smog wall (the old Tide's look) rolls toward the target lamp and the
 // wave walks behind it. Surge Murk that reach the lamp snuff it (src/enemies.js); cutting the chain does the rest.
-import * as THREE from 'three';
+// Rules only (timing, fronts, targets, the telegraph through G.fx): the smog wall's planes are view/surgeView.js.
 import { DATA } from '../core/data.js';
-import { tideMaterial } from '../view/shaders.js';
 import { fieldTo, cellX, cellZ, pathDist } from './nav.js';
 import { reclaimedAt } from './chain.js';
 import { spawnEnemy } from './enemies/index.js';
 import { snufferScale } from './run.js';
 import { tnum } from './cards.js';
 
-const LAYERS = [{ off: -0.6, op: 0.95 }, { off: 1.6, op: 0.95 }, { off: 4.5, op: 1.0 }, { off: 9, op: 1.0 }, { off: 16, op: 1.0 }];
-
 export class Surges {
-  constructor(scene) {
-    this.group = new THREE.Group();
-    this.mats = [];
-    this.planes = LAYERS.map((L, i) => {
-      const mat = tideMaterial(i, L.op); this.mats.push(mat);
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(40, 18), mat);
-      m.renderOrder = 3 + (LAYERS.length - i);
-      m.frustumCulled = false;
-      this.group.add(m);
-      return m;
-    });
-    this.group.visible = false;
-    scene.add(this.group);
+  constructor() {
     this.reset(null);
   }
   reset(night) {
@@ -35,7 +20,6 @@ export class Surges {
     this.cur = null;          // the surge being announced / rolling
     this.count = 0;
     this.intensity = 0;       // 0..1 for sound + fog
-    this.group.visible = false;
     this.hush = false;        // v8 staging: the silence before the horn (audio reads it)
     this.quietUntil = -1;     // v8: no roaming spawns until G.time passes this (after a surge is spent)
     this.drag = 0;            // v8 anti-drag step (0 = none): surges grow the longer the night runs
@@ -176,7 +160,6 @@ export class Surges {
       target: tgt, foes: [], n: Math.round((this.night.surges.size + this.night.surges.grow * this.count) * (G.coopScale || 1) * (1 + SD.dragSize * this.drag)) };
     this.flickT = 0.4;
     this.nextT = 1e9;
-    this.group.visible = true;
     G.audio.surgeWarn && G.audio.surgeWarn();
     G.ui.caption(DATA.guide.captions.surge, 'cap:surge');
     G.ui.toast('A surge is coming!', 'bad');
@@ -238,24 +221,5 @@ export class Surges {
     const G = this.G, o = s.target.obj, alive = !(o.lit === false || (o.kind === 'planted' && G && !G.lamps.includes(o)));
     return { x: s.ox + s.dx * s.front, z: s.oz + s.dz * s.front, warn: s.phase === 'warn', t: Math.max(0, (s.warn || DATA.surge.warn) - s.t), tx: s.target.x, tz: s.target.z,
       targetKind: s.target.kind, targetAlive: alive, targetCut: o.cutValue || 0 };
-  }
-
-  sync(G) {
-    const s = this.cur;
-    if (!s || s.alpha < 0.01) { this.group.visible = false; return; }
-    this.group.visible = true;
-    const yaw = Math.atan2(s.dx, s.dz);
-    const rise = s.phase === 'warn' ? 0.35 + 0.65 * Math.min(1, s.t / (s.warn || DATA.surge.warn)) : 1;
-    LAYERS.forEach((L, i) => {
-      const m = this.planes[i];
-      const f = s.front - L.off;
-      const lean = i < 2 ? 0.18 : 0, sy = (i < 2 ? 1 + 0.12 * Math.sin(G.time * 0.35 + i * 1.9) : 1) * rise;
-      const fwd = 9 * sy * Math.sin(lean);
-      m.rotation.order = 'YXZ';
-      m.rotation.set(lean, yaw, 0);
-      m.scale.set(1, sy, 1);
-      m.position.set(s.ox + s.dx * (f + fwd), -0.5 + 9 * sy * Math.cos(lean), s.oz + s.dz * (f + fwd));
-      this.mats[i].uniforms.uOpacity.value = LAYERS[i].op * s.alpha;
-    });
   }
 }
