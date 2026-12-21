@@ -67,7 +67,7 @@ bool inBeamG(vec2 p){
 // ring = dashed ring mask at band edges (ground only).
 // recl = 1 inside a connected source's reclaimed halo (the chain's ground); ringCut = the ring belongs to a cut-off light
 float lightField(vec2 p, float h, bool rings, float aa, out float ring, out float ringPlayer, out float recl, out float ringCut){
-  int worldLit = 0; bool playerLit = false; float highest = 0.0;
+  int worldLit = 0; bool playerLit = false; bool glowLit = false; float highest = 0.0;
   ring = 0.0; ringPlayer = 0.0; recl = 0.0; ringCut = 0.0;
   for (int i = 0; i < MAXL; i++){
     if (i >= uLN) break;
@@ -77,7 +77,7 @@ float lightField(vec2 p, float h, bool rings, float aa, out float ring, out floa
     if (h > 0.0) d = sqrt(d*d + h*h);
     float lc = uLC[i];
     // lc == 0: a lantern (any player's glow); > 0 connected placed light; -1 cut-off placed light (or a downed player)
-    if (d <= L.z){ highest = 2.0; if (i == 0 || lc == 0.0) playerLit = true; else worldLit++; }
+    if (d <= L.z && L.z > 0.0){ highest = 2.0; if (i == 0 || lc == 0.0) { playerLit = true; glowLit = true; } else worldLit++; }
     else if (d <= L.w){ highest = max(highest, 1.0); }
     if (lc > 0.0 && d <= lc) recl = 1.0;
     if (rings){
@@ -98,8 +98,8 @@ float lightField(vec2 p, float h, bool rings, float aa, out float ring, out floa
     }
   }
   if (inBeamG(p)) { highest = max(highest, 2.0); playerLit = true; }
-  // v8.2: Blazing = the Lit cores of 2+ placed lights overlap; lanterns and beams never count
-  return (highest >= 2.0 && worldLit >= 2) ? 3.0 : highest;
+  // v8.8: Blazing = the Lit cores of 2+ placed lights overlap, or a lantern's Lit core (a glow, not the beam) overlaps one
+  return (highest >= 2.0 && (worldLit >= 2 || (worldLit >= 1 && glowLit))) ? 3.0 : highest;
 }
 
 // v8 THE DARK IS DARK: fog by the pixel's own light level. Reclaimed / connected / Lit ground keeps the light base fog;

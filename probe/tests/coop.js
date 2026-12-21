@@ -69,6 +69,14 @@ exports.run = async ({ browser, url, log }) => {
     await C.evaluate(() => __game.hold(null));
     assert(maxY > 0.2, `client jump not seen on the host (max y ${maxY})`);
     log(`offers ok, flare seen, jump ${maxY.toFixed(2)} m`);
+    // v8.8 fog of war: a house the CLIENT walks up to shows as found on both screens; a far one stays hidden on both
+    const fh = await H.evaluate(() => { const h = __game.state.hearth, I = __game.houseInfo().filter((q) => !q.seen && q.state === 'dark').sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z)); return { near: I[0], far: I[I.length - 1] }; });
+    await Promise.all([C.evaluate((q) => __game.teleport(q.lightX, q.lightZ), fh.near), H.evaluate((q) => __game.teleportPlayer(1, q.lightX, q.lightZ), fh.near)]);
+    await sleep(1500);
+    const seenH = await H.evaluate((ids) => ids.map((i) => __game.houseInfo()[i].seen), [fh.near.id, fh.far.id]);
+    const seenC = await C.evaluate((ids) => ids.map((i) => __game.houseInfo()[i].seen), [fh.near.id, fh.far.id]);
+    log(`fog: house found by the client: host ${seenH[0]}, client ${seenC[0]}; far house: host ${seenH[1]}, client ${seenC[1]}`);
+    assert(seenH[0] && seenC[0] && !seenH[1] && !seenC[1], 'fog of war (house found) did not replicate');
     const errs = [...H.errs.map((e) => 'host ' + e), ...C.errs.map((e) => 'client ' + e)].filter((e) => !/peer|WebSocket|ERR_/i.test(e));
     assert(errs.length === 0, errs.join(' | '));
   } finally {

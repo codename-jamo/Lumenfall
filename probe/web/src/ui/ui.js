@@ -429,7 +429,7 @@ const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 // Whole district. Default north-up (beacon side = +z at the top). With "Map turns with you" on, the corner map turns
 // so your facing is up and centres on you (the pause map stays north-up). Streets you have reclaimed turn amber,
 // blocks teal -> amber. Links: LOOPED solid bright gold, BRIDGES thin flickering amber, cut-off teal. Roots: the Hearth
-// and anchored houses (warm discs). Houses (diamond dark / filled saved / cross lost), lit lamps, dropped lamp charges (+),
+// and anchored houses (warm discs). Houses once found (v8.8 fog of war; diamond dark / filled saved / cross lost), lit lamps, dropped lamp charges (+),
 // you (arrow), and the surge (teal wedge + line to its target, the target ringed during the warning).
 // Text glyphs are always drawn upright (positions go through the same transform, the glyph itself is not rotated).
 const mapCache = new WeakMap();
@@ -592,6 +592,7 @@ function drawMap(G, cv, big) {
   const fs = big ? 15 : 12;
   c.font = `${fs}px Georgia`; c.textAlign = 'center'; c.textBaseline = 'middle';
   for (const h of W.houses) {
+    if (!h.seen && h.state !== 'saved') continue;   // v8.8 fog of war: only houses someone has found (rules/houses.js)
     const [sx, sy] = proj(h.x, h.z);
     c.fillStyle = h.state === 'saved' ? (h.anchor ? '#fff6dc' : '#ffcf7a') : h.state === 'lost' ? '#4f8f86' : '#fff0c8';
     c.fillText(h.state === 'saved' ? '\u25C6' : h.state === 'lost' ? '\u2715' : '\u25C7', sx, sy);

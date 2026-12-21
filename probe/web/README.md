@@ -70,6 +70,46 @@ If mouse capture is refused (sandboxed host, or Chrome's short re-lock cooldown 
 plain mouse movement plus **edge turning** (hold the cursor in the outer 10% of the screen) and the left/right arrows,
 and asks for capture again on your next click. The game pauses when the window loses focus or the tab is hidden.
 
+## v8.8: world, map and light (changes on top of v8.7 below)
+
+- **Fog of war on the maps** (`src/rules/houses.js` `discoverHouses`, `DATA.houses.discoverRange` 18): a house shows
+  on the minimap and the pause map only once it is **found**: a standing lamplighter came within 18 m of its door with
+  no building in the way, or the ground in front of it was reclaimed. Saved houses always show; a lost house you never
+  found stays hidden. Streets, street lamps, the Hearth and the beacon still show from the start. Co-op: discovery is
+  shared and host-owned (the house chars in the snapshot: `e` = found dark, `m` = found lost). QA: `houseInfo()[i].seen`.
+- **Station oil you can see** (`src/rules/stations.js` `drawGauges`, `DATA.stations.gaugeCell` 20 / `gaugeRange` 40):
+  every refill station near you (within 40 m) has an upright gauge: beside an anchored house's door, above the Hearth's
+  brazier, at the lit beacon's hold spot. One cell per 20 oil (a house's 100 = 5 cells, the Hearth's 150 = 8): amber =
+  oil left (the top cell fills partly), dark = spent, teal = dry; the cell being drawn flickers while someone refills.
+  The ground ring and the map ring still show the same reservoir.
+- **Faster refill at the Hearth** (`DATA.stations.hearth.rateMul` 2): standing in the Hearth's ring refills 24 oil/s
+  (was 12, still the rate at anchored houses and the beacon); empty to full in about 4 s. Its reservoir (150) is unchanged.
+- **Lantern + lamp Blazing is back** (`src/light.js` `sample()` and the shader's `lightField`, which match): a spot is
+  Blazing where the Lit cores of two placed lights overlap (as in v8.2) **or where a lantern's Lit core (any player's
+  glow) overlaps one placed light's Lit core**. In practice: stand in a lamp's bright light and the ground where your
+  core and its core overlap turns Blazing (beam x3, kills burst, Murk burn). The beam alone never counts, and lanterns
+  without a placed light never do (two players side by side are Lit). Co-op: every standing player's glow counts, on
+  the host (rules) and on each screen (each client uploads every player's glow); a guttering player has no Lit core.
+  This supersedes v8.2's "Rarer Blazing" below.
+- **Blazing refills oil faster** (`src/player.js`, `DATA.player.oilTrickleBlazing` 1.5 -> 4.0, new
+  `oilTrickleCapBlazing` 0.75): where the Lit cores of **two connected placed lights** overlap at your feet, light
+  trickles your oil back at 4/s (Lit: 1.5/s) and up to 75% (Lit stops at half). Your own lantern doesn't count for oil:
+  it always covers your own feet, so counting it would make every lamp's core a fast refill and stations pointless.
+  So a lamp planted to overlap another light's core is now also a field refill point: noticeable (25 -> 75 in 12.5 s
+  standing still) but capped below full, so stations (12/s, 24/s at the Hearth, to full) still matter. The chip says
+  "Two lights overlap: refilling faster, to 3/4".
+- **The stuck Snuffer** (`src/rules/enemies/index.js`, `snuffer.js`; check: `npm test` runs `tests/snuffer.js`). Causes
+  found with the balance bot and a stuck-Murk monitor: (1) **inside a house**: where houses touch (a seam narrower than
+  a Murk, common in rows), `clampWalkable` pushed a Murk whose centre was inside one box into the next box and back,
+  every step, so it stayed inside the wall for good (it gets there e.g. from a surge or group spawn whose spread puts it
+  in a facade). Now a Murk whose centre ends up inside a building, the water or an obstacle is put on the nearest
+  walkable cell. (2) **pacing**: Snuffers re-picked their target every 1.2 s by straight-line distance, so two lights on
+  opposite sides of a block (or two lights whose cut value kept changing) made one walk back and forth on one street.
+  Now they score targets by walking distance (one BFS each re-pick; unreachable targets are skipped) and keep their
+  current target unless another beats it by `enemies.snuffer.keepTarget` (1.5 = 10 m of walking). (3) A Snuffer with
+  nothing to snuff lurks round you on walkable ground (the lurk point could sit inside a house). (4) Any Murk whose
+  straight line to its target clips a building corner the 1 m nav grid missed, and stalls there, follows the nav field.
+
 ## v8.7: the Tinkerer, a 4th class (changes on top of v8.2 below)
 
 Design: `docs/TINKERER.md` (deviations: `docs/CARDS_DRAFT.md`, "As built in v8.7"). Code: `src/tinker.js` (traps,

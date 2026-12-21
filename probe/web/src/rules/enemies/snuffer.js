@@ -7,9 +7,14 @@ import { loseHouse } from '../houses.js';
 import { tlv, tnum, snuffSlow } from '../cards.js';
 import { nearestDecoy } from '../classes/tinkerer.js';
 import { damageEnemy, markSnuff, sfx } from './index.js';
+import { bfs, nearestWalkable, cellX, cellZ } from '../nav.js';
 
 // Snuffers go for the link in your chain whose loss would cut off the most lights (chain.js cutValue),
 // then the nearest lamp, then a dark house.
+// v8.8 (the stuck Snuffer): distance is the WALKING distance (one BFS from the Snuffer), not the straight line, and the
+// light it already goes for gets a bonus (D.keepTarget). With straight-line distance it re-picked every 1.2 s between two
+// lights that lay on opposite sides of a block: walking toward one around the block took it further from that one in a
+// straight line, so it turned back, and paced up and down the same street forever.
 function snufferTarget(G, e) {
   const D = e.D, R2 = D.seekRange * D.seekRange;
   // the taught cut (night 1 tutorial): this one goes for the lamp it was sent at
@@ -22,10 +27,14 @@ function snufferTarget(G, e) {
   const dc = nearestDecoy(G, e.x, e.z, DATA.abilities.decoySnuffers);
   if (dc) return { obj: dc, x: dc.x, z: dc.z, kind: 'decoy' };
   let best = null, bs = -Infinity;
+  const nav = G.world.nav, cur = e.target && e.target.obj;
+  const dist = nav ? bfs(nav, [nearestWalkable(nav, e.x, e.z)], Math.ceil(D.seekRange * 2)) : null;
   const consider = (obj, x, z, kind, value) => {
     const d2 = (x - e.x) ** 2 + (z - e.z) ** 2;
     if (d2 > R2) return;
-    const s = value * 10 - Math.sqrt(d2) * 0.15;
+    let dw = Math.sqrt(d2);
+    if (dist) { const c = dist[nearestWalkable(nav, x, z)]; if (c === 65535) return; dw = Math.max(dw, c); }   // can't walk there: skip
+    const s = value * 10 - dw * 0.15 + (obj === cur ? D.keepTarget : 0);
     if (s > bs) { bs = s; best = { obj, x, z, kind }; }
   };
   for (const l of G.lamps) if (l.lit) consider(l, l.x, l.z, 'lamp', (l.cutValue || 0) + (l.connected ? 0.5 : 0));
@@ -93,8 +102,10 @@ export function updateSnuffer(G, e, sv) {
     } else { e.snuffT = 0; e.announced = false; }
   } else {
     // nothing to snuff: lurk near you
-    const ang = e.seed * 6.28 + e.t * 0.3;
+    // (v8.8: on walkable ground, so it doesn't press against a wall when the circle passes through a building)
+    const ang = e.seed * 6.28 + e.t * 0.3, nav = G.world.nav;
     sv.tx = P.x + Math.cos(ang) * 7; sv.tz = P.z + Math.sin(ang) * 7;
+    if (nav) { const c = nearestWalkable(nav, sv.tx, sv.tz); sv.tx = cellX(nav, c); sv.tz = cellZ(nav, c); }
   }
   return false;
 }

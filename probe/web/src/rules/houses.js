@@ -2,6 +2,8 @@
 // source in your chain (src/chain.js). A Snuffer can put out a dark house (lost).
 import { DATA } from '../core/data.js';
 import { spawnBarEmbers } from './bar.js';
+import { reclaimedAt } from './chain.js';
+import { segmentBlocked } from './light.js';
 
 export function saveHouse(G, h) {
   if (h.state !== 'dark') return;
@@ -35,3 +37,22 @@ export function loseHouse(G, h, why) {
   G.ui.hint(DATA.hints.lost, 'lost');
 }
 
+
+// v8.8 FOG OF WAR on the maps: a house shows on the minimap and the pause map only once it is FOUND: a standing
+// lamplighter came within DATA.houses.discoverRange of its door with no building in the way, or the ground in front of
+// it was reclaimed. Saved houses always show. Host-authoritative: h.seen lives on the house and rides the snapshot
+// (net.js house chars). Purely informational: nothing in the rules reads it.
+export function discoverHouses(G) {
+  const W = G.world; if (!W) return;
+  const R = DATA.houses.discoverRange, R2 = R * R, Ps = G.players && G.players.length ? G.players : [G.player];
+  for (const h of W.houses) {
+    if (h.seen) continue;
+    if (h.state === 'saved' || reclaimedAt(G, h.x, h.z)) { h.seen = true; continue; }
+    for (const P of Ps) {
+      if (!P || P.state === 'out' || P.gone) continue;
+      if ((P.x - h.x) ** 2 + (P.z - h.z) ** 2 > R2) continue;
+      if (segmentBlocked(W, P.x, P.z, h.x, h.z)) continue;
+      h.seen = true; break;
+    }
+  }
+}
