@@ -495,7 +495,7 @@ of this README name files by their pre-v8.8 paths (`src/enemies.js` is now `src/
 | `src/rules/enemies/` | Shared enemy logic (`index.js`) and one file per enemy |
 | `src/rules/classes/` | Ability runner (`index.js`) and one file per class |
 | `src/view/` | Everything drawn: world, lamps, chain links, bar, surge, enemies, Tinkerer kit, viewmodel, fx, shaders, avatars, houses, props, skyline; `models/` holds the v9 models |
-| `src/view/models/gloamMesh.js` | GENERATED: the Gloam's body, modelled in Blender. Source `probe/art/gloam.blend` (Git LFS), built by `probe/tools/models/blender/gloam.py`; rebuild with `python probe/tools/models/blender/run.py gloam` (needs Blender 4.2+, found via `$BLENDER`, PATH or the Microsoft Store install). The rig and animations stay in `enemyModels.js` |
+| `src/view/models/gloamMesh.js`, `snufferMesh.js` | GENERATED: the Gloam's and the Snuffer's bodies, modelled in Blender. Sources `probe/art/<name>.blend` (Git LFS), built by `probe/tools/models/blender/<name>.py`; rebuild with `python probe/tools/models/blender/run.py <name>` (needs Blender 4.2+, found via `$BLENDER`, PATH or the Microsoft Store install). The rigs and animations stay in `enemyModels.js` |
 | `src/ui/` | Screens and HUD (`ui.js`, `hud82.js`), onboarding and feedback link (`guide.js`), input |
 | `src/audio/` | WebAudio sound effects and music |
 | `src/net/net.js` | Co-op networking (PeerJS, host snapshots, client input) |

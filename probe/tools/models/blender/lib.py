@@ -43,7 +43,13 @@ def _link(name, me):
     return ob
 
 
-def tag(ob, bone, col, glow=0.0, flat=True, jit=0.0):
+def tag(ob, bone, col, glow=0.0, flat=True, jit=0.0, wob=None, prm=None):
+    """wob=(y_top, length, k): smoke sway weight clamp01((y_top - y) / length) * k (aRig.y, rest-space y).
+    prm=(y0, y1, scale): free parameter (1 - (y - y0) / (y1 - y0)) * scale (aRig.z; e.g. the Snuffer's crawl glow)."""
+    if wob:
+        ob['wob'] = list(wob)
+    if prm:
+        ob['prm'] = list(prm)
     ob['bone'] = bone
     ob['col'] = list(col)
     ob['glow'] = float(glow)
@@ -157,6 +163,51 @@ def tube(name, pts, radii, sides=6, cap=True, twist=0.0, squash=1.0):
     return _link(name, me)
 
 
+def robe(name, rings, sides=18, folds=9, depth=0.08, rag=None, seed=1):
+    """A folded lathe around game Y. rings: [(y, r, z_offset)], bottom to top. folds: pleats around the body (radius
+    modulated by cos). rag: (amount) drops alternate verts of the bottom ring for a torn hem. Open at both ends."""
+    rnd = random.Random(seed)
+    bm = bmesh.new()
+    R = []
+    for j, (y, r, zo) in enumerate(rings):
+        ring = []
+        for k in range(sides):
+            a = k / sides * math.tau
+            rr = r * (1 + depth * math.cos(a * folds))
+            yy = y - (rag * (0.4 + 0.6 * rnd.random()) if rag and j == 0 and k % 2 == 0 else 0)
+            ring.append(bm.verts.new(V(math.sin(a) * rr, yy, zo + math.cos(a) * rr)))
+        R.append(ring)
+    for A, B in zip(R, R[1:]):
+        for k in range(sides):
+            bm.faces.new((A[k], A[(k + 1) % sides], B[(k + 1) % sides], B[k]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    return _link(name, me)
+
+
+def ribbon(name, top, out, length, w0, w1, segs=4, bend=0.1, twist=0.0):
+    """A tapered strip hanging down from `top` (game space), facing `out` (horizontal), curling outward by `bend`."""
+    top, out = Vector(top), Vector(out).normalized()
+    side = Vector((0, 1, 0)).cross(out).normalized()
+    bm = bmesh.new()
+    L, Rr = [], []
+    for i in range(segs + 1):
+        t = i / segs
+        c = top + Vector((0, -length * t, 0)) + out * bend * t * t
+        a = twist * t
+        sd = (side * math.cos(a) + out * math.sin(a)) * ((w0 + (w1 - w0) * t) / 2)
+        L.append(bm.verts.new(V(c - sd)))
+        Rr.append(bm.verts.new(V(c + sd)))
+    for i in range(segs):
+        bm.faces.new((L[i], Rr[i], Rr[i + 1], L[i + 1]))
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    return _link(name, me)
+
+
 def prim(name, kind, at=(0, 0, 0), rot=(0, 0, 0), s=(1, 1, 1), **kw):
     """A bmesh primitive placed in game space. rot: game-space euler (x, y, z) radians, applied YXZ like the rig."""
     bm = bmesh.new()
@@ -231,7 +282,8 @@ def hit(target, origin, direction):
 # ---------------------------------------------------------------------------------------------- export
 def export_js(path, bones, anchors, header, seed=7):
     rnd = random.Random(seed)
-    pos, nrm, col, glow, bone = bytearray(), bytearray(), bytearray(), bytearray(), bytearray()
+    pos, nrm, col, glow, bone, aux = bytearray(), bytearray(), bytearray(), bytearray(), bytearray(), bytearray()
+    any_aux = False
     per = []
     n_tris = 0
     dg = bpy.context.evaluated_depsgraph_get()
@@ -246,6 +298,9 @@ def export_js(path, bones, anchors, header, seed=7):
         cn = me.corner_normals
         bi = bones.index(ob['bone'])
         c0, g, flat, jit = list(ob['col']), ob['glow'], ob['flat'], ob['jit']
+        wb = list(ob['wob']) if 'wob' in ob else None
+        pr = list(ob['prm']) if 'prm' in ob else None
+        any_aux = any_aux or bool(wb or pr)
         for lt in me.loop_triangles:
             fn = (N3 @ lt.normal).normalized()
             j = 1.0 + (rnd.random() * 2 - 1) * jit
@@ -260,6 +315,9 @@ def export_js(path, bones, anchors, header, seed=7):
                 col += bytes(c)
                 glow.append(int(round(g * 10)))
                 bone.append(bi)
+                w = max(0.0, min(1.0, (wb[0] - gy) / wb[1])) * wb[2] if wb else 0.0
+                q = (1 - (gy - pr[0]) / (pr[1] - pr[0])) * pr[2] if pr else 0.0
+                aux += struct.pack('<2h', int(round(w * 1000)), int(round(q * 1000)))
         per.append((ob.name, ob['bone'], len(me.loop_triangles)))
         n_tris += len(me.loop_triangles)
         ev.to_mesh_clear()
@@ -271,7 +329,8 @@ def export_js(path, bones, anchors, header, seed=7):
         f.write(f'  tris: {n_tris},\n')
         f.write(f"  bones: [{', '.join(repr(b) for b in bones)}],\n")
         f.write(f'  anchors: {{ {an} }},\n')
-        for k, b in (('pos', pos), ('nrm', nrm), ('col', col), ('glow', glow), ('bone', bone)):
+        arrays = [('pos', pos), ('nrm', nrm), ('col', col), ('glow', glow), ('bone', bone)] + ([('aux', aux)] if any_aux else [])
+        for k, b in arrays:
             f.write(f"  {k}: '{b64(b)}',\n")
         f.write('};\n')
     return n_tris, per
