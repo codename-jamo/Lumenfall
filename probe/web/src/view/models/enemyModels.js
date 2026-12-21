@@ -11,6 +11,8 @@ import * as THREE from 'three';
 import { rigEnemyMaterial } from '../shaders.js';
 import { RigBuilder, Pose, clamp01, smooth01, approach } from './rig.js';
 import { streetLampModel } from '../props.js';
+import GLOAM_MESH from './gloamMesh.js';
+
 
 export const ENEMY_TYPES = ['wisp', 'gloam', 'snuffer', 'lampEater'];
 export const GLOW = { wisp: 0x8ff7e4, gloam: 0xffb347, snuffer: 0x9be9ff, lampEater: 0x7fffe0 };
@@ -74,33 +76,13 @@ function gloam(R, tier) {
   const sh = [[-1, 'armL', 'foreL'], [1, 'armR', 'foreR']];
   for (const [s, a, f] of sh) { R.bone(a, torso, [0.62 * s, 1.68, 0.25]); R.bone(f, a, [0.76 * s, 1.02, 0.42]); }
   const legL = R.bone('legL', pelvis, [-0.32, 0.9, -0.15]), legR = R.bone('legR', pelvis, [0.32, 0.9, -0.15]);
-  // the coal sack: torso, hunched shoulders, a low head
-  R.add(R.ball(0.74, 10, 7), { bone: torso, at: [0, 1.32, 0], s: [1.0, 0.95, 0.82], col: BODY });
-  R.add(R.ball(0.56, 9, 6), { bone: torso, at: [0, 1.74, 0.12], s: [1.45, 0.68, 0.95], col: BODY });
-  R.add(R.ball(0.27, 8, 6), { bone: head, at: [0, 1.6, 0.74], s: [1, 0.9, 1.05], col: BODY });
-  R.add(R.box(0.36, 0.08, 0.16), { bone: head, at: [0, 1.73, 0.86], rot: [0.3, 0, 0], col: BODY2 });          // brow ridge
-  R.add(R.box(0.3, 0.1, 0.2), { bone: head, at: [0, 1.44, 0.85], rot: [-0.2, 0, 0], col: BODY2 });           // underbite
-  for (const s of [-1, 1]) R.add(R.ball(0.058, 5, 4), { bone: head, at: [0.1 * s, 1.655, tier ? 1.0 : 0.975], s: [1.2, 0.8, 1], col: [1, 1, 1], glow: GLOWC });
-  [[1.8, 0.042], [1.52, 0.04], [1.9, 0.036]].forEach(([y, r], k) => { for (const s of [-1, 1]) R.add(R.oct(r), { bone: head, at: [(0.12 + 0.04 * k) * s, y, 0.92 - Math.abs(y - 1.66) * 0.6], col: BODY, glow: EYE(k) }); });
-  // the cracked furnace grille in its chest (it swallows light): a glowing disc behind iron bars, cracks radiating
-  R.add(R.cyl(0.3, 0.3, 0.05, 9), { bone: torso, at: [0, 1.24, 0.585], rot: [Math.PI / 2, 0, 0], col: [1, 1, 1], glow: GLOWC });
-  for (let i = 0; i < 5; i++) R.add(R.box(0.055, 0.58 - Math.abs(i - 2) * 0.12, 0.07), { bone: torso, at: [(i - 2) * 0.12, 1.24, 0.625], col: BODY2 });
-  R.add(R.torus(0.31, 0.04, 3, 10), { bone: torso, at: [0, 1.24, 0.6], col: BODY2 });
-  [[0.42, 1.42, 0.55, 0.6], [-0.44, 1.38, 0.55, -0.5], [0.36, 1.0, 0.56, -0.7], [-0.3, 0.98, 0.58, 0.9], [0.05, 1.58, 0.56, 1.45]].forEach(([x, y, z, a]) =>
-    R.add(R.box(0.34, 0.035, 0.035), { bone: torso, at: [x, y, z], rot: [0, -x * 0.9, a], col: [1, 1, 1], glow: GLOWC }));
-  // 1.5 m arms ending in three talons (knuckle-walker)
-  for (const [s, a, f] of sh) {
-    R.add(R.limb([0.62 * s, 1.68, 0.25], [0.76 * s, 1.02, 0.42], 0.19, 0.15, 6), { bone: a, col: BODY });
-    R.add(R.limb([0.76 * s, 1.02, 0.42], [0.8 * s, 0.24, 0.56], 0.16, 0.22, 6), { bone: f, col: BODY });
-    R.add(R.box(0.3, 0.16, 0.26), { bone: f, at: [0.8 * s, 0.16, 0.6], col: BODY });
-    for (let i = 0; i < 3; i++) R.add(R.cone(0.045, 0.32, 4), { bone: f, at: [(0.8 + (i - 1) * 0.1) * s, 0.1, 0.84], rot: [Math.PI / 2 + 0.35, 0, 0], col: BODY2 });
-  }
-  // short thick legs
-  for (const [s, b] of [[-1, legL], [1, legR]]) {
-    R.add(R.limb([0.32 * s, 0.95, -0.15], [0.36 * s, 0.1, -0.1], 0.2, 0.16, 6), { bone: b, col: BODY });
-    R.add(R.box(0.28, 0.12, 0.38), { bone: b, at: [0.36 * s, 0.06, 0.0], col: BODY2 });
-  }
-  if (tier) maskParts(R, head, [0, 1.64, 0.95], 0.28, 0.22);
+  // the body, grille, ember cracks, flues, talons: modelled in Blender (probe/tools/models/blender/gloam.py); the eyes,
+  // the watcher eye column and the elite mask stay here (they change with the tier), placed from the mesh's anchors
+  R.baked(GLOAM_MESH);
+  const E = GLOAM_MESH.anchors.eye;
+  for (const s of [-1, 1]) R.add(R.ball(0.058, 5, 4), { bone: head, at: [E[0] * s, E[1], E[2] + (tier ? 0.025 : 0)], s: [1.2, 0.8, 1], col: [1, 1, 1], glow: GLOWC });
+  [[0.145, 0.042], [-0.135, 0.04], [0.245, 0.036]].forEach(([dy, r], k) => { for (const s of [-1, 1]) R.add(R.oct(r), { bone: head, at: [(0.12 + 0.04 * k) * s, E[1] + dy, E[2] - 0.05 - Math.abs(dy) * 0.6], col: BODY, glow: EYE(k) }); });
+  if (tier) maskParts(R, head, GLOAM_MESH.anchors.mask, 0.28, 0.22);
 }
 
 function snuffer(R, tier) {

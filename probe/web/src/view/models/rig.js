@@ -62,6 +62,24 @@ export class RigBuilder {
     this.parts.push(g);
     return g;
   }
+  // add a mesh baked in Blender (probe/tools/models/blender/, e.g. gloamMesh.js). Its bone names must exist here.
+  baked(d) {
+    const raw = (s) => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
+    const P = new Int16Array(raw(d.pos).buffer), N = new Int8Array(raw(d.nrm).buffer), C = raw(d.col), Gl = raw(d.glow), Bn = raw(d.bone);
+    const map = d.bones.map((nm) => { const i = this.names[nm]; if (i === undefined) throw new Error(`rig: baked mesh bone ${nm} missing`); return i; });
+    const n = Gl.length;
+    const pos = new Float32Array(n * 3), nrm = new Float32Array(n * 3), col = new Float32Array(n * 3), glow = new Float32Array(n), rig = new Float32Array(n * 3);
+    for (let i = 0; i < n * 3; i++) { pos[i] = P[i] / 1000; nrm[i] = N[i] / 127; col[i] = C[i] / 255; }
+    for (let i = 0; i < n; i++) { glow[i] = Gl[i] / 10; rig[i * 3] = map[Bn[i]]; }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.setAttribute('aGlow', new THREE.BufferAttribute(glow, 1));
+    g.setAttribute('aRig', new THREE.BufferAttribute(rig, 3));
+    this.parts.push(g);
+    return g;
+  }
   build() {
     const names = ['position', 'normal', 'color', 'aGlow', 'aRig'];
     let total = 0;
