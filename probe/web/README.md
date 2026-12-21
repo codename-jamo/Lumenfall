@@ -85,6 +85,13 @@ and asks for capture again on your next click. The game pauses when the window l
   The ground ring and the map ring still show the same reservoir.
 - **Faster refill at the Hearth** (`DATA.stations.hearth.rateMul` 2): standing in the Hearth's ring refills 24 oil/s
   (was 12, still the rate at anchored houses and the beacon); empty to full in about 4 s. Its reservoir (150) is unchanged.
+- **Lantern + lamp Blazing is back** (`src/light.js` `sample()` and the shader's `lightField`, which match): a spot is
+  Blazing where the Lit cores of two placed lights overlap (as in v8.2) **or where a lantern's Lit core (any player's
+  glow) overlaps one placed light's Lit core**. In practice: stand in a lamp's bright light and the ground where your
+  core and its core overlap turns Blazing (beam x3, kills burst, Murk burn). The beam alone never counts, and lanterns
+  without a placed light never do (two players side by side are Lit). Co-op: every standing player's glow counts, on
+  the host (rules) and on each screen (each client uploads every player's glow); a guttering player has no Lit core.
+  This supersedes v8.2's "Rarer Blazing" below.
 
 ## v8.7: the Tinkerer, a 4th class (changes on top of v8.2 below)
 

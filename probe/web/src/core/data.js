@@ -2,9 +2,9 @@
 // The Lamplighters design probe: ALL TUNING NUMBERS LIVE HERE.
 // Designers: change values in this file only. Units: metres, seconds, oil points.
 // Light levels: 0 Dark, 1 Dim, 2 Lit, 3 Blazing.
-// Rule (v8.2): a point is Blazing where the Lit cores of 2+ PLACED lights overlap (planted lamps, street lamps,
-// saved houses, the beacon, the Hearth, flares). Lanterns (your glow and your beam, any player's) never count toward
-// Blazing: Blazing is a spot you set up with lamps, not something you carry. Lanterns still make Lit light.
+// Rule (v8.8): a point is Blazing where the Lit cores of 2+ PLACED lights overlap (planted lamps, street lamps,
+// saved houses, the beacon, the Hearth, flares), or where a lantern's Lit core (any player's glow, never the beam)
+// overlaps ONE placed light's Lit core. Two lanterns without a placed light are only Lit.
 // =====================================================================================
 
 // Shown on the title screen, in the pause screen and in feedback reports. Bump on every deploy.
@@ -332,7 +332,7 @@ export const DATA = {
     // short captions at the start of a co-op night (night 1 is never the taught street in co-op)
     captions: [
       'CO-OP — you each carry your own lamps (tinted your colour). The chain is shared.',
-      'BLAZING needs the bright cores of two placed lights overlapping; lanterns never count. Embers from new ground fill ONE shared bar: everyone gets cards. Tab shows the team.',
+      'BLAZING: a lantern\u2019s bright core over a lamp\u2019s, or two placed lights\u2019 cores; two lanterns alone don\u2019t count. Embers from new ground fill ONE shared bar: everyone gets cards. Tab shows the team.',
       'At 0 oil you GUTTER: a teammate holds E on you (it costs them 20 oil), or lie in connected Lit light. 30 s, then you are out until dawn.',
     ],
   },
@@ -537,14 +537,14 @@ export const DATA = {
     houseSaved: 'Saved! +50 oil, +1 lamp. Once your chain reaches it, the house ANCHORS the chain and becomes a refill STATION.',
     plant: 'Right click plants a lamp. Plant where its ring touches the chain to bridge a gap.',
     plantTouch: 'LAMP plants a lamp. Plant where its ring touches the chain to bridge a gap.',
-    blazing: 'Plant a lamp close beside another light: where their bright cores overlap is BLAZING. Beam Murk there and they burst.',
+    blazing: 'Where your lantern\u2019s bright core meets a lamp\u2019s (or two lamps\u2019 cores overlap) is BLAZING. Beam Murk there and they burst.',
     overheat: 'Overheated: let the beam cool for a moment (the ring round the crosshair is its heat).',
     lost: 'A Snuffer put out a household.',
     snuffer: 'A Snuffer is cutting your chain! Burn it.',
     beaconNear: 'The beacon. It only lights while your chain reaches it. Hold E, then hold its ring.',
     beaconNearTouch: 'The beacon. It only lights while your chain reaches it. Hold USE, then hold its ring.',
     stand: 'Stay inside the beacon ring and keep it connected. They come from every side. The beacon is a station now: refill at its foot.',
-    boss: 'The Lamp-Eater! It shrugs off most harm outside BLAZING light: plant a lamp in the lighthouse light so the two bright cores overlap on it.',
+    boss: 'The Lamp-Eater! It shrugs off most harm outside BLAZING light: fight it inside the lighthouse\u2019s bright light (your lantern there makes Blazing) or plant a lamp beside it.',
     noLamps: 'No lamps left: save a house, pick up a burned-out lamp\u2019s charge, or fetch the Hearth\u2019s spare',
     station: 'A STATION: stand in the ring to refill your oil from its reservoir (the ring shows how much it holds).',
     stationDry: 'This station is DRY: its reservoir refills slowly while nobody draws on it. Try another station (rings on the map) or come back.',

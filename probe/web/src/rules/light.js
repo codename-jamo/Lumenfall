@@ -3,9 +3,10 @@
 //
 // Sources: G.lights = [{x, z, lit, dim, player:bool, kind, ref}]. Index 0 is always the local player's glow.
 // Beams:   every player's P.beam = {on, ox, oz, dx, dz, range, cos} (a Lit cone owned by that player); G.beam = the local one.
-// Rule (v8.2, rarer Blazing): highest band wins; Blazing = the Lit cores of 2+ PLACED lights overlap (planted lamps, street
-// lamps, houses, the beacon, the Hearth, a flare). Lanterns (a player's glow and beam) never count toward Blazing: they
-// only make a spot Lit. A guttering (downed) player has no Lit band.
+// Rule (v8.8): highest band wins; Blazing = the Lit cores of 2+ PLACED lights overlap (planted lamps, street lamps,
+// houses, the beacon, the Hearth, a flare), OR a lantern's Lit core (any player's glow, not the beam) overlaps one placed
+// light's Lit core. The beam alone never counts, and lanterns without a placed light never do (two lanterns = Lit).
+// (v8.2 had placed lights only; v8.8 brings lantern + lamp back.) A guttering (downed) player has no Lit band.
 
 import { DATA } from '../core/data.js';
 export const DARK = 0, DIM = 1, LIT = 2, BLAZING = 3;
@@ -100,16 +101,16 @@ export function beamsReaching(G, x, z, pad = 0) {
 // Returns {level, worldLit, playerLit, highest}. opts.pad widens beam test; opts.exclude skips one source ref.
 const _res = { level: 0, worldLit: 0, playerLit: false, highest: 0 };
 export function sample(G, x, z, pad = 0, exclude = null) {
-  let highest = DARK, worldLit = 0, mask = 0;
+  let highest = DARK, worldLit = 0, mask = 0, glow = false;
   const L = G.lights;
   for (let i = 0; i < L.length; i++) {
     const s = L[i];
     if (exclude && s.ref === exclude) continue;
     const dx = x - s.x, dz = z - s.z;
     const d2 = dx * dx + dz * dz;
-    if (d2 <= s.lit * s.lit) {
+    if (d2 <= s.lit * s.lit && s.lit > 0) {
       highest = LIT;
-      if (s.player) mask |= 1 << (s.ref.id || 0); else worldLit++;
+      if (s.player) { mask |= 1 << (s.ref.id || 0); glow = true; } else worldLit++;
     } else if (d2 <= s.dim * s.dim) {
       if (highest < DIM) highest = DIM;
     }
@@ -120,7 +121,7 @@ export function sample(G, x, z, pad = 0, exclude = null) {
   let pOwners = 0; for (let m = mask; m; m &= m - 1) pOwners++;
   const playerLit = pOwners > 0;
   const owners = worldLit + pOwners;
-  _res.level = highest >= LIT && worldLit >= 2 ? BLAZING : highest;
+  _res.level = highest >= LIT && (worldLit >= 2 || (worldLit >= 1 && glow)) ? BLAZING : highest;
   void owners;
   _res.worldLit = worldLit; _res.playerLit = playerLit; _res.highest = highest;
   return _res;
