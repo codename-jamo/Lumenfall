@@ -14,7 +14,7 @@ import { loseHouse } from './houses.js';
 import { makePlayer, glowRadii, KEEP } from './player.js';
 import { initBar, nightBar, spawnBarEmbers } from './bar.js';
 import { baseStats, computeStats, CARD, lv, lampTypes, startCards, dealCards, applyCard, classOf } from './cards.js';
-import { startTutorial, updateTutorial, tutorialHolds, endTutorial } from '../ui/guide.js';
+import { startTutorial, updateTutorial, tutorialHolds, endTutorial } from './tutorial.js';
 
 export { baseStats, computeStats };
 
