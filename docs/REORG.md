@@ -1,5 +1,9 @@
 # probe/web reorganisation (v8.7 → v8.8 groundwork)
 
+**Status: done.** Steps 0–3 are merged into `lamplighters`. The resulting layout and rules are in
+`docs/ARCHITECTURE.md`; this file stays as the record of how it was done. One deviation: the layout file stayed
+`rules/world.js` (layout only now), not `rules/layout.js`.
+
 Goal: the same game, easier to change. **No gameplay change**: `npm test` (golden fingerprints of seeded bot runs)
 must stay green after every step, and `npm run test:full` before each merge.
 
@@ -37,7 +41,8 @@ without a browser, much faster), and visual work (the v9 models) can't change ga
      gh-pages publish), the `ship-web-build` and `playtest-feedback` skills, a `CLAUDE.md` for this branch.
    Agents may edit import lines in files they don't own (the lead resolves those at merge) and nothing else there.
 3. **Integrate (lead):** merge A–D one at a time (golden + smoke + co-op after each), then slim `main.js`
-   (`qa.js`), add the import-rule test, the worktree helper, and `docs/ARCHITECTURE.md`.
+   (`qa.js`), add the import-rule test, the worktree helper, and `docs/ARCHITECTURE.md`. **Done:** the import rule is
+   part of `npm run check`; the helper is `npm run wt -- add|list|remove <name>`.
 
 ## Rules for agents
 - Work only in your worktree and branch (`agent/<name>`); commit there; never push `gh-pages`.

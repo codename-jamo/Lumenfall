@@ -423,37 +423,26 @@ cut-off flicker without being told, whether they plant lamps to bridge gaps, and
 
 ## Files
 
-| File | What |
+How the code is laid out, the rules-vs-view split and how to add things: **`docs/ARCHITECTURE.md`**. Older sections
+of this README name files by their pre-v8.8 paths (`src/enemies.js` is now `src/rules/enemies/`, and so on).
+
+| Path | What |
 | --- | --- |
 | `index.html` | Title, HUD overlay (minimap, surge marker), screens, touch controls, import map |
 | `style.css` | Overlay styles |
 | `fonts/` | Cinzel (banner and titles), SIL Open Font License (`fonts/CINZEL_OFL.txt`), from `@fontsource/cinzel` 5.3.1 |
 | `icon.svg` | Favicon |
-| `src/data.js` | All tuning |
-| `src/main.js` | Boot, renderer, fixed 60 Hz simulation, QA hooks |
-| `src/world.js` | Seeded district generation (grid, alleys, plaza, canal, harbour), merged meshes, walkable space |
-| `src/nav.js` | 1 m nav grid, BFS distance fields, steering, reachability check |
-| `src/chain.js` | The chain of light: roots (Hearth + anchors), links, connected/cut off, Tarjan bridges / loops / cut values, guttering + dropped charges, relink cascade and blackout wave, frontier, reclaimed ground, link drawing |
-| `src/stations.js` | (v8) Refill stations: Hearth + anchored houses, reservoirs, refilling, the rings and sparks |
-| `src/surge.js` | Surges: schedule, target (weighted by cut value), announce, target telegraph, release, smog swell |
-| `src/light.js` | Gameplay light field (Dark/Dim/Lit/Blazing) |
-| `src/shaders.js` | Quantised light shader (reclaimed vs Murk ground, cut-off rings), enemies, smog, particles, beam |
-| `src/player.js` | Movement, oil leash, heat, beam, planting + preview, interaction, the lantern viewmodel |
-| `src/enemies.js` | Wisp, Gloam, Snuffer, Lamp-Eater; nav steering; surge snuffing; damage, Blazing bursts |
-| `src/lamps.js` | Planted and street lamps, light-source list (with connected flags, cascade flare), halos, pickups |
-| `src/houses.js` | Saving and losing households |
-| `src/run.js` | Nights, spawning by depth, the Hearth's spare-lamp pickup, beacon stand, boss, dawn draft, stats |
-| `src/cards.js` | (v8.2) Card helpers: levels, numbers per level, ability slots, lamp types, stats from cards, dealing, applying |
-| `src/bar.js` | (v8.2) The shared ember bar: spawning, drifting and grabbing embers, filling, dealing hands, picking |
-| `src/abilities.js` | (v8.2) The nine abilities: cooldowns, aiming, effects, solo versions, flares, sanctuaries |
-| `src/hud82.js` | (v8.2) Ember bar, card tray, ability slots with cooldown rings, blocked-link label, co-op Tab overlay |
-| `src/ui.js` | HUD, minimap and big map, surge marker, hints, draft and end screens |
-| `src/guide.js` | Onboarding: taught night, captions + light chip, card now->after, field guide, feedback link |
-| `src/audio.js` | WebAudio synthesis (lantern, beam, bursts, bells, surge horn, Murk choir) |
-| `src/input.js` | Keyboard/mouse with pointer lock, touch stick and buttons |
-| `src/fx.js` | Particles, halos, ribbons (links, telegraphs), screen shake |
-| `src/net.js` | Co-op networking: PeerJS loading, codes, host/join, CSP and failure messages, heartbeats, host snapshots, client input, interpolation and replica drawing |
-| `src/avatars.js` | Teammate figures: coat, owner-coloured hat band and lantern, beam cone, name tag, guttering pose |
+| `gallery.html` | The v9 model gallery (`src/view/gallery.js`) |
+| `src/core/` | `data.js` (all tuning), `flags.js`, `changelog.js`, `math.js` (seeded RNG, hashing) |
+| `src/rules/` | The simulation, no drawing: run/nights, district layout (`world.js`), chain, light, nav, lamps, houses, bar, cards, stations, surge, player, tutorial, meta |
+| `src/rules/enemies/` | Shared enemy logic (`index.js`) and one file per enemy |
+| `src/rules/classes/` | Ability runner (`index.js`) and one file per class |
+| `src/view/` | Everything drawn: world, lamps, chain links, bar, surge, enemies, Tinkerer kit, viewmodel, fx, shaders, avatars, houses, props, skyline; `models/` holds the v9 models |
+| `src/ui/` | Screens and HUD (`ui.js`, `hud82.js`), onboarding and feedback link (`guide.js`), input |
+| `src/audio/` | WebAudio sound effects and music |
+| `src/net/net.js` | Co-op networking (PeerJS, host snapshots, client input) |
+| `src/main.js` | Boot, renderer, fixed 60 Hz simulation loop, screens, co-op glue |
+| `src/qa.js` | The QA hooks below (`window.__game`) |
 | `vendor/peerjs.min.js` | PeerJS 1.5.5 (MIT, `vendor/PEERJS_LICENSE`), loaded on demand for co-op only |
 
 ## QA hooks
