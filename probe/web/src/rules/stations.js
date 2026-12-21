@@ -56,7 +56,7 @@ export function drawStation(G, P, dt, maxOil) {
   if (s.res < S.minToUse) { P.stationDry = true; return 0; }
   const want = Math.max(0, maxOil - P.oil);
   if (want <= 0.001) return 0;
-  const take = Math.min((s.kind === 'sanctuary' ? DATA.abilities.sanctRate : S.refillRate) * dt, s.res, want);
+  const take = Math.min((s.kind === 'sanctuary' ? DATA.abilities.sanctRate : S.refillRate * (S[s.kind].rateMul || 1)) * dt, s.res, want);
   s.obj.res = s.res - take;
   s.obj.drawT = G.time;
   G.stats.stationOil = (G.stats.stationOil || 0) + take;

@@ -114,7 +114,7 @@ export const DATA = {
   // inner ring to refill fast from that station's own reservoir; the reservoir recovers slowly. Shared in co-op.
   stations: {
     refillRate: 12,               // oil/s into you while you stand in the ring (from the reservoir)
-    hearth: { ring: 6.0, capacity: 150, recover: 1.5 },   // ring: m from the brazier's centre
+    hearth: { ring: 6.0, capacity: 150, recover: 1.5, rateMul: 2 },   // ring: m from the brazier's centre. v8.8: the Hearth refills at 2x refillRate (24/s, was 12)
     house: { ring: 2.1, capacity: 100, recover: 1.0 },    // ring: m from the doorstep (where the anchor rings are drawn)
     beacon: { ring: 2.6, capacity: 120, recover: 2.0 },   // the lit beacon during the stand (while connected), at its hold spot
     minToUse: 1,                  // a reservoir below this is "dry"

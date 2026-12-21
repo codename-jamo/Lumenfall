@@ -83,6 +83,8 @@ and asks for capture again on your next click. The game pauses when the window l
   brazier, at the lit beacon's hold spot. One cell per 20 oil (a house's 100 = 5 cells, the Hearth's 150 = 8): amber =
   oil left (the top cell fills partly), dark = spent, teal = dry; the cell being drawn flickers while someone refills.
   The ground ring and the map ring still show the same reservoir.
+- **Faster refill at the Hearth** (`DATA.stations.hearth.rateMul` 2): standing in the Hearth's ring refills 24 oil/s
+  (was 12, still the rate at anchored houses and the beacon); empty to full in about 4 s. Its reservoir (150) is unchanged.
 
 ## v8.7: the Tinkerer, a 4th class (changes on top of v8.2 below)
 
