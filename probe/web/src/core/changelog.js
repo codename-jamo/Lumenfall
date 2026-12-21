@@ -5,6 +5,13 @@ import { DATA } from './data.js';
 const TK = DATA.classes.tinkerer.name;   // the 4th class's name lives in one place (data.js)
 export const CHANGELOG = [
   {
+    v: 'v8.9.2', date: '2026-12-21', title: 'Glow',
+    notes: [
+      'Light now glows: street lamps, lantern glass, lit windows, the Hearth and your beam bleed soft halos into the night instead of stopping at a hard edge, and the whole picture is graded toward teal shadows and amber light. (Add #flags=-post to the address to see it without.)',
+      'Fixed: a rare speck of corrupt colour at the tip of a lantern beam.',
+    ],
+  },
+  {
     v: 'v8.9.1', date: '2026-12-21', title: 'In hand',
     notes: [
       `Your own lantern, in first person, is new for every class: the Lamplighter's carriage lantern has leaded diamond panes, the Keeper's glass globe sits in a wire guard, the Arc-wright's bulb crackles inside a copper coil and the ${TK}'s caged lantern turns its gear. You can see the flame through the glass now, held in a gloved fist with your class's cuff, and drawn a little larger.`,
