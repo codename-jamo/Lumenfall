@@ -6,7 +6,7 @@
 import { walkableAt } from '../rules/world.js';
 
 const PHASES = ['walk', 'stand', 'boss', 'bossIntro'];
-const DIST = 3.8, HEIGHT = 2.55, PITCH = -0.3, MIN_BOOM = 0.9;
+const DIST = 3.8, HEIGHT = 2.3, PITCH = -0.13, MIN_BOOM = 0.9;   // the teammate sits low in the frame, the street ahead above
 const AUTO_DOWN = 2.5, AUTO_OUT = 1.2;   // s after you fall (guttering) / go out before the view switches on its own
 const ang = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
