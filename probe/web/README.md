@@ -66,7 +66,7 @@ URL hash options (only `#name` hashes pass through the claude.ai artifact host):
 | Click / V | BEAM / USE | (v8.8, co-op, while guttering or out) Spectator view: click = next teammate, V = your own view / watch again; moving takes a guttering player back to their own eyes |
 | M | | Big map (the corner minimap grows; the houses line and co-op team bars move down under it) |
 | H | | Cycles: normal (light chip + controls strip) / + test HUD (oil and oil rate, heat, light, chain, surge timer, fps) / clean |
-| Esc / P | II button | Pause: field guide (district map, chain rules, light tiers, Murk you've met, your lamps, houses, controls), your cards (co-op: everyone's) grouped ONLY YOU / WHOLE TEAM and by kind, look speed, volume, Minimap Small / Large (v8.9), "Map turns with you", Send feedback |
+| Esc / P | II button | Pause: field guide (district map, chain rules, light tiers, Murk you've met, your lamps, houses, controls), your cards (co-op: everyone's) grouped ONLY YOU / WHOLE TEAM and by kind, look speed, volume, Minimap Small / Large (v8.9), "Map turns with you", Send feedback, Main menu (v8.9, asks first) |
 
 If mouse capture is refused (sandboxed host, or Chrome's short re-lock cooldown after Esc), the probe falls back to
 plain mouse movement plus **edge turning** (hold the cursor in the outer 10% of the screen) and the left/right arrows,
@@ -80,6 +80,12 @@ and asks for capture again on your next click. The game pauses when the window l
   getting a little louder, and stops once you are back above 25. It is always YOUR lantern (`G.local`), never a
   teammate's. It replaced the thin valve whine and the sputter pops, which ducked the music; the Ambient score's own
   pulse no longer reacts to low oil (it still beats under surges, the stand and the boss).
+- **Main menu from the pause screen** (`src/main.js` `leaveToTitle`): **Main menu** asks "Leave this run?" (Leave /
+  Stay). Solo: back to the title in place (a fresh title backdrop via `newRun`, music follows the phase back to the
+  title theme, the next Play starts a clean run). Co-op: the host leaving ends the game for everyone (clients get the
+  DISCONNECTED screen, "The host left the game."); a client leaving drops just them (the others see "NAME left the
+  game" and play on, and the leaver's teammates drop them from their team list). The leaver's page reloads to the
+  title. QA: `__game.leaveToTitle()`; `tests/coop.js` checks the host leaving.
 - **Hold C to read your cards** (`src/ui/hud82.js`): co-op keeps the mouse captured, so the tray couldn't be hovered.
   While a hand is offered, holding **C** shows it large in the middle of the screen (the same big cards as the solo
   pause, full text and ONLY YOU / WHOLE TEAM) on a dark panel; the night keeps running and 1 / 2 / 3 still take a card,
@@ -448,8 +454,8 @@ silent for 12 s counts as gone (`DATA.coop.silentDrop`).
 - **(v8.8) Spectator view**: guttering (after 2.5 s) or out (after 1.2 s), your camera follows a standing teammate in a
   calm third-person chase view (`view/spectate.js`, view-only). Click / BEAM cycles teammates, V / USE toggles your own
   view, moving while guttering returns to your own eyes (to crawl). Your guttering timer and revive bar stay on screen.
-- The host leaving (or their tab dying) ends the game for everyone with a message; a client leaving lets the rest
-  play on.
+- The host leaving (pause menu: Main menu, or their tab dying) ends the game for everyone with a message; a client
+  leaving lets the rest play on.
 
 **Known limits**: no TURN relay, so strict NATs/corporate networks may not connect; a hidden host tab keeps
 simulating at a lower rate (browser timer throttling), so the host should keep the game in front; beam damage uses

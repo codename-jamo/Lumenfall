@@ -534,7 +534,29 @@ document.getElementById('again').addEventListener('click', () => startRun(random
 document.getElementById('same').addEventListener('click', () => startRun(G.seed));
 document.getElementById('resume').addEventListener('click', () => { G.audio.init(); enterPlay(true); });
 document.getElementById('restart').addEventListener('click', () => { if (G.netRole === 'host') coopStart(G.seed); else startRun(G.seed); });
-document.getElementById('leave').addEventListener('click', () => { net.close('left'); location.hash = ''; location.reload(); });
+// v8.9 Main menu from the pause screen, after a confirm. Solo: back to the title in place (music follows the phase).
+// Co-op: leave the game: the host's 'bye' ends it for everyone (clients see "The host left the game." on the
+// DISCONNECTED screen); a client's 'bye' drops just them (the host's peer-left: "NAME left the game").
+document.getElementById('leave').addEventListener('click', () => {
+  $('leave-q').textContent = !G.coop ? 'Leave this run?' : G.netRole === 'host' ? 'Leave the game? It ends for everyone.' : 'Leave the game? The others play on.';
+  $('leave-confirm').classList.remove('hidden');
+  $('leave-no').focus();
+});
+document.getElementById('leave-no').addEventListener('click', () => $('leave-confirm').classList.add('hidden'));
+document.getElementById('leave-yes').addEventListener('click', () => leaveToTitle());
+function leaveToTitle() {
+  $('leave-confirm').classList.add('hidden');
+  if (G.coop) {
+    net.close('left'); location.hash = '';
+    setTimeout(() => location.reload(), 300);   // give the 'bye' a moment on the wire
+    return;
+  }
+  G.input.enabled = false; G.input.exitLock(); G.input.clear();
+  G.paused = false; G.pickPause = null; G.pickPauseWant = null; G.hitStop = 0; G.bossDeadT = 0; G.draft = null;
+  G.ui.mapBig = false; G.trayRead = false; G.readHeld = false; G.tabHeld = false;
+  $('toasts').innerHTML = '';
+  titleBackdrop();
+}
 document.getElementById('btn-pause').addEventListener('pointerdown', () => pause());
 document.getElementById('sens').addEventListener('input', (e) => { G.input.sens = Number(e.target.value); });
 // v8: one volume, three sliders (title, co-op menu, pause), remembered between visits (not read in #test runs)
@@ -583,7 +605,7 @@ function pause() {
   G.paused = !G.coop; G.input.enabled = false; G.input.clear();
   G.input.exitLock();
   document.getElementById('restart').classList.toggle('hidden', G.netRole === 'client');
-  document.getElementById('leave').classList.toggle('hidden', !G.coop);
+  document.getElementById('leave-confirm').classList.add('hidden');
   document.getElementById('pause').querySelector('h2').textContent = G.coop ? 'MENU' : 'PAUSED';
   document.getElementById('pause-note').textContent = G.coop ? 'Co-op: the night keeps going while this menu is open. Resume quickly!' : G.input.isTouch ? '' : G.input.noLock
     ? 'Mouse capture was refused: move the mouse to look, hold the cursor at a screen edge or use the left/right arrows to turn. Click the game to try capturing again.'
@@ -945,7 +967,7 @@ function updateCoopHud() {
 
 // ------------------------------------------------------------------ QA hooks
 function renderNow(dt = 0.016) { if (G.qaNoRender) return; syncVisuals(dt); G.ui.update(dt); render(); }
-installQA({ G, STEP, afterPick, chooseCoopClass, coopStart, enterPlay, markPicked, net, pause, pickCard, realAudio, renderCoop, renderNow, renderer, setMusicVol, setVolume, showCoop, simStep, startRun, getPixelRatio: () => pixelRatio });
+installQA({ G, STEP, afterPick, leaveToTitle, chooseCoopClass, coopStart, enterPlay, markPicked, net, pause, pickCard, realAudio, renderCoop, renderNow, renderer, setMusicVol, setVolume, showCoop, simStep, startRun, getPixelRatio: () => pixelRatio });
 
 // ------------------------------------------------------------------ boot
 if (hashOpts.test) {
@@ -955,14 +977,21 @@ if (hashOpts.test) {
   newRun(G, hashOpts.seed || 1);
   G.ui.screen(null);
   G.input.enabled = true;
-} else {
-  // title backdrop: the first street of this seed, a few lights already burning
-  newRun(G, Number(seedInput.value) || 1);
-  G.phase = 'title';
-  const W = G.world, H = W.hearth;
-  // title backdrop: a few lamps relit out from the Hearth, the rest of the district dark
-  W.streetLamps.filter((l) => Math.hypot(l.x - H.x, l.z - H.z) < 30).forEach((l) => relightStreetLamp(G, l));
-  updateChain(G, 0.016);
+} else titleBackdrop();
+// the title screen over a backdrop: the first street of this seed, a few lights already burning (at boot, and when you
+// leave a solo run from the pause menu; the night's start bell is muted here)
+function titleBackdrop() {
+  const au = G.audio;
+  G.audio = new Proxy({}, { get: () => () => undefined });
+  try {
+    newRun(G, Number(seedInput.value) || 1);
+    G.phase = 'title'; G.phaseT = 0;
+    const H = G.world.hearth;
+    // a few lamps relit out from the Hearth, the rest of the district dark
+    G.world.streetLamps.filter((l) => Math.hypot(l.x - H.x, l.z - H.z) < 30).forEach((l) => relightStreetLamp(G, l));
+    updateChain(G, 0.016);
+  } finally { G.audio = au; }
+  const H = G.world.hearth;
   G.player.x = H.x - 3; G.player.z = H.z + 8; G.player.yaw = Math.PI; G.player.pitch = 0.08;
   G.fx.reset();
   G.ui.clearHints(); G.ui.hintShown.delete('move');

@@ -1,6 +1,7 @@
 // Co-op: a host and a client in two browsers over a local PeerJS signaling server (no internet needed).
 // Checks: lobby class choice (one class per player), the run starts on both, the shared ember bar, card offers that
-// don't overlap, a client's ability shows on the host, a client's jump shows on the host, a guttering client's spectator camera follows the host (v8.8), no page errors.
+// don't overlap, a client's ability shows on the host, a client's jump shows on the host, a guttering client's spectator camera follows the host (v8.8), the host leaving from the pause menu ends the game
+// for the client with a message (v8.9), no page errors.
 const { PeerServer } = require('peer');
 const { newPage, assert } = require('./lib');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -90,6 +91,12 @@ exports.run = async ({ browser, url, log }) => {
     await C.evaluate(() => __game.specKey('toggle')); await sleep(400);
     assert((await C.evaluate(() => __game.spectate())).watching === null, 'V did not return the client to its own view');
     log(`spectator: client camera ${camD.toFixed(1)} m from the host, V returns to own view`);
+    // v8.9 the host leaves from the pause menu (Main menu -> Leave): the game ends for the client with a clear message
+    await H.evaluate(() => __game.pause()); await sleep(300);
+    await H.click('#leave'); await H.click('#leave-yes');
+    await C.waitForFunction(() => !document.getElementById('coop').classList.contains('hidden') && /host left/i.test(document.getElementById('coop-error').textContent), null, { timeout: 20000 });
+    log(`host left: client sees "${await C.textContent('#coop-title')}: ${await C.textContent('#coop-error')}"`);
+    await sleep(1000);   // the host page reloads to its title
     const errs = [...H.errs.map((e) => 'host ' + e), ...C.errs.map((e) => 'client ' + e)].filter((e) => !/peer|WebSocket|ERR_/i.test(e));
     assert(errs.length === 0, errs.join(' | '));
   } finally {
