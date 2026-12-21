@@ -12,7 +12,8 @@ import { gable } from './houseModels.js';
 import { createAvatar, defaultAvatarState, AVATAR_CLASSES, CLASS_LOOK, viewmodelLantern } from './models/avatarModels.js';
 import { createEnemyModel, enemyState, ENEMY_TYPES, DEATH_TIME, F } from './models/enemyModels.js';
 import { Avatars } from './avatars.js';
-import { spawnEnemy, enemyVisual } from '../rules/enemies/index.js';
+import { spawnEnemy } from '../rules/enemies/index.js';
+import { enemyVisual, ensureEnemyMesh } from './enemyView.js';
 
 // ------------------------------------------------------------------ renderer / scene (as main.js)
 const canvas = document.getElementById('c');
@@ -76,7 +77,7 @@ AVATAR_CLASSES.forEach((c, i) => {
   A.arc.visible = false; models.oldAvatars[c] = A;
 });
 const fakeG = { scene, rng: makeRng(9), fx: { puff() {}, sparks() {} }, enemies: [], time: 0, players: [{ cards: [] }], world: null };
-for (const t of ENEMY_TYPES) { const e = spawnEnemy(fakeG, t, ENEMY_X[t], 0); e.rise = 1; models.oldEnemies[t] = e; }
+for (const t of ENEMY_TYPES) { const e = spawnEnemy(fakeG, t, ENEMY_X[t], 0); ensureEnemyMesh(fakeG, e); e.rise = 1; models.oldEnemies[t] = e; }
 
 // ------------------------------------------------------------------ view state
 const VIEWS = ['avatars', 'enemies', 'focus', 'coop', 'viewmodel'];

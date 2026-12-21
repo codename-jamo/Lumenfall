@@ -11,7 +11,8 @@
 import { DATA } from '../core/data.js';
 import { abilitySlots, snuffSlow } from '../rules/cards.js';
 import { plantLamp, removeLamp, streetGlass } from '../rules/lamps.js';
-import { spawnEnemy, enemyVisual, markSnuff } from '../rules/enemies/index.js';
+import { spawnEnemy, markSnuff } from '../rules/enemies/index.js';
+import { enemyVisual, ensureEnemyMesh } from '../view/enemyView.js';
 
 const C = DATA.coop;
 const ETYPES = ['wisp', 'gloam', 'snuffer', 'lampEater'];
@@ -591,6 +592,7 @@ export class Net {
   }
   drawEnemy(e, dt, r, idx) {
     const G = this.G, D = e.D;
+    ensureEnemyMesh(G, e);
     e.t += dt;
     if (r && (r[9] & 4) && !e.dead) { e.dead = true; e.deadT = 0; }
     if (e.dead) {
