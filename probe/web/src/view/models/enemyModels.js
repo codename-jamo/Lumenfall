@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { rigEnemyMaterial } from '../shaders.js';
 import { RigBuilder, Pose, clamp01, smooth01, approach } from './rig.js';
 import { streetLampModel } from '../props.js';
+import WISP_MESH from './wispMesh.js';
 import GLOAM_MESH from './gloamMesh.js';
 import SNUFFER_MESH from './snufferMesh.js';
 
@@ -48,25 +49,16 @@ function wisp(R, tier) {
   const ribs = [R.bone('rib0', root, [-0.11, 0.02, -0.16]), R.bone('rib1', root, [0.11, 0.02, -0.16]), R.bone('rib2', root, [0, 0.08, -0.2])];
   const eyeL = R.bone('eyeL', head, [-0.1, 0.07, 0.29]), eyeR = R.bone('eyeR', head, [0.1, 0.07, 0.29]);
   const slit = R.bone('slit', head, [0, 0.07, 0.31]);
-  // a teardrop head: the round end is the face, the point trails up and back
-  R.add(R.lathe([[0.0, -0.3], [0.19, -0.23], [0.27, -0.06], [0.24, 0.12], [0.15, 0.3], [0.05, 0.47], [0, 0.56]], 9), { bone: head, rot: [-1.2, 0, 0], at: [0, 0.02, 0.02], col: BODY });
-  // the face: a skull of dim bone-light (glow slot 0) with hollow black sockets, a pinprick of the drowned flame deep in
-  // each, and a nose cavity. No mouth: nothing that can read as a grin.
-  R.add(R.ball(0.17, 8, 6), { bone: head, at: [0, 0.035, 0.255], s: [1.1, 1.1, 0.5], col: BODY, glow: SLOT(0) });       // the skull face, one piece, proud of the head
-  for (const sx of [-1, 1]) R.add(R.ball(0.052, 7, 5), { bone: head, at: [0.072 * sx, 0.065, 0.322], rot: [0, 0, 0.35 * sx], s: [1.15, 0.95, 0.55], col: [0, 0, 0] });
-  for (const sx of [-1, 1]) R.add(R.ball(0.04, 6, 4), { bone: head, at: [0.125 * sx, -0.075, 0.31], rot: [0, 0, -0.6 * sx], s: [0.7, 1.5, 0.5], col: BODY2 });   // hollow cheeks: the face tapers to a jaw
-  R.add(R.cone(0.026, 0.055, 3), { bone: head, at: [0, -0.025, 0.33], s: [1, 1, 0.45], col: [0, 0, 0] });               // nose cavity, point up
-  for (const [b, x] of [[eyeL, -0.072], [eyeR, 0.072]]) R.add(R.ball(0.014, 4, 3), { bone: b, at: [x, 0.06, 0.342], col: [1, 1, 1], glow: GLOWC });
-  R.add(R.box(0.26, 0.045, 0.03), { bone: slit, at: [0, 0.07, 0.35], col: [1, 1, 1], glow: GLOWC });
+  // the smoke teardrop, flame tongues, skull face, collar, drips and the three tail ribbons: modelled in Blender
+  // (probe/tools/models/blender/wisp.py); the pinprick eyes, the tell slit, the watcher eye column and the elite mask
+  // stay here (bone-driven or tier-dependent), placed from the mesh's anchors
+  R.baked(WISP_MESH);
+  const A = WISP_MESH.anchors;
+  for (const [b, x] of [[eyeL, -A.eye[0]], [eyeR, A.eye[0]]]) R.add(R.ball(0.014, 4, 3), { bone: b, at: [x, A.eye[1], A.eye[2]], col: [1, 1, 1], glow: GLOWC });
+  R.add(R.box(0.26, 0.045, 0.03), { bone: slit, at: A.slit, col: [1, 1, 1], glow: GLOWC });
   // watcher eye column (lit only while watching)
-  [[0.19, 0.045], [-0.03, 0.04], [0.28, 0.035]].forEach(([y, r], k) => { for (const s of [-1, 1]) R.add(R.oct(r), { bone: head, at: [(0.2 + 0.015 * k) * s, y, 0.14 - Math.abs(y - 0.07) * 0.4], col: BODY, glow: EYE(k) }); });
-  // three ragged smoke ribbons: the tail
-  ribs.forEach((b, i) => {
-    const L = 0.95 - i * 0.12, pv = R.bones[b].pivot;
-    R.add(R.ribbon(L, 0.17, 0.015, 5, -0.1, i === 2 ? 0.9 : (i ? 1 : -1) * 0.6), { bone: b, at: [pv.x, pv.y, pv.z], rot: [0.75, (i - 1) * 0.35, 0], col: BODY,
-      wob: (v) => clamp01((pv.y - v.y) / L + 0.15) * 1.3 });
-  });
-  if (tier) maskParts(R, head, [0, 0.07, 0.25], 0.2, 0.16);
+  [0.045, 0.04, 0.035].forEach((r, k) => { const W = A['watch' + k]; for (const s of [-1, 1]) R.add(R.oct(r), { bone: head, at: [W[0] * s, W[1], W[2]], col: BODY, glow: EYE(k) }); });
+  if (tier) maskParts(R, head, A.mask, 0.26, 0.2);
 }
 
 function gloam(R, tier) {

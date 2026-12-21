@@ -208,6 +208,33 @@ def ribbon(name, top, out, length, w0, w1, segs=4, bend=0.1, twist=0.0):
     return _link(name, me)
 
 
+def ribbon_path(name, pts, w0, w1, up=(0, 1, 0), twist=0.0):
+    """A tapered flat strip along a polyline (game space). Its width lies across the path, perpendicular to `up`
+    (game space), and turns by `twist` radians from base to tip."""
+    P = [Vector(p) for p in pts]
+    upv = Vector(up).normalized()
+    bm = bmesh.new()
+    L, Rr = [], []
+    n = len(P)
+    for i, p in enumerate(P):
+        t = (P[min(i + 1, n - 1)] - P[max(i - 1, 0)]).normalized()
+        side = t.cross(upv)
+        if side.length < 1e-4:
+            side = t.cross(Vector((1, 0, 0)))
+        side.normalize()
+        nrm = side.cross(t).normalized()
+        a = twist * i / (n - 1)
+        sd = (side * math.cos(a) + nrm * math.sin(a)) * ((w0 + (w1 - w0) * i / (n - 1)) / 2)
+        L.append(bm.verts.new(V(p - sd)))
+        Rr.append(bm.verts.new(V(p + sd)))
+    for i in range(n - 1):
+        bm.faces.new((L[i], Rr[i], Rr[i + 1], L[i + 1]))
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    return _link(name, me)
+
+
 def prim(name, kind, at=(0, 0, 0), rot=(0, 0, 0), s=(1, 1, 1), **kw):
     """A bmesh primitive placed in game space. rot: game-space euler (x, y, z) radians, applied YXZ like the rig."""
     bm = bmesh.new()
