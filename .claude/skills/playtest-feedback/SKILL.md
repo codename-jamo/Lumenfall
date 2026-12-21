@@ -18,9 +18,11 @@ Parameters (change these for another game):
 
 ## 1. Fetch (open and closed)
 ```
-gh api "repos/$REPO/issues?labels=$LABEL&state=all&per_page=100" --paginate \
-  --jq '.[] | select(.pull_request|not) | {n:.number, state, created:.created_at, title, body, comments}'
+gh api "repos/$REPO/issues?state=all&per_page=100" --paginate \
+  --jq '.[] | select(.pull_request|not) | select((.labels|map(.name)|index("'"$LABEL"'")) or (.title|test("feedback";"i"))) | {n:.number, state, created:.created_at, title, body, comments}'
 ```
+Don't filter by label alone: GitHub drops the pre-filled label when the tester has no write access to the repo, so
+most tester issues arrive unlabelled. Match the label **or** "feedback" in the title (the game pre-fills it).
 If an issue has `comments > 0`, read its thread: `gh api repos/$REPO/issues/<n>/comments --jq '.[].body'`.
 Note which issues are new since the last triage (newest-first dates, or ask the user what was last covered).
 
