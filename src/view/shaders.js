@@ -24,6 +24,7 @@ export const U = {
   uFogDark: { value: hexVec3(P.fogDark) },
   cDark0: { value: hexVec3(P.dark0) }, cDark1: { value: hexVec3(P.dark1) }, cDeep: { value: hexVec3(P.deep) },
   cDim: { value: hexVec3(P.dim) }, cLit: { value: hexVec3(P.lit) }, cBlaze: { value: hexVec3(P.blazing) },
+  cLitStone: { value: hexVec3(P.litStone) }, cDimStone: { value: hexVec3(P.dimStone) },
   cRing: { value: hexVec3(P.ring) }, cRingB: { value: hexVec3(P.ringBlaze) },
   cWall: { value: hexVec3(P.wall) }, cRoof: { value: hexVec3(P.roof) },
   cWallDim: { value: hexVec3(P.wallDim) }, cWallLit: { value: hexVec3(P.wallLit) }, cWallBlaze: { value: hexVec3(P.wallBlazing) },
@@ -47,7 +48,7 @@ uniform float uFogDen;
 uniform float uOilLow;
 uniform vec4 uFogK;
 uniform vec3 uFogDark;
-uniform vec3 cDark0, cDark1, cDeep, cDim, cLit, cBlaze, cRing, cRingB;
+uniform vec3 cDark0, cDark1, cDeep, cDim, cLit, cBlaze, cRing, cRingB, cLitStone, cDimStone;
 uniform vec3 cWall, cRoof, cWallDim, cWallLit, cWallBlaze, cWin, cRecl, cCut;
 
 float hash12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
@@ -102,6 +103,20 @@ float lightField(vec2 p, float h, bool rings, float aa, out float ring, out floa
   return (highest >= 2.0 && (worldLit >= 2 || (worldLit >= 1 && glowLit))) ? 3.0 : highest;
 }
 
+// v8.9.4 light pools: 0 at the edge of every light's Lit core, rising to 1 at its centre (the lamp's foot, your own
+// feet). The ground warms from stone to amber toward it, so light reads as pools round its sources, not flat yellow.
+float poolGlow(vec2 p){
+  float g = 0.0;
+  for (int i = 0; i < MAXL; i++){
+    if (i >= uLN) break;
+    vec4 L = uL[i];
+    if (L.z <= 0.0) continue;
+    float t = 1.0 - length(p - L.xy) / L.z;
+    if (t > 0.0) g = max(g, t);
+  }
+  return g;
+}
+
 // v8 THE DARK IS DARK: fog by the pixel's own light level. Reclaimed / connected / Lit ground keeps the light base fog;
 // Dim ground (not reclaimed) gets some short-sight fog, Dark ground (not reclaimed) a lot, in a cooler, darker tone.
 float murkFog(vec3 wp, float lvl, float recl){
@@ -154,13 +169,18 @@ void main(){
   dark = mix(dark, cDeep, tendril * 0.6 * (1.0 - recl));
   dark = mix(dark, cRecl * (0.92 + 0.16 * step(0.5, n)) + vec3(0.03, 0.018, 0.0) * step(0.6, vnoise(p * 0.07)), recl);
 
-  vec3 col = lvl < 0.5 ? dark : (lvl < 1.5 ? cDim : (lvl < 2.5 ? cLit : cBlaze));
+  // v8.9.4: Lit and Dim ground are warm stone, glowing amber only toward each light (the mock-up's pools of light);
+  // the bands stay apart by brightness, and their dashed rings still mark the edges
+  float pool = poolGlow(p);
+  vec3 litCol = mix(cLitStone, cLit, smoothstep(0.0, 0.85, pool));
+  vec3 dimCol = mix(cDimStone, cDim, 0.35);
+  vec3 col = lvl < 0.5 ? dark : (lvl < 1.5 ? dimCol : (lvl < 2.5 ? litCol : cBlaze));
   // slight painterly variation inside bands
   col *= 0.95 + 0.1 * vnoise(p * 0.5);
 
   float tone;
   float c = cobble(p, aa, tone);
-  float cobAmt = (lvl < 0.5 ? mix(0.25, 0.55, recl) : (lvl < 1.5 ? 0.35 : 0.4)) * (1.0 - smoothstep(0.08, 0.3, aa));
+  float cobAmt = (lvl < 0.5 ? mix(0.25, 0.55, recl) : (lvl < 1.5 ? 0.42 : 0.5)) * (1.0 - smoothstep(0.08, 0.3, aa));
   if (lvl > 2.5) col = mix(col, vec3(1.0, 0.97, 0.88), (1.0 - c) * 0.8 * (1.0 - smoothstep(0.08, 0.3, aa)));
   else col *= mix(1.0, mix(0.55, 1.0, c) * (0.92 + 0.12 * tone), cobAmt);
 
