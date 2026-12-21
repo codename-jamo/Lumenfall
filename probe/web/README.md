@@ -61,17 +61,20 @@ URL hash options (only `#name` hashes pass through the claude.ai artifact host):
 | R or mouse wheel | TYPE | Switch lamp type (once you own a second lamp card) |
 | Hold E | Hold USE | Relight a street lamp, save a house, light the beacon, revive, pick up your own planted lamp (1.5 s) |
 | 1 / 2 / 3 (X: later) | Tap a mini card | (v8.2) Take a card from the tray (only while you stand in connected light) |
+| Hold C | Tap the tray heading | (v8.9) Read the offered hand large in the middle of the screen (full text, ONLY YOU / WHOLE TEAM); the night keeps running and 1 / 2 / 3 still take a card |
 | Tab (hold) | | (v8.2, co-op) Team overlay: everyone's class, abilities and cards |
 | Click / V | BEAM / USE | (v8.8, co-op, while guttering or out) Spectator view: click = next teammate, V = your own view / watch again; moving takes a guttering player back to their own eyes |
-| M | | Bigger minimap |
+| M | | Big map (the corner minimap grows; the houses line and co-op team bars move down under it) |
 | H | | Cycles: normal (light chip + controls strip) / + test HUD (oil and oil rate, heat, light, chain, surge timer, fps) / clean |
-| Esc / P | II button | Pause: field guide (district map, chain rules, light tiers, Murk you've met, your lamps, houses, controls), your cards (co-op: everyone's) grouped ONLY YOU / WHOLE TEAM and by kind, look speed, volume, "Map turns with you", Send feedback |
+| Esc / P | II button | Pause: field guide (district map, chain rules, light tiers, Murk you've met, your lamps, houses, controls), your cards (co-op: everyone's) grouped ONLY YOU / WHOLE TEAM and by kind, look speed, volume, Minimap Small / Large (v8.9), "Map turns with you", Send feedback, Main menu (v8.9, asks first) |
 
 If mouse capture is refused (sandboxed host, or Chrome's short re-lock cooldown after Esc), the probe falls back to
 plain mouse movement plus **edge turning** (hold the cursor in the outer 10% of the screen) and the left/right arrows,
 and asks for capture again on your next click. The game pauses when the window loses focus or the tab is hidden.
 
-## v8.9: rules from playtests (changes on top of v8.8 below)
+## v8.9: from playtests (changes on top of v8.8 below)
+
+**Rules**
 
 - **The Hearth never runs dry** (`DATA.stations.hearth.endless`, `src/rules/stations.js`): its oil is unlimited (was a
   150 reservoir recovering 1.5/s). Standing in its ring always refills you to full at 24/s (12/s with the Thin oil
@@ -89,6 +92,30 @@ and asks for capture again on your next click. The game pauses when the window l
   for the Tinkerer, and the same "no Murk within 4 m" rule). It folds up (a trap frees its slot) and takes half of that
   ability's full cooldown off what is left of it (the prompt says how much: "Pick up your trap · cooldown −6 s").
   Host-authoritative: a client's E reaches the host like a lamp pickup; the trap goes on every screen.
+
+**Screen and sound**
+- **Low-oil heartbeat** (`src/audio/audio.js` `heartbeat`): below `DATA.player.lowOil` (25) your own lantern plays a soft,
+  low lub-dub (sine thumps 58->40 Hz and 52->37 Hz through a lowpass, with a breath of lowpassed brown noise). It beats
+  about 48 a minute just under 25 oil and quickens to about 105 at 0 (gap 1.25 - 0.68 k s, k = how far below 25),
+  getting a little louder, and stops once you are back above 25. It is always YOUR lantern (`G.local`), never a
+  teammate's. It replaced the thin valve whine and the sputter pops, which ducked the music; the Ambient score's own
+  pulse no longer reacts to low oil (it still beats under surges, the stand and the boss).
+- **Main menu from the pause screen** (`src/main.js` `leaveToTitle`): **Main menu** asks "Leave this run?" (Leave /
+  Stay). Solo: back to the title in place (a fresh title backdrop via `newRun`, music follows the phase back to the
+  title theme, the next Play starts a clean run). Co-op: the host leaving ends the game for everyone (clients get the
+  DISCONNECTED screen, "The host left the game."); a client leaving drops just them (the others see "NAME left the
+  game" and play on, and the leaver's teammates drop them from their team list). The leaver's page reloads to the
+  title. QA: `__game.leaveToTitle()`; `tests/coop.js` checks the host leaving.
+- **Hold C to read your cards** (`src/ui/hud82.js`): co-op keeps the mouse captured, so the tray couldn't be hovered.
+  While a hand is offered, holding **C** shows it large in the middle of the screen (the same big cards as the solo
+  pause, full text and ONLY YOU / WHOLE TEAM) on a dark panel; the night keeps running and 1 / 2 / 3 still take a card,
+  also while C is held. The tray heading says "Hold C to read". C was free (not bound in `ui/input.js` or `main.js`).
+  Touch: tap the tray's heading to open / close the big view; tapping a card still takes it.
+- **Bigger minimap, and a setting**: the corner minimap is 250 px by default (was 170). Pause menu: **Minimap Small /
+  Large** (Small = the old 170 px; remembered in this browser as `lamplighters.minimap`). The map size is one CSS
+  variable, `--mm` on `#hud` (`style.css`); touch and narrow screens keep 130 px.
+- **The big map (M) no longer covers teammates' oil bars**: it is `min(420px, 55vh, 50vw - 160px)` (clear of the ember
+  bar), and the houses line and the co-op team bars stack under it (`#hud.mapbig`), at 1280x720, 1920x1080 and 1024x768.
 
 ## v8.8: world, map and light (changes on top of v8.7 below)
 
@@ -299,8 +326,8 @@ everywhere. v8 fixes those. Every number is in `src/data.js`.
 - **Readable oil**: a slim curved gauge hugs the lantern on the viewmodel (bottom = empty), with ticks at one relight's
   cost and at half (where the trickle stops). It shows while draining, refilling or below 60%, and fades out when full
   and steady; it pulses hot red below 25 oil, cools teal while draining, and a bright band climbs it while refilling.
-  From half oil down the lantern **sputters**: the flame catches and dips with a wet pop (`audio.sputter`), more often
-  and harder toward empty. **Co-op**: a teammate's oil is an arc over their head in their colour (same ticks and modes),
+  From half oil down the lantern **sputters**: the flame catches and dips, more often and harder toward empty (silent
+  since v8.9: low oil is heard as a heartbeat, see v8.9). **Co-op**: a teammate's oil is an arc over their head in their colour (same ticks and modes),
   and a fill ring round their arrow on the minimap (red when low). When a teammate goes down you hear a two-note alarm
   and get a banner at the top ("NAME is guttering · go to them") on top of the existing edge arrow + Guttering marker.
 - **Embers** (`src/chain.js`, `src/lamps.js`): a cut-off **street lamp** that burns out keeps **embers** (red coals in
@@ -449,8 +476,8 @@ silent for 12 s counts as gone (`DATA.coop.silentDrop`).
 - **(v8.8) Spectator view**: guttering (after 2.5 s) or out (after 1.2 s), your camera follows a standing teammate in a
   calm third-person chase view (`view/spectate.js`, view-only). Click / BEAM cycles teammates, V / USE toggles your own
   view, moving while guttering returns to your own eyes (to crawl). Your guttering timer and revive bar stay on screen.
-- The host leaving (or their tab dying) ends the game for everyone with a message; a client leaving lets the rest
-  play on.
+- The host leaving (pause menu: Main menu, or their tab dying) ends the game for everyone with a message; a client
+  leaving lets the rest play on.
 
 **Known limits**: no TURN relay, so strict NATs/corporate networks may not connect; a hidden host tab keeps
 simulating at a lower rate (browser timer throttling), so the host should keep the game in front; beam damage uses
@@ -464,6 +491,7 @@ facing the beacon, screen-right is your right. **"Map turns with you" (v6)**: a 
 in this browser via `localStorage` in try/catch; never read in `#test` mode) turns the corner map so your facing is up
 and centres it on you, with an **N** marker on the edge and the beacon clamped to the edge when off-map. House, beacon
 and N glyphs stay upright (positions go through the transform, glyphs don't). The pause map always stays north-up.
+**Size (v8.9)**: Large (250 px, default) or Small (170 px) from the pause menu; M toggles the big map.
 Verified with real key input (Playwright `keyboard.down`): north-up facing the beacon, W moves the arrow up and D right;
 with the turning map on, W moves you up and D right relative to the map in 6 different facings.
 

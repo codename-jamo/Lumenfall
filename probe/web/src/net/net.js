@@ -451,6 +451,8 @@ export class Net {
     const G = this.G, W = G.world;
     if (G.phase !== m.ph) { G.phase = m.ph; }
     G.phaseT = m.pt;
+    // v8.9 a teammate who left (the host dropped them; m.P lists every player) leaves our team list and the world too
+    if (G.players.length > m.P.length) { const ids = new Set(m.P.map((r) => r[0])); G.players = G.players.filter((P) => P === G.local || ids.has(P.id)); }
     // the local lamplighter: the host owns oil, heat, lamps, state; we own position
     for (const r of m.P) {
       const P = G.players.find((Q) => Q.id === r[0]);

@@ -19,7 +19,7 @@ import { endTutorial } from './rules/tutorial.js';
 import { feedbackUrl, runStats } from './ui/guide.js';
 
 export function installQA(ctx) {
-  const { G, STEP, afterPick, chooseCoopClass, coopStart, enterPlay, markPicked, net, pause, pickCard, realAudio, renderCoop, renderNow, renderer, setMusicVol, setVolume, showCoop, simStep, startRun, getPixelRatio } = ctx;
+  const { G, STEP, afterPick, leaveToTitle, chooseCoopClass, coopStart, enterPlay, markPicked, net, pause, pickCard, realAudio, renderCoop, renderNow, renderer, setMusicVol, setVolume, showCoop, simStep, startRun, getPixelRatio } = ctx;
   window.__game = {
     get state() {
       const P = G.player, W = G.world, ch = G.chain;
@@ -55,6 +55,7 @@ export function installQA(ctx) {
       };
     },
     start(seed = 1) { startRun(seed); G.input.exitLock(); },
+    leaveToTitle() { leaveToTitle(); },   // v8.9: the pause menu's Main menu -> Leave (solo: back to the title; co-op: leaves the game)
     teleport(x, z) { G.player.x = x; G.player.z = z; renderNow(); },
     look(yaw, pitch = G.player.pitch) { G.player.yaw = yaw; G.player.pitch = pitch; renderNow(); },
     lookAt(x, z, pitch = -0.1) { G.player.yaw = Math.atan2(-(x - G.player.x), -(z - G.player.z)); G.player.pitch = pitch; renderNow(); },

@@ -158,7 +158,7 @@ function build(ctx, bus, opts) {
 // ---------------------------------------------------------------- ducking under gameplay cues
 // depth = gain multiplier while ducked, hold = s before it recovers
 const DUCK = {
-  telegraph: [0.35, 0.9], surgeWarn: [0.3, 3.2], sputter: [0.75, 0.4], snufferHiss: [0.45, 1.0], watcherCue: [0.5, 1.6],
+  telegraph: [0.35, 0.9], surgeWarn: [0.3, 3.2], snufferHiss: [0.45, 1.0], watcherCue: [0.5, 1.6],
   growl: [0.6, 0.8], hurt: [0.6, 0.35], overheat: [0.6, 0.9], partnerDown: [0.45, 1.0], watcherCommit: [0.55, 0.6],
 };
 function onCue(name, args) {
@@ -166,7 +166,6 @@ function onCue(name, args) {
   let [depth, hold] = d;
   if (name === 'telegraph' && args && args[0] === 'lampEater') { depth = 0.3; hold = 1.3; }
   if (name === 'growl' && !(args && args[0])) return; // only the big growl
-  if (name === 'sputter') { const k = args && args[0] !== undefined ? args[0] : 0.5; depth = 1 - 0.45 * k; } // frequent at low oil: keep it shallow
   duckMusic(depth, hold);
 }
 export function duckMusic(depth = 0.5, hold = 0.8) {
@@ -608,8 +607,9 @@ function ambientBed(now, horizon, s, mode, swell) {
     if (M.ambBellT > 0) bellNote(mode === 'dawn' ? 48 : r() < 0.5 ? 40 : 41, t, mode === 'dawn' ? 0.045 : 0.03);
     M.ambBellT = t + (mode === 'dawn' ? 9 : 26) + r() * 26;
   }
-  // a low heartbeat pulse under surges, the Lamp-Eater, the beacon stand and low oil (felt, not a tune)
-  const beat = mode === 'boss' ? 0.75 : mode === 'stand' ? 1.1 - 0.4 * s.beacon : mode === 'walk' && (M.tension > 0.05 || s.oil < 0.3) ? lerp(1.6, 0.8, Math.max(M.tension, 1 - s.oil / 0.3)) : 0;
+  // a low heartbeat pulse under surges, the Lamp-Eater and the beacon stand (felt, not a tune). v8.9: not for low oil any
+  // more: the lantern's own heartbeat (audio.js) carries that, and two pulses at different speeds would clash
+  const beat = mode === 'boss' ? 0.75 : mode === 'stand' ? 1.1 - 0.4 * s.beacon : mode === 'walk' && M.tension > 0.05 ? lerp(1.6, 0.8, M.tension) : 0;
   if (!beat) M.pulseT = 0;
   else {
     if (!M.pulseT || M.pulseT < now - 0.2) M.pulseT = now + 0.05;

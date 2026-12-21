@@ -95,10 +95,10 @@
   </div>
   <p class="small" id="pacts-locked">Light the harbour once to unlock the Murk Pacts.</p>
   <div class="controls" id="controls-desktop">
-    <b>WASD</b> walk &nbsp; <b>Mouse</b> look &nbsp; <b>Shift</b> sprint &nbsp; <b>Space</b> jump &nbsp; <b>LMB</b> beam &nbsp; <b>RMB</b> plant lamp &nbsp; <b>Q / F</b> abilities (mouse side buttons too) &nbsp; <b>1 2 3</b> take a card &nbsp; <b>Tab</b> team &nbsp;
+    <b>WASD</b> walk &nbsp; <b>Mouse</b> look &nbsp; <b>Shift</b> sprint &nbsp; <b>Space</b> jump &nbsp; <b>LMB</b> beam &nbsp; <b>RMB</b> plant lamp &nbsp; <b>Q / F</b> abilities (mouse side buttons too) &nbsp; <b>1 2 3</b> take a card (hold <b>C</b> to read them) &nbsp; <b>Tab</b> team &nbsp;
     <b>R / wheel</b> lamp type &nbsp; <b>E</b> hold to relight / save / pick up your lamp &nbsp; <b>&larr; &rarr;</b> turn &nbsp; <b>M</b> bigger map &nbsp; <b>H</b> hide hints / test HUD &nbsp; <b>Esc</b> pause + field guide + map
   </div>
-  <div class="controls" id="controls-touch">Left thumb: walk (push to the edge to sprint). Drag right side: look. BEAM burns, LAMP plants a lamp, USE (hold) relights, saves and picks your lamp back up, the two round buttons fire your abilities, JUMP hops, tap a card to take it, TYPE switches lamp, II pauses with a field guide.</div>
+  <div class="controls" id="controls-touch">Left thumb: walk (push to the edge to sprint). Drag right side: look. BEAM burns, LAMP plants a lamp, USE (hold) relights, saves and picks your lamp back up, the two round buttons fire your abilities, JUMP hops, tap a card to take it (tap the tray heading to read them big), TYPE switches lamp, II pauses with a field guide.</div>
 </div>
 
 <div id="pause" class="screen hidden">
@@ -111,13 +111,16 @@
     <span>Volume</span><span><input type="range" id="vol" class="vol" min="0" max="1" step="0.05" value="0.8"></span>
     <span>Music</span><span><input type="range" id="mus" class="musvol" min="0" max="1" step="0.05" value="0.6" aria-label="Music volume"></span>
     <span>Music style</span><span class="seg musmode" id="musmode-pause" title="Full: the score. Ambient: no melody, only wind, creaks and drones that swell with danger. Off: no music."><button data-v="full">Full</button><button data-v="ambient" class="on">Ambient</button><button data-v="off">Off</button></span>
+    <span>Minimap</span><span class="seg" id="mapsize" title="Small: the old size. Large: half as big again. M still opens the big map."><button data-v="small">Small</button><button data-v="large" class="on">Large</button></span>
     <span>Map turns with you</span><span class="seg" id="maprot"><button data-v="off" class="on">Off</button><button data-v="on">On</button></span>
   </div>
   <div class="row"><button class="btn" id="resume">Resume</button>
   <button class="btn ghost" id="open-codex2" type="button">All cards</button>
   <button class="btn ghost" id="restart">Restart run</button>
-  <button class="btn ghost hidden" id="leave">Leave the game</button>
+  <button class="btn ghost" id="leave">Main menu</button>
   <a class="btn ghost feedback" id="fb-pause" href="https://github.com/codename-jamo/Lumenfall/issues/new?labels=feedback" target="_blank" rel="noopener">Send feedback</a></div>
+  <div class="row hidden" id="leave-confirm"><span id="leave-q" class="caps">Leave this run?</span>
+    <button class="btn" id="leave-yes" type="button">Leave</button> <button class="btn ghost" id="leave-no" type="button">Stay</button></div>
   <p id="pause-note" class="small"></p>
   <div class="version" id="version-pause"></div>
 </div>
