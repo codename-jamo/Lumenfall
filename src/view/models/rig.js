@@ -71,6 +71,10 @@ export class RigBuilder {
     const pos = new Float32Array(n * 3), nrm = new Float32Array(n * 3), col = new Float32Array(n * 3), glow = new Float32Array(n), rig = new Float32Array(n * 3);
     for (let i = 0; i < n * 3; i++) { pos[i] = P[i] / 1000; nrm[i] = N[i] / 127; col[i] = C[i] / 255; }
     for (let i = 0; i < n; i++) { glow[i] = Gl[i] / 10; rig[i * 3] = map[Bn[i]]; }
+    if (d.aux) {   // optional int16 pairs: smoke sway weight (aRig.y) and free parameter (aRig.z), both / 1000
+      const A = new Int16Array(raw(d.aux).buffer);
+      for (let i = 0; i < n; i++) { rig[i * 3 + 1] = A[i * 2] / 1000; rig[i * 3 + 2] = A[i * 2 + 1] / 1000; }
+    }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));

@@ -5,6 +5,12 @@ import { DATA } from './data.js';
 const TK = DATA.classes.tinkerer.name;   // the 4th class's name lives in one place (data.js)
 export const CHANGELOG = [
   {
+    v: 'v8.8.3', date: '2026-12-21', title: 'The verger returns',
+    notes: [
+      'The Snuffer has a new body: a stooped verger in a pleated robe and ragged cape, a pointed hood with only its eyes showing, long pale fingers on a staff, and a candle-snuffer cone where the bell was. The stolen light still crawls up its staff, so you can see a lamp being drunk.',
+    ],
+  },
+  {
     v: 'v8.8.2', date: '2026-12-21', title: 'The Gloam gets heavier',
     notes: [
       'The Gloam has a new body: a hunched sack of coal with embers glowing through cracks in its hide, two glowing flues on its back and hooked talons. Its glowing eyes, chest grille and arms-up wind-up still tell you when it is about to slam.',

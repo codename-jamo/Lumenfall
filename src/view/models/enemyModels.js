@@ -12,6 +12,7 @@ import { rigEnemyMaterial } from '../shaders.js';
 import { RigBuilder, Pose, clamp01, smooth01, approach } from './rig.js';
 import { streetLampModel } from '../props.js';
 import GLOAM_MESH from './gloamMesh.js';
+import SNUFFER_MESH from './snufferMesh.js';
 
 
 export const ENEMY_TYPES = ['wisp', 'gloam', 'snuffer', 'lampEater'];
@@ -93,35 +94,12 @@ function snuffer(R, tier) {
   const armL = R.bone('armL', chest, [-0.21, 1.86, 0.04]), armR = R.bone('armR', chest, [0.21, 1.86, 0.04]);
   const pole = R.bone('pole', chest, POLE.grip);
   const bell = R.bone('bell', pole, POLE.top);
-  // a gaunt robe (two pieces so the chest can bend) whose hem frays into five smoke ribbons; no feet
-  R.add(R.lathe([[0.46, 0.42], [0.4, 0.75], [0.3, 1.15], [0.24, 1.52]], 8), { bone: body, col: BODY });
-  R.add(R.lathe([[0.24, 1.5], [0.275, 1.8], [0.21, 1.96], [0.1, 2.04]], 8), { bone: chest, col: BODY });
-  for (let i = 0; i < 5; i++) {
-    const a = i / 5 * Math.PI * 2 + 0.3;
-    R.add(R.ribbon(0.62, 0.42, 0.02, 4, 0.05, 0.4), { bone: body, at: [Math.sin(a) * 0.42, 0.45, Math.cos(a) * 0.42], rot: [0.12, a + Math.PI / 2, 0], col: BODY,
-      wob: (v) => clamp01((0.45 - v.y) / 0.62) * 1.5 });
-  }
-  // the hood: a peaked cowl, open at the face; a dark void that glows as it feeds, two pale eyes
-  R.add(R.lathe([[0.2, 1.9], [0.245, 2.04], [0.21, 2.22], [0.12, 2.4], [0.02, 2.56]], 8, 0.8, Math.PI * 2 - 1.6), { bone: hood, rot: [-0.25, 0, 0], at: [0, 0.065, 0.52], col: BODY });
-  R.add(R.cyl(0.13, 0.13, 0.03, 7), { bone: hood, at: [0, 2.12, 0.13], rot: [Math.PI / 2 - 0.1, 0, 0], col: [0.01, 0.015, 0.02], glow: SLOT(1) });
-  for (const s of [-1, 1]) R.add(R.oct(0.045), { bone: hood, at: [0.07 * s, 2.15, tier ? 0.2 : 0.18], s: [1.2, 0.8, 1], col: [1, 1, 1], glow: GLOWC });
-  // long arms: upper arm (aimed at the elbow each frame), forearm + long-fingered hand ride the pole
-  for (const [s, b, el, hd] of [[-1, armL, POLE.elbowL, POLE.handL], [1, armR, POLE.elbowR, POLE.handR]]) {
-    R.add(R.limb([0.21 * s, 1.86, 0.04], el, 0.055, 0.045, 5), { bone: b, col: BODY });
-    R.add(R.limb(el, hd, 0.045, 0.032, 5), { bone: pole, col: BODY });
-    for (let i = 0; i < 3; i++) R.add(R.cone(0.014, 0.17, 3), { bone: pole, at: [hd[0] + (i - 1) * 0.02, hd[1] - 0.02, hd[2] + 0.06], rot: [-Math.PI / 2 + 0.6, 0, (i - 1) * 0.3], col: BODY2 });
-  }
-  // the pole: the light it drinks crawls up it from the bell (crawl glow, param 0 at the top .. 1 at the lower hand)
-  const len = POLE.len;
-  R.add(R.limb(POLE.bottom, POLE.top, 0.024, 0.02, 4), { bone: pole, col: BODY, glow: CRAWL,
-    p: (v) => { const t = (v.y - POLE.bottom[1]) / (POLE.top[1] - POLE.bottom[1]); return (1 - t) * len / (len * 0.68); } });
-  // the bell, hanging from the top hook: interior fills with the victim light's colour, a slow glint on the rim
-  const T = POLE.top;
-  R.add(R.box(0.04, 0.12, 0.04), { bone: bell, at: [T[0], T[1] - 0.04, T[2]], col: BODY2 });
-  R.add(R.lathe([[0.17, -0.42], [0.15, -0.36], [0.1, -0.22], [0.045, -0.13], [0.0, -0.1]], 8), { bone: bell, at: [T[0], T[1], T[2]], col: BODY });
-  R.add(R.cone(0.13, 0.26, 7), { bone: bell, at: [T[0], T[1] - 0.29, T[2]], rot: [Math.PI, 0, 0], col: BODY2, glow: SLOT(0) });
-  R.add(R.torus(0.165, 0.014, 3, 9), { bone: bell, at: [T[0], T[1] - 0.41, T[2]], rot: [Math.PI / 2, 0, 0], col: BODY2, glow: SLOT(2) });
-  if (tier) maskParts(R, hood, [0, 2.14, 0.15], 0.15, 0.14);
+  // robe, cape, stole, hood, sleeves, fingers, staff (crawl glow) and snuffer cone: modelled in Blender
+  // (probe/tools/models/blender/snuffer.py); the eyes and the elite mask stay here, placed from the mesh's anchors
+  R.baked(SNUFFER_MESH);
+  const E = SNUFFER_MESH.anchors.eye;
+  for (const s of [-1, 1]) R.add(R.oct(0.045), { bone: hood, at: [E[0] * s, E[1], E[2] + (tier ? 0.02 : 0)], s: [1.2, 0.8, 1], col: [1, 1, 1], glow: GLOWC });
+  if (tier) maskParts(R, hood, SNUFFER_MESH.anchors.mask, 0.15, 0.14);
 }
 // the Snuffer's pole in rest space: held diagonally in front, bell hook at the top (3.1 m)
 const POLE = (() => {
