@@ -54,11 +54,19 @@ function makePlayers(G) {
 }
 
 // v8.8 player-count scaling: solo a little gentler; each extra lamplighter brings more Murk (caps, surge sizes) and
-// tougher Murk (health), since every player adds a beam. Call again when the team changes (a player leaves).
+// tougher Murk (health), since every player adds a beam (the boss: G.bossHp). Call again when the team changes (a player leaves).
 export function teamScales(G) {
   const C = DATA.coop, n = (G.players && G.players.length) || 1;
   G.coopScale = n < 2 ? C.soloScale : 1 + C.scalePerExtraPlayer * (n - 1);
   G.murkHp = n < 2 ? 1 : 1 + C.hpPerExtraPlayer * (n - 1);
+  // v8.9 the Lamp-Eater has its own, steeper factor (instead of murkHp): a 3-player team melted it on v8.7.
+  // A player leaving mid-fight scales a live boss down by the same share (its health fraction stays).
+  const BD = DATA.enemies.lampEater, prev = G.bossHp || 1;
+  G.bossHp = n < 2 ? 1 : 1 + BD.hpPerExtraPlayer * (n - 1);
+  if (G.bossHp !== prev) for (const e of G.enemies || []) {
+    if (e.type !== 'lampEater' || e.dead) continue;
+    const k = G.bossHp / prev; e.hp *= k; e.maxHp *= k;
+  }
 }
 
 export function newRun(G, seed) {

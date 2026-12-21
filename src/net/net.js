@@ -20,7 +20,7 @@ const ETYPES = ['wisp', 'gloam', 'snuffer', 'lampEater'];
 const ESTATES = ['approach', 'retreat', 'tell', 'lunge', 'windup', 'roar', 'drink', 'lampTell', 'lampLunge', 'watch', 'scatter'];
 const LTYPES = Object.keys(DATA.lamps.types);
 const PSTATES = ['up', 'down', 'out'];
-const IKINDS = [null, 'street', 'house', 'beacon', 'revive', 'restore', 'pickup'];
+const IKINDS = [null, 'street', 'house', 'beacon', 'revive', 'restore', 'pickup', 'trapPickup'];
 const SKINDS = [null, 'hearth', 'house', 'beacon', 'sanctuary'];
 // v8.2 per-player ability state on the snapshot row: [28] slot-1 cooldown left, [29] slot-2 left, [30] flags
 // (1 overcharged, 2 shuttered, 4 solo flask full), [31] [32] the slots' full cooldowns
@@ -451,6 +451,8 @@ export class Net {
     const G = this.G, W = G.world;
     if (G.phase !== m.ph) { G.phase = m.ph; }
     G.phaseT = m.pt;
+    // v8.9 a teammate who left (the host dropped them; m.P lists every player) leaves our team list and the world too
+    if (G.players.length > m.P.length) { const ids = new Set(m.P.map((r) => r[0])); G.players = G.players.filter((P) => P === G.local || ids.has(P.id)); }
     // the local lamplighter: the host owns oil, heat, lamps, state; we own position
     for (const r of m.P) {
       const P = G.players.find((Q) => Q.id === r[0]);

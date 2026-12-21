@@ -29,9 +29,19 @@ function build(G) {
     if (G.input) G.input.pickQ = Number(c.dataset.i);
     if (G.pickPause && G.hudPick) G.hudPick(Number(c.dataset.i));
   });
+  // v8.9 touch: tap the tray's heading to show the hand large in the middle (tap again to close); a card tap still takes it
+  $('tray').addEventListener('pointerdown', (e) => {
+    if (!e.target.closest('.tr-h') || !(G.input && G.input.isTouch)) return;
+    e.preventDefault(); e.stopPropagation(); G.trayRead = !G.trayRead;
+  });
   addEventListener('keydown', (e) => { if (e.code === 'Tab') { G.tabHeld = true; e.preventDefault(); } });
   addEventListener('keyup', (e) => { if (e.code === 'Tab') G.tabHeld = false; });
-  addEventListener('blur', () => { G.tabHeld = false; });
+  addEventListener('blur', () => { G.tabHeld = false; G.readHeld = false; });
+  // v8.9 hold C: read the hand large in the middle of the screen while the night runs on (co-op keeps the mouse captured,
+  // so the tray can't be hovered); 1 / 2 / 3 still take a card while C is held
+  const typing = (e) => e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT');
+  addEventListener('keydown', (e) => { if (e.code === 'KeyC' && !typing(e)) G.readHeld = true; });
+  addEventListener('keyup', (e) => { if (e.code === 'KeyC') G.readHeld = false; });
 }
 
 let keyBar = '', keyTray = '', keyAb = '', keyOv = '', lastPicks = null;
@@ -66,22 +76,26 @@ export function updateHud82(G, dt) {
   const offers = (P.offers || []);
   const showTray = !hide && offers.length > 0 && P.state === 'up';
   $('tray').classList.toggle('hidden', !showTray);
+  if (!showTray) G.trayRead = false;
   document.body.classList.toggle('tray-on', showTray);
   if (showTray) {
     const inLight = (P.connLevel || 0) >= 1, touch = G.input && G.input.isTouch;
     const pause = !!G.pickPause, left = pause && isFinite(G.pickPause.t) ? ` \u00B7 ${Math.ceil(G.pickPause.t)}` : '';
-    const head = !inLight ? 'Step into the light to choose'
+    const read = !pause && (touch ? !!G.trayRead : !!G.readHeld), big = pause || read;
+    const readTip = pause ? '' : touch ? (read ? ' \u00B7 tap here to close' : ' \u00B7 tap here to read') : read ? '' : ' \u00B7 Hold C to read';
+    const head = (!inLight ? 'Step into the light to choose'
       : pause ? `Paused \u00B7 ${touch ? 'tap a card' : 'press 1, 2 or 3'}${touch ? '' : ' \u00B7 X for later'}${left}`
-        : `${touch ? 'Tap a card' : 'Press 1, 2 or 3'} to take one${offers.length > 1 ? ` \u00B7 ${offers.length} hands waiting` : ''}`;
-    const k = `${offers[0].cards.join(',')}|${inLight}|${head}|${P.cards.length}|${offers.length}`;
+        : `${touch ? 'Tap a card' : 'Press 1, 2 or 3'} to take one${offers.length > 1 ? ` \u00B7 ${offers.length} hands waiting` : ''}`) + readTip;
+    const k = `${offers[0].cards.join(',')}|${inLight}|${head}|${P.cards.length}|${offers.length}|${big}`;
     if (k !== keyTray) {
       keyTray = k;
       $('tray').querySelector('.tr-h').textContent = head;
       $('tray').classList.toggle('dark', !inLight);
-      $('tray').classList.toggle('big', pause); // v8.5: the solo pause shows the hand large, mid-screen, with full text
+      $('tray').classList.toggle('big', big); // v8.5: the solo pause shows the hand large, mid-screen, with full text (v8.9: also C held)
+      $('tray').classList.toggle('reading', read);
       $('tray').querySelector('.tr-cards').innerHTML = offers[0].cards.map((id, i) => {
         const c = CARD[id]; if (!c) return '';
-        return `<div class="mcard card${c.rare ? ' rare' : ''}" data-i="${i}" data-card="${id}"><div class="num">${i + 1}</div>${cardHTML(G, c, P, !pause)}</div>`;
+        return `<div class="mcard card${c.rare ? ' rare' : ''}" data-i="${i}" data-card="${id}"><div class="num">${i + 1}</div>${cardHTML(G, c, P, !big)}</div>`;
       }).join('');
     }
   }

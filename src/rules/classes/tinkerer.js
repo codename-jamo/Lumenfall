@@ -76,6 +76,24 @@ function springTrap(G, t, e) {
   fxEvent(G, 'ring', t.x, t.z, 0.9, COPPER[0], COPPER[1], COPPER[2]);
 }
 
+// v8.9 pick up your own trap or decoy (hold E, rules/player.js): it folds up quietly and takes pickupRefund of that
+// ability's full cooldown off what is left of it (a trap also frees its slot). Returns the seconds refunded.
+export function tinkerRefund(G, P, kind) {
+  const id = kind === 'decoy' ? 'decoy_lamp' : 'snap_trap';
+  const left = Math.max(0, ((P.cd || {})[id] || 0) - G.time), full = (P.cdMax || {})[id] || num(id, 'cd', Math.max(1, lv(P, id))) || 0;
+  return Math.min(left, full * A().pickupRefund);
+}
+export function pickUpTinker(G, P, obj, kind) {
+  if (kind === 'decoy') { if (!(G.decoys || []).includes(obj)) return -1; endDecoy(G, obj); }
+  else { if (!(G.traps || []).includes(obj)) return -1; removeTrap(G, obj, 'picked'); }
+  const back = tinkerRefund(G, P, kind);
+  if (back > 0) P.cd[kind === 'decoy' ? 'decoy_lamp' : 'snap_trap'] -= back;
+  fxEvent(G, 'sparks', obj.x, 0.4, obj.z, 10, true, 2);
+  G.audio.ratchet && G.audio.playAt('ratchet', obj.x, obj.z, obj.x, obj.z, 2);
+  G.stats.trapsPickedUp = (G.stats.trapsPickedUp || 0) + 1;
+  return back;
+}
+
 // ------------------------------------------------------------------ Decoy Lamp
 export function throwDecoy(G, P, x, z, l) {
   G.decoys = G.decoys || [];
@@ -268,4 +286,3 @@ export function decoy_lamp(G, P, l) {
 
 // a new night: everything the Tinkerer left out folds up
 export function clearTinker(G) { G.traps = []; G.decoys = []; G.splices = []; G.puffRings = []; }
-void lv;

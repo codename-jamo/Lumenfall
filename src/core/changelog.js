@@ -5,6 +5,18 @@ import { DATA } from './data.js';
 const TK = DATA.classes.tinkerer.name;   // the 4th class's name lives in one place (data.js)
 export const CHANGELOG = [
   {
+    v: 'v8.9', date: '2026-12-21', title: 'Back to the Hearth',
+    notes: [
+      'The Hearth never runs dry: it always fills you to full. Saved houses refill their own oil in about a minute (was nearly two).',
+      'The Lamp-Eater gets much tougher with more players: half again its health for each extra lamplighter.',
+      'Tinkerer: hold E on your own Snap Trap or Decoy Lamp to pick it back up and get part of its cooldown back.',
+      'Pause menu: Main menu (asks first). In co-op the host leaving ends the game for everyone; anyone else leaving just drops out.',
+      'Co-op: hold C to read your offered cards large in the middle of the screen while you keep playing. 1, 2 or 3 still pick.',
+      'A bigger minimap (Small / Large in the pause menu), and the big map no longer covers your teammates\' oil bars.',
+      'Low oil now sounds like a slow heartbeat that quickens as you run dry, instead of the whine and pops.',
+    ],
+  },
+  {
     v: 'v8.8.6', date: '2026-12-21', title: 'Fresh coats',
     notes: [
       'Your lamplighters have new bodies: tailored greatcoats with lit double-breasted buttons, turned-up collars, proper boots and gloves. The Keeper wears a trimmed hood and bell cape with a vial bandolier, the Lamplighter a flared stovepipe hat and goggles with a hooked lighting pole, the Arc-wright a layered pauldron and battery pack, and the Tinkerer a work apron under a spool-and-antenna rig.',

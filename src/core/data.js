@@ -8,7 +8,7 @@
 // =====================================================================================
 
 // Shown on the title screen, in the pause screen and in feedback reports. Bump on every deploy.
-export const VERSION = 'v8.8.6';
+export const VERSION = 'v8.9';
 
 export const DATA = {
   // Light field ------------------------------------------------------------------------
@@ -110,8 +110,10 @@ export const DATA = {
   // inner ring to refill fast from that station's own reservoir; the reservoir recovers slowly. Shared in co-op.
   stations: {
     refillRate: 12,               // oil/s into you while you stand in the ring (from the reservoir)
-    hearth: { ring: 6.0, capacity: 150, recover: 1.5, rateMul: 2 },   // ring: m from the brazier's centre. v8.8: the Hearth refills at 2x refillRate (24/s, was 12)
-    house: { ring: 2.1, capacity: 100, recover: 1.0 },    // ring: m from the doorstep (where the anchor rings are drawn)
+    hearth: { ring: 6.0, capacity: 150, endless: true, rateMul: 2 },   // ring: m from the brazier's centre. v8.8: the Hearth refills at 2x refillRate (24/s, was 12).
+                                  // v8.9: ENDLESS (never runs dry; was a 150 reservoir recovering 1.5/s). capacity only sizes its gauge
+    house: { ring: 2.1, capacity: 100, recover: 1.67 },   // ring: m from the doorstep (where the anchor rings are drawn).
+                                  // v8.9: recover 1.67/s = empty to full in ~60 s (was 1.0/s = 100 s); Wellspring multiplies it
     beacon: { ring: 2.6, capacity: 120, recover: 2.0 },   // the lit beacon during the stand (while connected), at its hold spot
     minToUse: 1,                  // a reservoir below this is "dry"
     gaugeCell: 20, gaugeRange: 40, // v8.8: the upright oil gauge at each station: one cell per this much oil, drawn within this many m
@@ -237,7 +239,8 @@ export const DATA = {
                attackReach: 2.6, attackArcDeg: 110 },
     snuffer: { hp: 34, speed: 2.8, radius: 0.45, snuffTimeLamp: 3.0, snuffTimeHouse: 4.0, seekRange: 60, keepTarget: 1.5,
                regenDark: 2, mass: 1.0 },
-    lampEater: { hp: 2000, speed: 2.0, radius: 1.5, slamDamage: 22, slamRange: 4.0, windup: 1.0, cooldown: 2.4,
+    // v8.9 hpPerExtraPlayer: co-op boss health x (1 + this x (players - 1)) INSTEAD of coop.hpPerExtraPlayer (solo x1)
+    lampEater: { hp: 2000, hpPerExtraPlayer: 0.5, speed: 2.0, radius: 1.5, slamDamage: 22, slamRange: 4.0, windup: 1.0, cooldown: 2.4,
                drinkRange: 16, drinkTime: 2.0, drinkHeal: 120, drinkGrow: 0.1, spawnWispEvery: 5, mass: 14,
                // only Blazing light hurts its core: damage from anything while it is NOT in Blazing is multiplied by this
                // v8.2: 0 -> 0.35. Blazing is rarer (two placed Lit cores), and at 0 bots reached the boss and lost 14 of 15 fights
@@ -307,7 +310,7 @@ export const DATA = {
     // with the team (every extra lamplighter brings another beam)
     scalePerExtraPlayer: 0.7,
     soloScale: 0.85,             // solo: Murk caps and surge sizes x this
-    hpPerExtraPlayer: 0.1,        // Murk health x (1 + this x (players - 1)); solo x1
+    hpPerExtraPlayer: 0.1,        // Murk health x (1 + this x (players - 1)); solo x1. The boss uses enemies.lampEater.hpPerExtraPlayer
     // GUTTERING (the co-op down state): at 0 oil you go down for downTime s as a dim cut-off light
     downTime: 30,
     downGlow: 2.2,                // Dim radius of a downed lamplighter's light (no Lit band: never a Blazing owner)
@@ -379,6 +382,10 @@ export const DATA = {
     // it first (so does the Lamp-Eater's lunge: wasted, no drink). After the card's time of being snuffed it bursts
     // (decoyRadius m); level 3 pins what it hits for decoyPin s. One decoy at a time (a new one replaces it).
     decoyRange: 12, decoySnuffers: 20, decoySurge: 25, decoyRadius: 5, decoyPin: 2,
+    // v8.9 pick up your own Snap Trap / Decoy Lamp (hold E, same hold time and "no Murk this close" rule as a planted
+    // lamp: DATA.lamps.pickup, the Tinkerer's pickupHold / pickupMurk). It folds up (a trap frees its slot) and takes
+    // this share of that ability's full cooldown off what is left of it.
+    pickupRefund: 0.5,
     // every snuff slowdown multiplied together (Brass Collars, ...) is capped here, so Snuffers can't be ignored
     snuffSlowCap: 2.5,
   },
@@ -433,7 +440,7 @@ export const DATA = {
       L: { rate: [1.5, 2.5, 3.5], soloCap: [0.6, 0.7, 0.8] },
       say: { rate: 'Teammates refill {oil/s}', soloCap: 'Solo: light refills you to {%}' } },
     { id: 'wellspring', cls: 'keeper', kind: 'passive', tag: 'team', name: 'Wellspring',
-      text: 'Every refill station (the Hearth, anchored houses) holds more oil and refills its reservoir faster.', L: { hold: [1.3, 1.6, 1.9], recover: [1.5, 2.0, 2.5] },
+      text: 'Every anchored house\u2019s refill station (and the beacon\u2019s) holds more oil and refills its reservoir faster. (The Hearth never runs dry.)', L: { hold: [1.3, 1.6, 1.9], recover: [1.5, 2.0, 2.5] },
       say: { hold: 'Station reservoir size {+%}', recover: 'Reservoir refill speed {+%}' } },
     { id: 'ember_oil', cls: 'keeper', kind: 'passive', tag: 'you', name: 'Ember Oil',
       text: 'Each ember you grab also gives you oil.', L: { oil: [5, 8, 12] },
@@ -599,14 +606,14 @@ export const DATA = {
     stand: 'Stay inside the beacon ring and keep it connected. They come from every side. The beacon is a station now: refill at its foot.',
     boss: 'The Lamp-Eater! It shrugs off most harm outside BLAZING light: fight it inside the lighthouse\u2019s bright light (your lantern there makes Blazing) or plant a lamp beside it.',
     noLamps: 'No lamps left: save a house, pick up a burned-out lamp\u2019s charge, or fetch the Hearth\u2019s spare',
-    station: 'A STATION: stand in the ring to refill your oil from its reservoir (the ring shows how much it holds).',
-    stationDry: 'This station is DRY: its reservoir refills slowly while nobody draws on it. Try another station (rings on the map) or come back.',
+    station: 'A STATION: stand in the ring to refill your oil from its reservoir (the ring shows how much it holds). The Hearth\u2019s oil never runs out.',
+    stationDry: 'This station is DRY: its reservoir refills while nobody draws on it. Try another station (rings on the map), come back, or go home to the Hearth: it never runs dry.',
     dimOnly: 'This lamp came back from embers DIM-ONLY: hold E for a moment (5 oil) to restore its full light.',
     dimOnlyTouch: 'This lamp came back from embers DIM-ONLY: hold USE for a moment (5 oil) to restore its full light.',
     drag: 'THE NIGHT DRAGS ON \u2014 the Murk grows restless: surges come bigger and more often until you light the beacon.',
     watcher: 'Eyes at the edge of your light. They wait for your ring to shrink. Burn them, or get back to the light.',
     surgeQuiet: 'The surge is spent. A short quiet before the dark stirs again.',
-    trapCold: 'That trap is COLD (grey): traps only work in connected Lit light. A Flare arms one out in the dark.',
+    trapCold: 'That trap is COLD (grey): traps only work in connected Lit light. A Flare arms one out in the dark. Hold E on your own trap to pick it up.',
   },
 
   // Onboarding words (src/guide.js). Plain language; numbers come from the stats above.
@@ -622,7 +629,7 @@ export const DATA = {
       cutoff: 'CUT OFF \u2014 a light that no longer touches the chain flickers teal and dies in 20 s. Relight the gap or plant a lamp to reconnect it.',
       loop: 'LOOPS PROTECT \u2014 a light with two ways home can\u2019t be cut off by one break. Solid bright links are looped; thin flickering ones are a single thread.',
       anchor: 'ANCHOR \u2014 a saved house your chain reaches becomes a second Hearth for tonight: everything linked to it stays connected even if the chain behind it breaks. Its doorstep is a refill station.',
-      station: 'STATION \u2014 stand in the ring to refill your oil fast. Each station has its own reservoir (the ring around it); it refills slowly when nobody draws on it.',
+      station: 'STATION \u2014 stand in the ring to refill your oil fast. Each anchored house has its own reservoir (the ring around it); it refills when nobody draws on it. The Hearth never runs dry (\u221E above its brazier).',
       ember: 'EMBERS \u2014 a cut-off street lamp burned out but keeps embers until dawn. Reconnect the chain to it and it comes back dim; tap E on it to restore it.',
       surge: 'SURGE \u2014 a wave of Murk rolls out of the dark at your furthest lamps (teal marker at the screen edge). Burn them before they snuff the light, or relight what they take.',
       reclaimed: 'RECLAIMED \u2014 ground inside your chain\u2019s light is yours again. Watch the map turn from teal to amber.',
@@ -636,6 +643,7 @@ export const DATA = {
       up: 'Connected light: trickles back to half',
       upFast: 'Two lights overlap: refilling faster, to 3/4',
       station: 'Station: refilling from its reservoir',
+      hearth: 'The Hearth: refilling \u00B7 it never runs dry',
       dry: 'Station reservoir is dry: wait or try another',
       cap: 'Light only refills to half: find a station',
       full: 'Light holds it \u00B7 stations refill it',
@@ -653,7 +661,7 @@ export const DATA = {
     chainRules: [
       ['The chain', 'A light is CONNECTED when its ring touches a root (the Hearth or an anchored house) or another connected light.'],
       ['Relighting', 'Costs 20 oil, and light only gives oil back to half: spend it where the chain needs it.'],
-      ['Stations', 'The Hearth and every anchored house refill your oil fast from a reservoir (the ring around them, also on the map). Saving a house gives +50.'],
+      ['Stations', 'The Hearth and every anchored house refill your oil fast. The Hearth never runs dry; a house\u2019s reservoir (the ring around it, also on the map) refills from empty in about a minute while nobody draws on it. Saving a house gives +50.'],
       ['Embers', 'A cut-off street lamp that burns out keeps embers until dawn. Reconnect to it and it relights DIM (no Lit core); tap E (5 oil) to restore it.'],
       ['Loops', 'Two ways home: one break can\u2019t cut it off. Solid bright links are looped; thin flickering amber ones are bridges: lose one and all past it is cut off.'],
       ['Cut off', 'Flickers teal and dies in 20 s. Relight or plant across the gap and the section catches again in a wave.'],

@@ -7,7 +7,7 @@ import { clamp } from '../core/math.js';
 import { plantLamp, removeLamp, relightStreetLamp, restoreStreetLamp } from './lamps.js';
 import { lv, pnum, num } from './cards.js';
 import { saveHouse } from './houses.js';
-import { placeTrap } from './classes/tinkerer.js';
+import { placeTrap, pickUpTinker, tinkerRefund } from './classes/tinkerer.js';
 import { drawStation } from './stations.js';
 
 // state: 'up' | 'down' (co-op: guttering, revivable) | 'out' (co-op: until dawn). alive = state === 'up' (solo: false once snuffed).
@@ -80,6 +80,21 @@ function interactCandidates(G) {
     const safe = near > mr, n = lamp.cutValue || 0;
     const label = !safe ? `Can’t pick up: Murk within ${mr} m` : `Pick up your lamp${n > 0 ? ` · it holds ${n} light${n === 1 ? '' : 's'}` : ''}`;
     out.push({ kind: 'pickup', obj: lamp, d: d + 0.3, hold: G.stats0.pickupHold ?? A.hold, label, afford: safe });
+  }
+  // v8.9 pick up your own Snap Trap / Decoy Lamp (hold E): same hold and Murk rule as a lamp; refunds cooldown
+  {
+    const A = DATA.lamps.pickup, mr = G.stats0.pickupMurk ?? A.murkRange, me = P.id || 0;
+    const mine = [...(G.traps || []).filter((t) => (t.owner || 0) === me).map((o) => ['trap', o]),
+      ...(G.decoys || []).filter((d) => (d.owner || 0) === me && d.lit).map((o) => ['decoy', o])];
+    for (const [k, o] of mine) {
+      const d = Math.hypot(o.x - P.x, o.z - P.z);
+      if (d >= R) continue;
+      let near = Infinity;
+      for (const e of G.enemies) if (!e.dead && e.rise >= 0.5) near = Math.min(near, Math.hypot(e.x - o.x, e.z - o.z));
+      const safe = near > mr, back = tinkerRefund(G, P, k);
+      out.push({ kind: 'trapPickup', what: k, obj: o, d: d + 0.3, hold: G.stats0.pickupHold ?? A.hold, afford: safe,
+        label: safe ? `Pick up your ${k}${back > 0.5 ? ` \u00B7 cooldown \u2212${Math.round(back)} s` : ''}` : `Can\u2019t pick up: Murk within ${mr} m` });
+    }
   }
   for (const h of W.houses) {
     if (h.state !== 'dark') continue;
@@ -276,7 +291,7 @@ export function updatePlayer(G, dt, input) {
   if (cand) {
     if (!I.target || I.target.obj !== cand.obj) I.progress = 0;
     I.target = cand;
-    const blocked = (cand.kind === 'street' || cand.kind === 'revive' || cand.kind === 'restore' || cand.kind === 'pickup') && !cand.afford;
+    const blocked = (cand.kind === 'street' || cand.kind === 'revive' || cand.kind === 'restore' || cand.kind === 'pickup' || cand.kind === 'trapPickup') && !cand.afford;
     if (input.use && blocked) {
       I.progress = Math.max(0, I.progress - dt * 3);
       if (!I.deniedT || G.time - I.deniedT > 1.2) { I.deniedT = G.time; G.audio.denied(); }
@@ -284,7 +299,7 @@ export function updatePlayer(G, dt, input) {
       I.progress += dt * (cand.kind === 'street' ? st.interactSpeed * st.relightSpeed : st.interactSpeed) / cand.hold;
       if (G.fx.rng() < dt * 20) {
         const o = cand.obj; const ox = o.lanternX ?? o.x, oz = o.lanternZ ?? o.z;
-        G.fx.ember(ox, cand.kind === 'street' || cand.kind === 'restore' ? 3.4 : cand.kind === 'revive' ? 0.6 : 2.4, oz, 0, 0.5, 0, 0.6, true);
+        G.fx.ember(ox, cand.kind === 'street' || cand.kind === 'restore' ? 3.4 : cand.kind === 'revive' ? 0.6 : cand.kind === 'trapPickup' ? (cand.what === 'trap' ? 0.3 : 1.2) : 2.4, oz, 0, 0.5, 0, 0.6, true);
       }
       if (I.progress >= 1) {
         I.progress = 0;
@@ -321,6 +336,10 @@ export function updatePlayer(G, dt, input) {
             if (lv(P, 'salvage') >= 3) { placeTrap(G, P, lamp.x, lamp.z, Math.max(1, lv(P, 'snap_trap'))); G.audio.ratchet && G.audio.playAt('ratchet', lamp.x, lamp.z, lamp.x, lamp.z, 2); }
             G.ui.toast(`Lamp picked up (${P.lamps} carried)${so ? ` \u00B7 Salvage +${so} oil` : ''}`, 'good');
           }
+        }
+        else if (cand.kind === 'trapPickup') {
+          const back = pickUpTinker(G, P, cand.obj, cand.what);
+          if (back >= 0) G.ui.toast(`${cand.what === 'trap' ? 'Trap' : 'Decoy'} picked up${back > 0.05 ? ` \u00B7 cooldown \u2212${Math.round(back)} s` : ''}`, 'good');
         }
         else if (cand.kind === 'revive') {
           const C = DATA.coop, rc = C.reviveCost * (pnum(P, 'second_wind', 'revive') || 1);
