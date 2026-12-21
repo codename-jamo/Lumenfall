@@ -132,7 +132,7 @@ const FOG_A = new THREE.Color(DATA.palette.fog), FOG_B = new THREE.Color(DATA.pa
 const G = window.G = {
   scene, camera, renderer, data: DATA,
   phase: 'title', phaseT: 0, paused: false, time: 0, fps: 60, god: false,
-  killRule: DATA.killRule, seed: 1, night: 0, testMode: false,
+  seed: 1, night: 0, testMode: false,
   lights: [], beam: { on: false, ox: 0, oz: 0, dx: 0, dz: 1, range: 15, cos: 0.96 },
   lamps: [], enemies: [], pendingBursts: [], pickups: [], cards: [], unlockedLamps: ['lamp'],
   world: null, player: makePlayer(), stats0: computeStats([]), chain: makeChain(),
@@ -456,18 +456,11 @@ function enterPlay(fromClick) {
   G.input.clear();
   if (fromClick && !G.input.isTouch && !G.testMode) G.input.requestLock();
 }
-function setKillRule(v) {
-  G.killRule = v; DATA.killRule = v;
-  document.querySelectorAll('#killrule button, #killrule2 button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
-}
-document.querySelectorAll('#killrule button, #killrule2 button').forEach((b) => b.addEventListener('click', () => setKillRule(b.dataset.v)));
-
 function parseHash() {
   const h = decodeURIComponent(location.hash || '').replace(/^#/, '');
   const out = { tutorial: /tutorial/.test(h), test: /(^|[-_&,])test($|[-_&,])/.test(h) || h.startsWith('test') };
   const m = h.match(/seed[-=_]?(\d+)/);
   if (m) out.seed = Number(m[1]);
-  if (/overlap/.test(h)) out.killRule = 'overlap';
   return out;
 }
 const randomSeed = () => Math.floor(Math.random() * 99999) + 1;
@@ -475,7 +468,6 @@ const hashOpts = parseHash();
 const seedInput = document.getElementById('seed');
 seedInput.value = hashOpts.seed || randomSeed();
 document.getElementById('reseed').addEventListener('click', () => { seedInput.value = randomSeed(); });
-if (hashOpts.killRule) setKillRule(hashOpts.killRule);
 
 function startRun(seed) {
   G.audio.init();
@@ -563,8 +555,9 @@ function pause() {
     : 'Left/right arrows also turn.';
   G.ui.screen('pause');
   const pt = document.getElementById('pause-team');
-  pt.classList.toggle('hidden', !G.coop);
-  if (G.coop) pt.innerHTML = `<div class="to-h caps">The team \u00B7 classes, abilities and cards (hold Tab in play)</div>${teamHTML(G)}`;
+  pt.classList.remove('hidden');
+  pt.innerHTML = G.coop ? `<div class="to-h caps">The team \u00B7 classes, abilities and cards (hold Tab in play)</div>${teamHTML(G)}`
+    : `<div class="to-h caps">Your cards</div>${teamHTML(G, [G.player])}`;
 }
 // pause when the tab or window loses focus (an idle player died in ~24 s otherwise)
 const pauseOnLeave = () => { if (G.input.enabled && !G.testMode && !G.manualStep) pause(); };
@@ -687,7 +680,7 @@ function coopStart(seed) {
   startRun(seed);
   for (const P of G.players) if (P.remote) { makeSinks(P); P.net = { b: 0, u: 0, s: 0, my: 0, pl: 0, cy: 0 }; }
   G.cardsDirty = true;
-  net.broadcast({ k: 'start', seed, roster: G.roster.map(({ id, name, color }) => ({ id, name, color })), killRule: G.killRule });
+  net.broadcast({ k: 'start', seed, roster: G.roster.map(({ id, name, color }) => ({ id, name, color })) });
 }
 function hostInput(id, m) {
   const P = G.players.find((Q) => Q.id === id);
@@ -760,7 +753,6 @@ function dawnWaiting(done = []) {
 function clientStart(m) {
   G.coop = true; G.netRole = 'client'; G.localId = net.localId;
   G.roster = m.roster.map((r) => ({ ...r, replica: r.id !== net.localId }));
-  setKillRule(m.killRule || 'beam');
   G.avatars.clear();
   startRun(m.seed);
 }
@@ -917,7 +909,7 @@ function updateCoopHud() {
 
 // ------------------------------------------------------------------ QA hooks
 function renderNow(dt = 0.016) { if (G.qaNoRender) return; syncVisuals(dt); G.ui.update(dt); render(); }
-installQA({ G, STEP, afterPick, chooseCoopClass, coopStart, enterPlay, markPicked, net, pause, pickCard, realAudio, renderCoop, renderNow, renderer, setKillRule, setMusicVol, setVolume, showCoop, simStep, startRun, getPixelRatio: () => pixelRatio });
+installQA({ G, STEP, afterPick, chooseCoopClass, coopStart, enterPlay, markPicked, net, pause, pickCard, realAudio, renderCoop, renderNow, renderer, setMusicVol, setVolume, showCoop, simStep, startRun, getPixelRatio: () => pixelRatio });
 
 // ------------------------------------------------------------------ boot
 if (hashOpts.test) {
