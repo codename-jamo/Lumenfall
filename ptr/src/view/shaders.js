@@ -40,6 +40,12 @@ export const U = {
   cWallDim: { value: hexVec3(P.wallDim) }, cWallLit: { value: hexVec3(P.wallLit) }, cWallBlaze: { value: hexVec3(P.wallBlazing) },
   cWin: { value: hexVec3(P.windowLit) },
   cRecl: { value: hexVec3(P.reclaimed) }, cCut: { value: hexVec3(P.cutRing) },
+  // PTR flag 'pbr': the shared light rig (set by pbrWorld.js syncPbr), used by the world, glass and Murk shaders alike
+  uPbrK: { value: new THREE.Vector3() }, uPbrH: { value: new THREE.Vector2() },
+  uLampCol: { value: new THREE.Vector3() }, uLanternCol: { value: new THREE.Vector3() }, uCutCol: { value: new THREE.Vector3() },
+  uFill: { value: new THREE.Vector3() }, uFillCol: { value: new THREE.Vector3() }, uExpo: { value: 1 },
+  uMoonDir: { value: new THREE.Vector3(0, 1, 0) }, uMoonCol: { value: new THREE.Vector3() },
+  uHemiSky: { value: new THREE.Vector3() }, uHemiGnd: { value: new THREE.Vector3() }, uEnvK: { value: 0 },
 };
 
 export const COMMON = /* glsl */`
@@ -143,6 +149,59 @@ vec3 applyFogR(vec3 col, vec3 wp, float lvl, float recl){
   return mix(col, uFogDark, clamp(murkFog(wp, lvl, recl), 0.0, 1.0));
 }
 vec3 applyFog(vec3 col, vec3 wp, float lvl){ return applyFogR(col, wp, lvl, 0.0); }
+`;
+
+// PTR flag 'pbr': physically based shading in world space with the game's own light list, for the custom shaders
+// (glass, the Murk). Same lights, exposure, moon, sky and band fill as the ground and walls (pbrWorld.js), so a lamp
+// lights a window frame, a Snuffer and the cobbles under it alike.
+export const PBRL = /* glsl */`
+uniform vec3 uPbrK; uniform vec2 uPbrH; uniform vec3 uLampCol, uLanternCol, uCutCol; uniform vec3 uFill, uFillCol; uniform float uExpo;
+uniform vec3 uMoonDir, uMoonCol, uHemiSky, uHemiGnd; uniform float uEnvK;
+vec3 linC(vec3 c){ return pow(max(c, vec3(0.0)), vec3(2.2)); }
+float lfAtten(float d, float cut){ float f = 1.0 / max(d * d, 0.01); float r = clamp(1.0 - pow(d / cut, 4.0), 0.0, 1.0); return f * r * r; }
+vec3 lfBrdf(vec3 N, vec3 V, vec3 L, vec3 alb, float rough, float metal){
+  float nl = dot(N, L); if (nl <= 0.0) return vec3(0.0);
+  vec3 H = normalize(L + V);
+  float nv = max(dot(N, V), 1e-3), nh = max(dot(N, H), 0.0), vh = max(dot(V, H), 0.0);
+  vec3 F0 = mix(vec3(0.04), alb, metal); vec3 F = F0 + (1.0 - F0) * pow(1.0 - vh, 5.0);
+  float a = max(rough * rough, 0.002), a2 = a * a; float dd = nh * nh * (a2 - 1.0) + 1.0;
+  float D = a2 / (3.14159 * dd * dd);
+  float k = a * 0.5; float Vis = 0.25 / ((nl * (1.0 - k) + k) * (nv * (1.0 - k) + k));
+  return ((1.0 - F) * (1.0 - metal) * alb / 3.14159 + F * D * Vis) * nl;
+}
+float lfFill(float lvl){ return lvl < 0.5 ? 0.0 : (lvl < 1.5 ? uFill.x : (lvl < 2.5 ? uFill.y : uFill.z)); }
+// lit colour (linear, before exposure) of a surface at world P, normal N
+vec3 lfShade(vec3 P, vec3 N, vec3 alb, float rough, float metal, float lvl){
+  vec3 V = normalize(uCam - P);
+  vec3 c = vec3(0.0);
+  for (int i = 0; i < MAXL; i++){
+    if (i >= uLN) break;
+    vec4 L = uL[i];
+    if (L.w <= 0.0) continue;
+    float lc = uLC[i]; bool lantern = (i == 0 || lc == 0.0);
+    vec3 dv = vec3(L.x, lantern ? uPbrH.y : uPbrH.x, L.y) - P; float d = length(dv);
+    float k = lantern ? uPbrK.y : (lc < 0.0 ? uPbrK.z : uPbrK.x);
+    float s = L.z > 0.0 ? L.z / 5.0 : 0.45 * L.w / 6.2;
+    c += lfBrdf(N, V, dv / max(d, 1e-4), alb, rough, metal) * (lantern ? uLanternCol : (lc < 0.0 ? uCutCol : uLampCol)) * k * s * s * lfAtten(d, L.w * 1.3);
+  }
+  c += lfBrdf(N, V, uMoonDir, alb, rough, metal) * uMoonCol;
+  vec3 amb = mix(uHemiGnd, uHemiSky, 0.5 * N.y + 0.5) + uFillCol * lfFill(lvl);
+  c += amb * alb * (1.0 - metal) / 3.14159;
+  // a cheap sky reflection for smooth things (glass, wet skin)
+  vec3 F0 = mix(vec3(0.04), alb, metal);
+  float fr = pow(1.0 - max(dot(N, V), 0.0), 5.0);
+  c += (F0 + (1.0 - F0) * fr) * mix(uHemiGnd, uHemiSky, clamp(reflect(-V, N).y * 0.5 + 0.5, 0.0, 1.0)) * uEnvK * pow(1.0 - rough, 3.0);
+  return c;
+}
+// exposure + a filmic shoulder (highlights roll off toward 1.4, bloom still picks them up)
+vec3 lfTone(vec3 c){ return mix(c, 0.7 + 0.7 * (1.0 - exp(-(c - 0.7) / 0.7)), step(0.7, c)); }
+// the game's fog (thinner on Lit) and the Murk's short-sight fog, in linear colour
+vec3 lfFog(vec3 col, vec3 wp, float lvl, float recl){
+  float d = length(wp - uCam);
+  float den = uFogDen * (lvl >= 2.0 ? 0.55 : 1.0);
+  col = mix(col, linC(uFogCol), clamp(1.0 - exp(-d * d * den * den), 0.0, 1.0));
+  return mix(col, linC(uFogDark), clamp(murkFog(wp, lvl, recl), 0.0, 1.0));
+}
 `;
 
 const WORLD_VERT = /* glsl */`
@@ -315,6 +374,108 @@ void main(){
   gl_FragColor = vec4(col, 1.0);
 }`;
 
+// PTR flag 'pbr': the same states as GLASS_FRAG, but real glass. Panes are smooth and dark, so the game's lights glint
+// in them and the sky reflects at grazing angles; frames, bars, boards and doors are painted timber lit like the walls;
+// lit panes, flames and embers are emissive (HDR, so bloom picks them up) on top.
+const GLASS_VERT_PBR = /* glsl */`
+attribute float aState; attribute float aSeed;
+varying vec3 vW; varying vec3 vN; varying vec2 vUv; varying float vState; varying float vSeed;
+void main(){
+  vec4 w = modelMatrix * vec4(position, 1.0);
+  vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal); vUv = uv; vState = aState; vSeed = aSeed;
+  gl_Position = projectionMatrix * viewMatrix * w;
+}`;
+const GLASS_FRAG_PBR = COMMON + PBRL + /* glsl */`
+varying vec3 vW; varying vec3 vN; varying vec2 vUv; varying float vState; varying float vSeed;
+void main(){
+  float s = floor(vState + 0.5);
+  vec2 u = fract(vUv);
+  float pane = floor(vUv.x);
+  float hp = hash12(vec2(pane * 1.7 + 0.3, vSeed * 97.0));
+  float frame = step(u.x, 0.08) + step(0.92, u.x) + step(u.y, 0.07) + step(0.93, u.y);
+  float mull = step(abs(u.x - 0.5), 0.035) + step(abs(u.y - 0.55), 0.03);
+  float bars = clamp(frame + mull, 0.0, 1.0);
+  vec3 N = normalize(vN); if (dot(N, uCam - vW) < 0.0) N = -N;
+  float ring, ringP, recl, ringCut;
+  float lvl = lightField(vW.xz, max(0.0, vW.y - 0.4) * 1.6, false, 0.0, ring, ringP, recl, ringCut);
+  // surface: x albedo (linear), rough, how much is pane (smooth glass) vs timber
+  vec3 wood = linC(vec3(0.16, 0.10, 0.06));
+  vec3 glassAlb = vec3(0.015, 0.02, 0.022);
+  vec3 alb = glassAlb; float rough = 0.06; float metal = 0.0;
+  vec3 emit = vec3(0.0);
+  float wn = 0.85 + 0.3 * hash12(floor(vW.xz * 3.0) + pane); // timber tone variation
+  if (s < 0.5 && pane > 0.5 && hp < 0.75){            // savable house, someone home: warm light behind drawn curtains
+    float fl = 0.88 + 0.12 * sin(uTime * (1.1 + hp * 3.0) + pane * 7.0);
+    float glow = smoothstep(0.75, 0.0, length((u - vec2(0.5, 0.3)) * vec2(1.3, 1.0))) * mix(0.45, 1.0, step(abs(u.x - 0.5), 0.3));
+    emit = linC(vec3(0.62, 0.36, 0.12)) * fl * (0.15 + 1.1 * glow);
+  } else if (s < 0.5){                                 // dark, waiting: black glass with a faint cold depth
+    emit = linC(vec3(0.03, 0.07, 0.08)) * 0.4;
+  } else if (s < 1.5){                                 // saved: a warm lit room
+    float fl = (0.9 + 0.1 * sin(uTime * (3.0 + vSeed * 4.0) + vSeed * 40.0 + pane)) * (0.82 + 0.3 * hp);
+    vec3 c = mix(cWin * fl, vec3(1.0, 0.93, 0.7), smoothstep(0.6, 0.0, length(u - vec2(0.5, 0.35))) * 0.6);
+    // a room behind the glass: brighter toward the lamp-lit middle, falling off to the sill and the corners
+    float room = mix(0.45, 1.0, smoothstep(0.75, 0.05, length((u - vec2(0.5, 0.42)) * vec2(1.2, 1.0))));
+    emit = linC(c) * 1.35 * room;
+  } else if (s < 2.5){                                 // lost: murk swirling behind the glass
+    emit = linC(mix(vec3(0.0, 0.02, 0.025), vec3(0.03, 0.12, 0.11), fbm(u * 3.0 + uTime * 0.3))) * 1.5;
+  } else if (s < 3.5){                                 // boarded: planks over the window
+    alb = wood * 0.8 * (0.8 + 0.4 * step(0.5, fract(u.y * 4.0))); rough = 0.8; bars = 0.0;
+  } else if (s < 4.5){                                 // a lit lamp
+    emit = linC(mix(vec3(1.0, 0.85, 0.5), vec3(1.0, 0.98, 0.9), smoothstep(0.7, 0.0, abs(u.y - 0.5) * 2.0))) * 4.0;
+    bars = frame * 0.8;
+  } else if (s < 5.5){                                 // a dead lamp: cold glass
+    bars = frame;
+  } else if (s > 7.5){                                 // embers glowing in the bottom of a burned-out lamp
+    float br = 0.6 + 0.4 * sin(uTime * (1.6 + vSeed) + vSeed * 30.0);
+    emit = linC(vec3(0.85, 0.22, 0.05)) * br * smoothstep(0.45, 0.0, u.y) * 2.5;
+    bars = frame;
+  } else if (s > 6.5){                                 // dim-only: a small cool flame
+    float fl = 0.85 + 0.15 * sin(uTime * 9.0 + vSeed * 20.0);
+    emit = linC(vec3(0.62, 0.82, 0.92)) * fl * smoothstep(0.42, 0.0, length((u - vec2(0.5, 0.38)) * vec2(1.6, 1.0))) * 2.5;
+    bars = frame * 0.8;
+  } else {                                             // a door: painted timber planks
+    alb = linC(vec3(0.09, 0.055, 0.035)) * (0.8 + 0.3 * step(0.5, fract(u.x * 3.0))); rough = 0.7; bars = 0.0;
+  }
+  // frames and glazing bars are timber, and cover the pane's light
+  alb = mix(alb, wood * wn, bars); rough = mix(rough, 0.75, bars); emit *= 1.0 - bars;
+  vec3 col = lfTone(lfShade(vW, N, alb, rough, metal, lvl) * uExpo + emit);
+  // lit glass reads through the fog (landmarks); a savable dark window keeps a cold glint at half fog
+  float lvlFog = max(max(emit.r, emit.g), emit.b) > 0.2 ? 2.5 : lvl;
+  col = lfFog(col, vW, lvlFog, s < 0.5 ? 0.5 : recl);
+  gl_FragColor = vec4(col, 1.0);
+}`;
+
+// PTR flag 'pbr': a Murk body lit by the real lights (soot-dark, a little sheen), with the readability cues kept as
+// rim light: cold teal in Dark / Dim so silhouettes read against the smog, amber in Lit, white-hot in Blazing.
+const MURK_BODY_PBR = /* glsl */`
+vec3 murkBody(vec3 P, vec3 N, vec3 vcol, float lvl, float recl, float eye, out float rim){
+  vec3 V = normalize(uCam - P);
+  if (dot(N, V) < 0.0) N = -N;
+  rim = 1.0 - abs(dot(N, V));
+  vec3 alb = linC(vcol * 0.45) * (1.0 - 0.75 * eye);   // soot-dark albedo
+  vec3 col = lfShade(P, N, alb, 0.7, 0.0, lvl) * uExpo;
+  float r1 = smoothstep(0.55, 0.8, rim);
+  if (lvl > 2.5) col += linC(cBlaze) * smoothstep(0.5, 0.7, rim) * 0.9;
+  else if (lvl > 1.5) col += linC(cLit * 0.7) * r1 * 0.45;
+  else col += linC(vec3(0.184, 0.431, 0.4)) * smoothstep(0.65, 0.85, rim) * 0.55 * (1.0 - eye);
+  col = lfTone(col);
+  return mix(col, lfFog(col, P, lvl, recl), 0.92);
+}
+`;
+const ENEMY_FRAG_PBR = COMMON + PBRL + MURK_BODY_PBR + /* glsl */`
+uniform vec3 uGlowCol; uniform float uFlashE; uniform float uLvl; uniform float uAlpha; uniform float uHot; uniform float uRecl; uniform float uEye;
+varying vec3 vW; varying vec3 vC; varying float vG; varying vec3 vN;
+void main(){
+  float rim;
+  vec3 body = murkBody(vW, normalize(vN), vC, uLvl, uRecl, uEye, rim);
+  vec3 glowC = linC(uGlowCol) * (1.0 + uHot + uEye * 0.6) * 1.8;
+  glowC = mix(glowC, lfFog(glowC, vW, uLvl, 0.0), 0.12);
+  vec3 col = mix(body, glowC, vG);
+  col = mix(col, vec3(2.2, 2.0, 1.6), uFlashE * max(step(0.55, rim), vG));
+  if (uAlpha < 1.0 && hash12(gl_FragCoord.xy) > uAlpha) discard;
+  gl_FragColor = vec4(col, 1.0);
+}`;
+
 const ENEMY_VERT = /* glsl */`
 attribute float aGlow;
 varying vec3 vW; varying vec3 vC; varying float vG; varying vec3 vN;
@@ -430,6 +591,7 @@ export function wallMaterial() {
   return new THREE.ShaderMaterial({ uniforms: U, vertexShader: WORLD_VERT, fragmentShader: legacy(WALL_FRAG) });
 }
 export function glassMaterial() {
+  if (flag('pbr')) return new THREE.ShaderMaterial({ uniforms: U, vertexShader: GLASS_VERT_PBR, fragmentShader: GLASS_FRAG_PBR });
   return new THREE.ShaderMaterial({ uniforms: U, vertexShader: GLASS_VERT, fragmentShader: legacy(GLASS_FRAG) });
 }
 export function enemyMaterial(glowHex) {
@@ -437,7 +599,7 @@ export function enemyMaterial(glowHex) {
     uGlowCol: { value: new THREE.Color(glowHex) }, uFlashE: { value: 0 }, uLvl: { value: 0 }, uAlpha: { value: 1 }, uHot: { value: 0 },
     uRecl: { value: 0 }, uEye: { value: 0 },
   };
-  return new THREE.ShaderMaterial({ uniforms: { ...U, ...own }, vertexShader: ENEMY_VERT, fragmentShader: legacy(ENEMY_FRAG), vertexColors: true });
+  return new THREE.ShaderMaterial({ uniforms: { ...U, ...own }, vertexShader: ENEMY_VERT, fragmentShader: flag('pbr') ? ENEMY_FRAG_PBR : legacy(ENEMY_FRAG), vertexColors: true });
 }
 export function tideMaterial(layer, opacity) {
   return new THREE.ShaderMaterial({
@@ -584,6 +746,42 @@ void main(){
   if (uAlpha < 1.0 && hash12(gl_FragCoord.xy) > uAlpha) discard;
   gl_FragColor = vec4(col, 1.0);
 }`;
+const RIG_ENEMY_FRAG_PBR = COMMON + PBRL + MURK_BODY_PBR + /* glsl */`
+uniform vec3 uGlowCol; uniform float uFlashE; uniform float uLvl; uniform float uAlpha; uniform float uHot; uniform float uRecl; uniform float uEye;
+uniform vec4 uSlot[8]; uniform vec4 uCrawl; uniform float uErode; uniform float uSeedR; uniform float uCool;
+varying vec3 vW; varying vec3 vC; varying float vG; varying vec3 vN; varying vec3 vL; varying float vP;
+void main(){
+  float rim;
+  vec3 body = murkBody(vW, normalize(vN), vC, uLvl, uRecl, uEye, rim);
+  float g = 0.0; vec3 gc = uGlowCol * (1.0 + uHot + uEye * 0.6);
+  float code = vG;
+  if (code > 0.5 && code < 1.5) g = 1.0;
+  else if (code >= 1.5 && code < 2.95) {
+    float k = (code - 2.0) * 10.0;
+    float blink = step(0.94, sin(uTime * (0.55 + 0.17 * k) + k * 2.3 + uSeedR * 20.0));
+    g = clamp(uEye, 0.0, 1.0) * (1.0 - blink); gc = uGlowCol * (1.2 + 0.2 * k);
+  } else if (code >= 2.95 && code < 10.95) {
+    vec4 S = uSlot[int(code - 3.0 + 0.5)];
+    gc = S.rgb * max(1.0, S.a); g = clamp(S.a, 0.0, 1.0);
+  } else if (code >= 10.95) {
+    float e = uCrawl.x;
+    g = 1.0 - smoothstep(e - 0.03, e + 0.03, vP);
+    gc = uCrawl.yzw * (1.0 + 1.6 * (1.0 - smoothstep(0.0, 0.1, abs(vP - e))));
+  }
+  gc = mix(gc, vec3(0.32, 0.3, 0.28) * (0.6 + 0.3 * uLvl), uCool * step(code, 1.5));
+  gc = linC(gc) * 1.8;                                  // glowing parts are emissive: bloom picks them up
+  gc = mix(gc, lfFog(gc, vW, uLvl, 0.0), 0.12);
+  vec3 col = mix(body, gc, g);
+  if (uErode > 0.0 && g < 0.5) {
+    float n = vnoise(vL.xy * 7.0 + vec2(uTime * 1.7, -uTime * 2.3) + uSeedR * 13.0) * 0.6 + vnoise(vL.zy * 13.0 - uTime * 2.0) * 0.4;
+    float th = uErode * (0.2 + 0.8 * rim);
+    if (n < th) discard;
+    if (n < th + 0.07) col = linC(cBlaze) * 2.5;
+  }
+  col = mix(col, vec3(2.2, 2.0, 1.6), uFlashE * max(step(0.55, rim), g));
+  if (uAlpha < 1.0 && hash12(gl_FragCoord.xy) > uAlpha) discard;
+  gl_FragColor = vec4(col, 1.0);
+}`;
 const ALLY_FRAG = COMMON + /* glsl */`
 uniform vec3 uClassCol; uniform vec3 uLampPos; uniform float uLampK; uniform vec3 uGlass; uniform vec3 uGlow2;
 uniform float uLvl; uniform float uRecl; uniform float uFlashE; uniform float uAlpha; uniform float uDown;
@@ -627,7 +825,7 @@ export function rigEnemyMaterial(glowHex, bones = boneArray()) {
     uSlot: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uCrawl: { value: new THREE.Vector4(0, 1, 1, 1) },
     uErode: { value: 0 }, uCool: { value: 0 },
   };
-  return new THREE.ShaderMaterial({ uniforms: { ...U, ...own }, vertexShader: RIG_VERT, fragmentShader: legacy(RIG_ENEMY_FRAG), vertexColors: true, side: THREE.DoubleSide });
+  return new THREE.ShaderMaterial({ uniforms: { ...U, ...own }, vertexShader: RIG_VERT, fragmentShader: flag('pbr') ? RIG_ENEMY_FRAG_PBR : legacy(RIG_ENEMY_FRAG), vertexColors: true, side: THREE.DoubleSide });
 }
 // a rigged lamplighter body: lit by its own lantern (uLampPos, world space), class-colour rim, fogs like the world
 export function allyMaterial(classHex, bones = boneArray()) {

@@ -5,6 +5,14 @@ import { DATA } from './data.js';
 const TK = DATA.classes.tinkerer.name;   // the 4th class's name lives in one place (data.js)
 export const CHANGELOG = [
   {
+    v: 'v8.9.4-ptr.4', date: '2026-12-21', title: 'Glass and soot',
+    notes: [
+      'Windows are real glass now: dark panes catch the glint of nearby lamps, and saved houses glow warm from inside, brightest in the middle of the room. Frames, doors and boarded windows are timber lit by the lamps around them.',
+      'The Murk are lit by the same lights as the street, but stay soot-dark. Their edges still tell you where they stand: cold teal in the dark, amber in the light, white-hot when Blazing.',
+      'Eyes, weak points, wind-ups and hit flashes are unchanged, so every attack reads as before.',
+    ],
+  },
+  {
     v: 'v8.9.4-ptr.3', date: '2026-12-21', title: 'Real light',
     notes: [
       'The streets and houses now have real cobbles and brick, lit by the actual lights in the game: your lantern, every lamp you plant, the Hearth and the beacon, plus moonlight with shadows.',
