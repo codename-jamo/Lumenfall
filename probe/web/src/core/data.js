@@ -8,7 +8,7 @@
 // =====================================================================================
 
 // Shown on the title screen, in the pause screen and in feedback reports. Bump on every deploy.
-export const VERSION = 'v8.9.3';
+export const VERSION = 'v8.9.4';
 
 export const DATA = {
   // Light field ------------------------------------------------------------------------
@@ -711,6 +711,7 @@ export const DATA = {
   palette: {
     dark0: '#0c1d20', dark1: '#13292a', deep: '#040a0c',
     dim: '#5e4527', lit: '#c07f2c', blazing: '#ffe6a6',
+    litStone: '#7a5f42', dimStone: '#3e3226',   // v8.9.4: Lit / Dim ground away from a light's centre (lit is the pool's hot centre)
     ring: '#ffbf5c', ringBlaze: '#7a3d0c',
     wall: '#0f1c20', roof: '#16282b', wallDim: '#2a2419', wallLit: '#6a4823', wallBlazing: '#9a7038',
     fog: '#132b2d', fogTide: '#030809', reclaimed: '#211a12', cutRing: '#5fd3c4',

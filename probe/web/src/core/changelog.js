@@ -5,6 +5,12 @@ import { DATA } from './data.js';
 const TK = DATA.classes.tinkerer.name;   // the 4th class's name lives in one place (data.js)
 export const CHANGELOG = [
   {
+    v: 'v8.9.4', date: '2026-12-21', title: 'Pools of light',
+    notes: [
+      'Lit ground is warm stone now, not flat yellow: it glows amber toward each light, in pools round lamps, the Hearth and your own feet. Lit, Dim and Dark keep their own brightness and dashed rings.',
+    ],
+  },
+  {
     v: 'v8.9.3', date: '2026-12-21', title: 'Steady hand',
     notes: [
       'Your first-person arm is new: a gloved hand closed round the lantern\'s wooden grip, thumb toward you, the forearm coming in from the side in a folded coat sleeve. The lantern\'s glow catches the edges of your glove and sleeve and dims with it as your oil runs low.',
