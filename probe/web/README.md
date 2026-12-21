@@ -78,6 +78,11 @@ and asks for capture again on your next click. The game pauses when the window l
   no building in the way, or the ground in front of it was reclaimed. Saved houses always show; a lost house you never
   found stays hidden. Streets, street lamps, the Hearth and the beacon still show from the start. Co-op: discovery is
   shared and host-owned (the house chars in the snapshot: `e` = found dark, `m` = found lost). QA: `houseInfo()[i].seen`.
+- **Station oil you can see** (`src/rules/stations.js` `drawGauges`, `DATA.stations.gaugeCell` 20 / `gaugeRange` 40):
+  every refill station near you (within 40 m) has an upright gauge: beside an anchored house's door, above the Hearth's
+  brazier, at the lit beacon's hold spot. One cell per 20 oil (a house's 100 = 5 cells, the Hearth's 150 = 8): amber =
+  oil left (the top cell fills partly), dark = spent, teal = dry; the cell being drawn flickers while someone refills.
+  The ground ring and the map ring still show the same reservoir.
 
 ## v8.7: the Tinkerer, a 4th class (changes on top of v8.2 below)
 

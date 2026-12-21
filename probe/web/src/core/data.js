@@ -118,6 +118,7 @@ export const DATA = {
     house: { ring: 2.1, capacity: 100, recover: 1.0 },    // ring: m from the doorstep (where the anchor rings are drawn)
     beacon: { ring: 2.6, capacity: 120, recover: 2.0 },   // the lit beacon during the stand (while connected), at its hold spot
     minToUse: 1,                  // a reservoir below this is "dry"
+    gaugeCell: 20, gaugeRange: 40, // v8.8: the upright oil gauge at each station: one cell per this much oil, drawn within this many m
   },
 
   // The Hearth: the root of your light, at the near edge of the district. It burns lower each minute (so you can't
