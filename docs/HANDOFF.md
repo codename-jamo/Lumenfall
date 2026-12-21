@@ -6,7 +6,7 @@ Read this after `CLAUDE.md` when starting a new session. Update it when you stop
 - **v8.7 is live**: https://codename-jamo.github.io/Lumenfall/ (gh-pages). The model gallery preview is at `/models/gallery.html` there.
 - Working branch is `lamplighters`. `main` is the dormant Unity project.
 
-## v8.9: built on `lamplighters` (on top of the PC session's Blender models v8.8.2–v8.8.6), awaiting the user's OK to deploy
+## v8.9: live (deployed 2026-12-21, gh-pages and the claude.ai copy; on top of the PC session's Blender models v8.8.2–v8.8.6)
 See `docs/V8_9_PLAN.md` and the v8.9 changelog entry. Golden re-recorded (house refill change). Heartbeat needs a human listen.
 
 ## v8.8.1: live (deployed 2026-12-21, gh-pages and the claude.ai copy)
