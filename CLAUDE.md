@@ -7,6 +7,7 @@ burn the Murk with your lantern beam. Rules: `docs/LAMPLIGHTERS.md`. Game README
 ## Start of every session
 - Working branch: **`lamplighters`** (not `main`, which holds the dormant Unity version). `git pull` first, because
   work happens from a PC, a phone and cloud sessions.
+- **Where things stand and what's next: `docs/HANDOFF.md`.** Update it before you stop.
 - Live builds: GitHub Pages from the `gh-pages` branch (written only by the deploy script), plus a claude.ai artifact copy.
 
 ## Stack
