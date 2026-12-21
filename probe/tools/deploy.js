@@ -104,6 +104,7 @@ async function verifyBuild(dir, stamp, htmls) {
   const problems = [];
   const pages = [['index.html', '#test', () => !!window.__game]];
   if (htmls.includes('gallery.html')) pages.push(['gallery.html', '', () => !!window.__gallery]);
+  if (htmls.includes('harbour.html')) pages.push(['harbour.html', '', () => !!(window.__harbour && window.__harbour.ready)]);
   try {
     for (const [file, hash, ready] of pages) {
       const page = await lib.newPage(browser);
