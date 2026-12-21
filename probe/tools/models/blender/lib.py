@@ -91,6 +91,22 @@ def blob(name, elems, res=0.05, threshold=0.6):
     return _link(name, me)
 
 
+def halve(ob, side):
+    """Cut a mesh object at game x = 0 and keep the half on `side` (-1 or 1); the cut is filled flat."""
+    me = ob.data
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
+    res = bmesh.ops.bisect_plane(bm, geom=geom, plane_co=(0, 0, 0), plane_no=(1, 0, 0), clear_inner=side > 0, clear_outer=side < 0)
+    cut = [e for e in res['geom_cut'] if isinstance(e, bmesh.types.BMEdge)]
+    if cut:
+        bmesh.ops.holes_fill(bm, edges=cut, sides=0)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me)
+    bm.free()
+    return ob
+
+
 def lumpy(ob, strength=0.05, size=0.35):
     tex = bpy.data.textures.new(ob.name + 'N', 'CLOUDS')
     tex.noise_scale = size
