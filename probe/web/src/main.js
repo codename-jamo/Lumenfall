@@ -30,7 +30,7 @@ import { updateHud82, teamHTML } from './ui/hud82.js';
 
 import { updateBar, pickOffer, canPick } from './rules/bar.js';
 import { drawBar } from './view/barView.js';
-import { newRun, startNight, startStand, updateRun, draftChoices, takeCard, computeStats, computeAllStats } from './rules/run.js';
+import { newRun, startNight, startStand, updateRun, draftChoices, takeCard, computeStats, computeAllStats, teamScales } from './rules/run.js';
 import { clampWalkable } from './rules/world.js';
 import { Net, cleanCode } from './net/net.js';
 import { installQA } from './qa.js';
@@ -746,7 +746,7 @@ function hostPeerLeft(id) {
   const P = G.players.find((Q) => Q.id === id);
   if (!P) return;
   G.players = G.players.filter((Q) => Q !== P);
-  G.coopScale = 1 + DATA.coop.scalePerExtraPlayer * (G.players.length - 1);
+  teamScales(G);
   teamNews(`${P.name} left the game`, 'bad');
   if (G.phase === 'dawn') dawnAdvance();
   checkTeam();

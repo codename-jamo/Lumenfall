@@ -368,7 +368,8 @@ silent for 12 s counts as gone (`DATA.coop.silentDrop`).
 - Light: each player's glow and beam count as separate owners, but **(v8) Blazing needs a placed light too**: two
   lanterns overlapping are Lit; a lantern next to a lamp, street lamp, house, beacon or the Hearth is Blazing.
 - **(v8)** Station reservoirs are shared: if your friend drains the Hearth, it is dry for you too.
-- The Murk targets the nearest standing player. Murk caps and surge sizes scale x(1 + 0.6 per extra player).
+- The Murk targets the nearest standing player. **(v8.8)** Murk caps and surge sizes scale x(1 + 0.7 per extra player)
+  (solo x0.85) and Murk health x(1 + 0.1 per extra player) (`rules/run.js` `teamScales`).
 - At 0 oil you **gutter** instead of dying: 30 s on the ground, crawling slowly, a dim teal glow. A teammate holds E
   on you (2 s; costs them 20 oil, you get up with 35), or you get back up slowly in connected Lit light. If the timer
   runs out you are **out until dawn** (back at the Hearth next night). The run is lost when nobody is standing.

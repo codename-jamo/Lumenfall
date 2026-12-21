@@ -20,7 +20,7 @@ export function spawnEnemy(G, type, x, z) {
   const D = DATA.enemies[type];
   // (the mesh is made by view/enemyView.js the first time it draws this enemy)
   const e = {
-    type, D, x, z, y: 0, vx: 0, vz: 0, px: 0, pz: 0, hp: D.hp, maxHp: D.hp, lvl: 0,
+    type, D, x, z, y: 0, vx: 0, vz: 0, px: 0, pz: 0, hp: D.hp * (G.murkHp || 1), maxHp: D.hp * (G.murkHp || 1), lvl: 0,
     flash: 0, rise: 0, dead: false, deadT: 0, state: 'approach', t: 0, cd: 0, critCd: 0, beamed: false, beamedT: 0,
     slowT: 0, yaw: 0, scale: 1, target: null, snuffT: 0, retarget: 0, seed: G.rng(), lastHitSnd: 0,
   };
