@@ -6,13 +6,14 @@
 //   each frame: av.root.position.set(P.x, P.y, P.z); av.root.rotation.y = P.yaw;
 //               const out = av.update(state, dt, camera.position);   // out.lampPos (world), out.sparks (n to emit), ...
 //
-// Also: viewmodelLantern(cls) — the per-class first-person lantern head + cuff (MeshBasicMaterial, like player.js).
+// Also: viewmodelLantern(cls) — the per-class first-person lantern, gloved fist, sleeve and cuff (MeshBasicMaterial, like player.js).
 import * as THREE from 'three';
 import { DATA } from '../../core/data.js';
 import { allyMaterial, allyBeamMaterial, decalMaterial } from '../shaders.js';
 import { RigBuilder, Pose, clamp01, smooth01, approach } from './rig.js';
 import { radialTexture } from '../geom.js';
 import AVATAR_MESH from './avatarMesh.js';
+import VM_MESH from './viewmodelMesh.js';
 
 // ---------------------------------------------------------------------------------------------- looks
 export const CLASS_LOOK = {
@@ -395,63 +396,44 @@ export function drawClassGlyph(g, cls, x, y, s, color) {
 // (the Viewmodel's `L` group sits at (0, -0.06, 0) under the root; this returns a replacement for L's contents).
 // Returns { L, cuff, glassMat, flameMat, flame, haloY, needle, npivot, update(t, state) }.
 export function viewmodelLantern(cls) {
-  const M = (c) => new THREE.MeshBasicMaterial({ color: c });
-  const brass = M(0x5a3c18), brassDark = M(0x2e1f0e), copper = M(0x7a3a1c), iron = M(0x1c1b1a);
-  const L = new THREE.Group(), cuff = new THREE.Group();
-  const glassMat = new THREE.MeshBasicMaterial({ color: 0xffe0a0 }), flameMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const add = (parent, geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); parent.add(m); return m; };
-  add(L, new THREE.TorusGeometry(0.045, 0.008, 6, 16, Math.PI), brassDark, 0, -0.02, 0);
-  let flame, haloY = -0.18, spin = null, spark = null;
-  if (cls === 'keeper') {
-    add(L, new THREE.CylinderGeometry(0.045, 0.07, 0.04, 10), brass, 0, -0.07, 0);
-    add(L, new THREE.SphereGeometry(0.085, 14, 10), glassMat, 0, -0.165, 0).scale.set(1, 0.85, 1);
-    add(L, new THREE.TorusGeometry(0.086, 0.006, 6, 20), brassDark, 0, -0.165, 0, 0, 0, Math.PI / 2);
-    add(L, new THREE.CylinderGeometry(0.07, 0.05, 0.04, 10), brass, 0, -0.255, 0);
-    flame = add(L, new THREE.SphereGeometry(0.026, 8, 6), flameMat, 0, -0.17, 0); flame.scale.set(1, 1.3, 1); haloY = -0.165;
-    // bandage cuff: wrapped strips
-    for (let i = 0; i < 3; i++) add(cuff, new THREE.CylinderGeometry(0.043, 0.043, 0.016, 10), M(i % 2 ? 0x6e6250 : 0x8a7c66), 0, 0.02 + i * 0.018, 0, 0, 0, 0.18 * (i - 1));
-  } else if (cls === 'arcwright') {
-    add(L, new THREE.CylinderGeometry(0.05, 0.05, 0.03, 8), brass, 0, -0.07, 0);
-    for (let i = 0; i < 4; i++) add(L, new THREE.TorusGeometry(0.06, 0.006, 6, 16), copper, 0, -0.11 - i * 0.04, 0, Math.PI / 2, 0, 0);
-    for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2; add(L, new THREE.BoxGeometry(0.008, 0.16, 0.008), brassDark, Math.cos(a) * 0.06, -0.17, Math.sin(a) * 0.06); }
-    add(L, new THREE.SphereGeometry(0.035, 10, 8), glassMat, 0, -0.17, 0);
-    flame = add(L, new THREE.SphereGeometry(0.016, 8, 6), flameMat, 0, -0.17, 0);
-    spark = add(L, new THREE.OctahedronGeometry(0.014), new THREE.MeshBasicMaterial({ color: 0xeef8ff }), 0.0, -0.105, 0.0);
-    add(L, new THREE.CylinderGeometry(0.06, 0.07, 0.03, 8), brass, 0, -0.265, 0);
-    add(cuff, new THREE.CylinderGeometry(0.045, 0.045, 0.04, 10), copper, 0, 0.02, 0);
-    add(cuff, new THREE.TorusGeometry(0.045, 0.006, 4, 12), M(0x8fd8ff), 0, 0.045, 0, Math.PI / 2, 0, 0);
-  } else if (cls === 'tinkerer') {
-    add(L, new THREE.BoxGeometry(0.12, 0.022, 0.12), copper, 0, -0.08, 0);
-    add(L, new THREE.BoxGeometry(0.085, 0.13, 0.085), glassMat, 0, -0.165, 0);
-    for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2 + Math.PI / 4; add(L, new THREE.BoxGeometry(0.01, 0.14, 0.01), copper, Math.cos(a) * 0.066, -0.165, Math.sin(a) * 0.066); }
-    add(L, new THREE.BoxGeometry(0.13, 0.03, 0.13), copper, 0, -0.245, 0);
-    flame = add(L, new THREE.SphereGeometry(0.022, 8, 6), flameMat, 0, -0.17, 0); flame.scale.set(1, 1.6, 1);
-    spin = new THREE.Group(); spin.position.set(-0.07, -0.165, 0); L.add(spin);
-    add(spin, new THREE.CylinderGeometry(0.04, 0.04, 0.012, 12), brass, 0, 0, 0, 0, 0, Math.PI / 2);
-    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; add(spin, new THREE.BoxGeometry(0.012, 0.016, 0.014), brass, 0, Math.cos(a) * 0.045, Math.sin(a) * 0.045, a, 0, 0); }
-    add(cuff, new THREE.CylinderGeometry(0.045, 0.045, 0.035, 10), M(0x3a2a1a), 0, 0.02, 0);
-    add(cuff, new THREE.BoxGeometry(0.03, 0.03, 0.02), copper, 0.04, 0.02, 0);
-  } else {
-    // lamplighter: the current lantern
-    add(L, new THREE.ConeGeometry(0.075, 0.06, 8), brass, 0, -0.075, 0);
-    add(L, new THREE.CylinderGeometry(0.078, 0.078, 0.015, 8), brassDark, 0, -0.11, 0);
-    add(L, new THREE.CylinderGeometry(0.062, 0.062, 0.13, 6), glassMat, 0, -0.18, 0);
-    for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2 + Math.PI / 6; add(L, new THREE.BoxGeometry(0.008, 0.135, 0.008), brassDark, Math.cos(a) * 0.063, -0.18, Math.sin(a) * 0.063); }
-    add(L, new THREE.CylinderGeometry(0.07, 0.08, 0.04, 8), brass, 0, -0.265, 0);
-    flame = add(L, new THREE.SphereGeometry(0.022, 8, 6), flameMat, 0, -0.18, 0); flame.scale.set(1, 1.7, 1);
-    add(cuff, new THREE.CylinderGeometry(0.04, 0.04, 0.035, 10), M(0x6b4a22), 0, 0.02, 0);
-  }
-  // the heat gauge (all classes keep it: it is a gameplay readout)
-  const gy = -0.255;
-  add(L, new THREE.CylinderGeometry(0.03, 0.03, 0.01, 16), M(0xe8d6a8), -0.085, gy, 0, 0, 0, Math.PI / 2);
-  add(L, new THREE.TorusGeometry(0.031, 0.005, 6, 16), brassDark, -0.085, gy, 0, 0, Math.PI / 2, 0);
-  const needle = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.024, 0.003), M(0x200a04)); needle.geometry.translate(0, 0.011, 0);
-  const npivot = new THREE.Group(); npivot.position.set(-0.091, gy, 0); npivot.rotation.y = -Math.PI / 2; npivot.add(needle); L.add(npivot);
-  void iron;
+  // modelled in Blender (probe/tools/models/blender/viewmodel.py), shading baked into vertex colours (unlit, like player.js)
+  const D = VM_MESH[cls] || VM_MESH.lamplighter;
+  const L = new THREE.Group(), arm = new THREE.Group();
+  const mesh = (part, mat, at) => { const m = new THREE.Mesh(vmGeometry(part), mat); if (at) m.position.set(...at); return m; };
+  const flat = () => new THREE.MeshBasicMaterial({ vertexColors: true });
+  L.add(mesh(D.body, flat()));
+  // the panes: additive over the lit interior and the flame, tinted each frame by the oil level (viewmodel.js)
+  const glassMat = new THREE.MeshBasicMaterial({ color: 0xffe0a0, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+  const glass = mesh(D.glass, glassMat); glass.renderOrder = 1; L.add(glass);
+  const flameMat = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true });
+  const flame = mesh(D.flame, flameMat, D.flameAt); L.add(flame);
+  let spin = null, spark = null;
+  if (D.gear) { spin = new THREE.Group(); spin.position.set(...D.gearAt); spin.add(mesh(D.gear, flat())); L.add(spin); }
+  if (D.spark) { spark = mesh(D.spark, new THREE.MeshBasicMaterial({ color: 0xeef8ff, vertexColors: true }), D.sparkAt); L.add(spark); }
+  arm.add(mesh(D.arm, flat()));
+  // the heat needle (a gameplay readout) over the baked gauge face at (-0.085, -0.255, 0)
+  const needle = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.024, 0.003), new THREE.MeshBasicMaterial({ color: 0x200a04 })); needle.geometry.translate(0, 0.011, 0);
+  const npivot = new THREE.Group(); npivot.position.set(-0.0925, -0.255, 0); npivot.rotation.y = -Math.PI / 2; npivot.add(needle); L.add(npivot);
   // per-frame extras: the Tinkerer's gear turns (a crank flick on ability), the Arc-wright's spark jumps
   function update(t, s = {}) {
     if (spin) spin.rotation.x = t * 1.5 + (s.castT !== undefined && s.castT < 0.6 ? s.castT * 30 : 0);
     if (spark) { const on = Math.sin(t * 37) * Math.sin(t * 11) > 0; spark.visible = on || s.beam; spark.position.x = Math.sin(t * 53) * 0.02; }
   }
-  return { L, cuff, glassMat, flameMat, flame, haloY, needle, npivot, update };
+  return { L, arm, glassMat, flameMat, flame, haloY: D.haloY, needle, npivot, update };
+}
+
+const vmGeoCache = new Map();
+function vmGeometry(part) {
+  if (vmGeoCache.has(part)) return vmGeoCache.get(part).clone();
+  const raw = (s) => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
+  const p = new Int16Array(raw(part.pos).buffer), c = raw(part.col);
+  const pos = new Float32Array(p.length), col = new Float32Array(c.length);
+  for (let i = 0; i < p.length; i++) pos[i] = p[i] / 10000;
+  for (let i = 0; i < c.length; i++) col[i] = c[i] / 255;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.computeBoundingSphere();
+  vmGeoCache.set(part, g);
+  return g.clone();
 }

@@ -276,11 +276,7 @@ const vmCam = new THREE.PerspectiveCamera(55, 1, 0.01, 10);
 const vms = AVATAR_CLASSES.map((c, i) => {
   const V = viewmodelLantern(c);
   const g = new THREE.Group(); g.add(V.L); V.L.position.set(0, -0.06, 0);
-  const cuffDir = new THREE.Vector3(0.62, -0.42, 0.66).normalize();
-  const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.04, 0.42, 10), new THREE.MeshBasicMaterial({ color: 0x141b1d }));
-  arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), cuffDir); arm.position.copy(cuffDir.clone().multiplyScalar(0.23)); g.add(arm);
-  V.cuff.quaternion.copy(arm.quaternion); V.cuff.position.copy(cuffDir.clone().multiplyScalar(0.05)); g.add(V.cuff);
-  { const hand = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.04, 0.05), new THREE.MeshBasicMaterial({ color: 0x2a1c12 })); hand.position.set(0, 0.008, 0); hand.rotation.z = 0.2; g.add(hand); }
+  g.add(V.arm);   // the class's gloved fist, sleeve and cuff (the game's viewmodel uses the same)
   g.scale.setScalar(0.6); g.position.set(-0.36 + i * 0.24, -0.02, -0.62); g.rotation.set(0.15, -0.35, 0.05);
   vmScene.add(g);
   V.glassMat.color.set(new THREE.Color(CLASS_LOOK[c].color).lerp(new THREE.Color(1, 1, 1), 0.55));
@@ -397,7 +393,7 @@ window.__gallery = {
       if (models.elites[t]) rows.push({ model: 'elite ' + t, rigTris: models.elites[t].rig.tris, full: measureOne([models.elites[t].mesh]) });
       const O = models.oldEnemies[t]; rows.push({ model: 'OLD ' + t, tris: O.mesh.geometry.attributes.position.count / 3, full: measureOne([O.mesh]) });
     }
-    rows.push({ model: 'viewmodel lanterns', tris: vms.map((V) => { let n = 0; V.L.traverse((o) => { if (o.isMesh) n += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; }); V.cuff.traverse((o) => { if (o.isMesh) n += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; }); return n; }), meshes: vms.map((V) => { let n = 0; V.L.traverse((o) => { if (o.isMesh) n++; }); V.cuff.traverse((o) => { if (o.isMesh) n++; }); return n; }) });
+    rows.push({ model: 'viewmodel lanterns', tris: vms.map((V) => { let n = 0; V.L.traverse((o) => { if (o.isMesh) n += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; }); V.arm.traverse((o) => { if (o.isMesh) n += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; }); return n; }), meshes: vms.map((V) => { let n = 0; V.L.traverse((o) => { if (o.isMesh) n++; }); V.arm.traverse((o) => { if (o.isMesh) n++; }); return n; }) });
     return rows;
   },
 };
