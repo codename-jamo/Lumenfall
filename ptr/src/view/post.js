@@ -20,6 +20,8 @@ export const POST = {
   saturation: 0.84,
   vignette: 0.4,
   exposure: 1.0,
+  encode: false,       // PTR harbour test only: encode the linear scene to sRGB before the grade (the game's own shaders
+                       // are authored for linear-to-screen, so the game leaves this off)
 };
 
 const VERT = /* glsl */`
@@ -74,7 +76,7 @@ void main() {
 }`;
 
 const COMPOSE = /* glsl */`
-uniform sampler2D tScene; uniform sampler2D tBloom; uniform float uStrength, uContrast, uSat, uVignette, uExposure, uTime;
+uniform sampler2D tScene; uniform sampler2D tBloom; uniform float uStrength, uContrast, uSat, uVignette, uExposure, uTime, uEncode;
 uniform vec3 uShadow, uLight; uniform vec2 uRes;
 varying vec2 vUv;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233)) + uTime) * 43758.5453); }
@@ -84,6 +86,7 @@ void main() {
   // bloom saturates: a big bright area (a beamed enemy, the Hearth flame) gets a halo, not a white-out over the thing itself
   vec3 b = texture2D(tBloom, vUv).rgb * uStrength;
   c += b / (1.0 + b * 1.4);
+  if (uEncode > 0.5) c = mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
   // soft shoulder so stacked bloom rolls off instead of clipping to flat white
   c = c / (1.0 + max(vec3(0.0), c - 0.85) * 0.6);
   float l = dot(c, vec3(0.299, 0.587, 0.114));
@@ -123,7 +126,7 @@ export function createPost(renderer) {
   const mDown = pass(DOWN, { tSrc: tex(), uTexel: v2() });
   const mUp = pass(UP, { tSrc: tex(), tAdd: tex(), uTexel: v2(), uMix: { value: 1 } });
   const mComp = pass(COMPOSE, { tScene: tex(), tBloom: tex(), uStrength: { value: 0 }, uContrast: { value: 0 }, uSat: { value: 1 }, uVignette: { value: 0 },
-    uExposure: { value: 1 }, uTime: { value: 0 }, uShadow: { value: new THREE.Vector3() }, uLight: { value: new THREE.Vector3() }, uRes: v2() });
+    uExposure: { value: 1 }, uTime: { value: 0 }, uEncode: { value: 0 }, uShadow: { value: new THREE.Vector3() }, uLight: { value: new THREE.Vector3() }, uRes: v2() });
   let W = 1, Hh = 1, t = 0;
 
   function draw(mat, target) {
@@ -167,7 +170,7 @@ export function createPost(renderer) {
       const u = mComp.uniforms;
       u.tScene.value = scene.texture; u.tBloom.value = src.texture;
       u.uStrength.value = POST.strength; u.uContrast.value = POST.contrast; u.uSat.value = POST.saturation;
-      u.uVignette.value = POST.vignette; u.uExposure.value = POST.exposure; u.uTime.value = t;
+      u.uVignette.value = POST.vignette; u.uExposure.value = POST.exposure; u.uTime.value = t; u.uEncode.value = POST.encode ? 1 : 0;
       u.uShadow.value.set(...POST.shadowTint); u.uLight.value.set(...POST.lightTint); u.uRes.value.set(W, Hh);
       draw(mComp, null);
     },

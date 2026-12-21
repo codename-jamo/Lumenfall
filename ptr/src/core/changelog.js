@@ -5,6 +5,14 @@ import { DATA } from './data.js';
 const TK = DATA.classes.tinkerer.name;   // the 4th class's name lives in one place (data.js)
 export const CHANGELOG = [
   {
+    v: 'v8.9.4-ptr.2', date: '2026-12-21', title: 'Harbour test',
+    notes: [
+      'New test: a walkable harbour street at night (harbour.html, also linked from the model gallery). Brick houses, wet cobbles, a stone quay, timber piers, crates and barrels, made in Blender with realistic materials and lit by wall lamps, lit windows, moonlight and your own lantern.',
+      'Walk it with WASD and the mouse (click to look), or press G to fly. Buttons switch night and dusk, fog, bloom, shadows, and a game-style display to compare against.',
+      'No enemies or gameplay there: it is only to judge the look. Send feedback from the page.',
+    ],
+  },
+  {
     v: 'v8.9.4-ptr.1', date: '2026-12-21', title: 'Test realm opens',
     notes: [
       'This is the PTR, the public test realm: a separate copy of the game for trying out a more realistic, grounded look before it reaches the main game. Things here may be rough, slow or change without warning.',

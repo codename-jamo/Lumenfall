@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PTR: The Lamplighters: harbour test (Drowned Coast kit)</title>
+<script>/* PTR: its own saves. Every storage key gets a 'ptr:' prefix, so the live game's progress and settings on this site are never read or changed. */(function(){try{var P='ptr:',S=Storage.prototype,g=S.getItem,s=S.setItem,r=S.removeItem;S.getItem=function(k){return g.call(this,P+k)};S.setItem=function(k,v){return s.call(this,P+k,v)};S.removeItem=function(k){return r.call(this,P+k)}}catch(e){}})();</script>
+<script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three.module.js",
+    "./src/audio/audio.js": "./src/audio/audio.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/audio/music.js": "./src/audio/music.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/core/changelog.js": "./src/core/changelog.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/core/data.js": "./src/core/data.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/core/flags.js": "./src/core/flags.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/core/math.js": "./src/core/math.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/main.js": "./src/main.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/net/net.js": "./src/net/net.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/qa.js": "./src/qa.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/rules/bar.js": "./src/rules/bar.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/rules/cards.js": "./src/rules/cards.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/rules/chain.js": "./src/rules/chain.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/rules/classes/arcwright.js": "./src/rules/classes/arcwright.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/rules/classes/index.js": "./src/rules/classes/index.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/rules/classes/keeper.js": "./src/rules/classes/keeper.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/rules/classes/lamplighter.js": "./src/rules/classes/lamplighter.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/rules/classes/tinkerer.js": "./src/rules/classes/tinkerer.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/rules/enemies/gloam.js": "./src/rules/enemies/gloam.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/rules/enemies/index.js": "./src/rules/enemies/index.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/rules/enemies/lampEater.js": "./src/rules/enemies/lampEater.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/rules/enemies/snuffer.js": "./src/rules/enemies/snuffer.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/rules/enemies/wisp.js": "./src/rules/enemies/wisp.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/rules/houses.js": "./src/rules/houses.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/rules/lamps.js": "./src/rules/lamps.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/rules/light.js": "./src/rules/light.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/rules/meta.js": "./src/rules/meta.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/rules/nav.js": "./src/rules/nav.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/rules/player.js": "./src/rules/player.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/rules/run.js": "./src/rules/run.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/rules/stations.js": "./src/rules/stations.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/rules/surge.js": "./src/rules/surge.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/rules/tutorial.js": "./src/rules/tutorial.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/rules/world.js": "./src/rules/world.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/ui/guide.js": "./src/ui/guide.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/ui/hud82.js": "./src/ui/hud82.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/ui/input.js": "./src/ui/input.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/ui/ui.js": "./src/ui/ui.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/view/arcBeacon.js": "./src/view/arcBeacon.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/view/avatars.js": "./src/view/avatars.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/view/barView.js": "./src/view/barView.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/view/chainView.js": "./src/view/chainView.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/view/enemyView.js": "./src/view/enemyView.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/view/fx.js": "./src/view/fx.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/view/gallery.js": "./src/view/gallery.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/view/geom.js": "./src/view/geom.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/view/harbour.js": "./src/view/harbour.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/view/houseModels.js": "./src/view/houseModels.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/view/lampView.js": "./src/view/lampView.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/view/models/arcBeaconMesh.js": "./src/view/models/arcBeaconMesh.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/view/models/avatarMesh.js": "./src/view/models/avatarMesh.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/view/models/avatarModels.js": "./src/view/models/avatarModels.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/view/models/enemyModels.js": "./src/view/models/enemyModels.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/view/models/gloamMesh.js": "./src/view/models/gloamMesh.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/view/models/harbourKit.js": "./src/view/models/harbourKit.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/view/models/lampEaterMesh.js": "./src/view/models/lampEaterMesh.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/view/models/rig.js": "./src/view/models/rig.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/view/models/snufferMesh.js": "./src/view/models/snufferMesh.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/view/models/viewmodelMesh.js": "./src/view/models/viewmodelMesh.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/view/models/wispMesh.js": "./src/view/models/wispMesh.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/view/post.js": "./src/view/post.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/view/props.js": "./src/view/props.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/view/shaders.js": "./src/view/shaders.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/view/skyline.js": "./src/view/skyline.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/view/spectate.js": "./src/view/spectate.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/view/surgeView.js": "./src/view/surgeView.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/view/tinkerView.js": "./src/view/tinkerView.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/view/viewmodel.js": "./src/view/viewmodel.js?v=v8.9.4-ptr.2-c4dbcdd",
+    "./src/view/worldView.js": "./src/view/worldView.js?v=v8.9.4-ptr.2-c4dbcdd"
+  }
+}
+</script>
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<style>
+  html, body { margin: 0; height: 100%; background: #0b1416; overflow: hidden; font: 13px/1.35 Georgia, serif; color: #f3e3c0; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  #ui { position: fixed; left: 10px; top: 10px; max-width: 520px; background: rgba(6, 12, 13, 0.82); border: 1px solid #5a4425; padding: 8px 10px; border-radius: 4px; }
+  #ui.hide { display: none; }
+  #ui h1 { font-size: 14px; margin: 0 0 6px; letter-spacing: 0.08em; color: #ffcf7a; }
+  .row { margin: 4px 0; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+  .row b { width: 64px; font-weight: normal; color: #c9a86a; }
+  button { background: #1b1510; color: #f3e3c0; border: 1px solid #5a4425; border-radius: 3px; padding: 2px 7px; font: inherit; cursor: pointer; }
+  button.on { background: #6b4a1e; border-color: #ffcf7a; color: #fff6e0; }
+  #info { margin-top: 6px; color: #b8a27a; white-space: pre; font: 11px/1.3 monospace; }
+  #fb { position: fixed; right: 12px; top: 10px; background: #6b4a1e; color: #fff6e0; border: 1px solid #ffcf7a; border-radius: 4px; padding: 6px 12px; font: 14px Georgia, serif; text-decoration: none; letter-spacing: 0.04em; box-shadow: 0 2px 8px #000; }
+  #fb:hover { background: #8a5f26; }
+</style>
+</head>
+<body>
+<div id="ptr-banner" style="position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:9999;pointer-events:none;font:bold 11px/1.4 Georgia,serif;letter-spacing:0.16em;color:#ffd9a0;background:rgba(90,30,10,0.82);border:1px solid #c0703a;border-radius:3px;padding:2px 10px">PTR &middot; TEST REALM &middot; HARBOUR TEST</div>
+<canvas id="c"></canvas>
+<div id="ui">
+  <h1>HARBOUR TEST · Drowned Coast kit, baked in Blender</h1>
+  <div class="row"><b>Time</b><span id="v-time"></span></div>
+  <div class="row"><b>Look</b><span id="v-look"></span></div>
+  <div class="row"><b>Display</b><span id="v-disp"></span></div>
+  <div class="row"><b>Move</b><span id="v-move"></span></div>
+  <div class="row" style="color:#8f7a55">click to look · WASD walk · shift sprint · G fly (E/Q up/down) · N night/dusk · F fog · P bloom+grade · C display · H shadows · U hide UI</div>
+  <div id="info">loading…</div>
+</div>
+<a id="fb" href="https://github.com/codename-jamo/Lumenfall/issues/new?labels=feedback,ptr&title=PTR%20harbour%20test%3A%20" target="_blank" rel="noopener">Send feedback</a>
+<script type="module" src="./src/view/harbour.js?v=v8.9.4-ptr.2-c4dbcdd"></script>
+</body>
+</html>
