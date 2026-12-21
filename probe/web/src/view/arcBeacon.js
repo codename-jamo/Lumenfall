@@ -9,7 +9,7 @@ function b64(s, T) {
   for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
   return new T(u8.buffer);
 }
-function geometry(d) {
+export function arcGeometry(d) {
   const g = new THREE.BufferGeometry();
   const p = b64(d.pos, Int16Array), pos = new Float32Array(p.length);
   for (let i = 0; i < p.length; i++) pos[i] = p[i] / 10000;
@@ -59,17 +59,17 @@ export function createArcBeacon(renderer) {
     aoMap: orm, roughnessMap: orm, metalnessMap: orm, roughness: 1, metalness: 1, aoMapIntensity: 1,
   });
   // Blender UVs with the textures' default flipY match Blender's own image orientation (and its MikkTSpace tangents)
-  const body = new THREE.Mesh(geometry(A.body), bodyMat);
+  const body = new THREE.Mesh(arcGeometry(A.body), bodyMat);
   root.add(body);
 
   const glassMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(1.0, 0.62, 0.28), emissive: new THREE.Color(1.0, 0.5, 0.18), emissiveIntensity: 0.1,
     roughness: 0.08, metalness: 0, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide,
   });
-  const glass = new THREE.Mesh(geometry(A.glass), glassMat);
+  const glass = new THREE.Mesh(arcGeometry(A.glass), glassMat);
   glass.renderOrder = 2;
   root.add(glass);
-  const arc = new THREE.Mesh(geometry(A.arc), new THREE.MeshBasicMaterial({ color: new THREE.Color(3.0, 1.8, 0.8) }));
+  const arc = new THREE.Mesh(arcGeometry(A.arc), new THREE.MeshBasicMaterial({ color: new THREE.Color(3.0, 1.8, 0.8) }));
   root.add(arc);
 
   const lamp = new THREE.PointLight(new THREE.Color(1, 0.6, 0.3), 7, 16, 2);
