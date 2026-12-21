@@ -15,12 +15,12 @@
 import math, os, sys, base64, struct
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy, bmesh
-from mathutils import Vector
+from mathutils import Vector, Matrix
 from lib import tri_count, V, G, _link, tube, prim, blob, decimate_to, run, log, reset
 
 H = lambda h: ((h >> 16 & 255) / 255, (h >> 8 & 255) / 255, (h & 255) / 255)
 BRASS, BRASSD, COPPER, LEAD = H(0x5e4019), H(0x2e1f0e), H(0x7a3a1c), H(0x1a120a)
-GLOVE, COAT, CERAMIC, WOOD = H(0x2a1c12), H(0x141b1d), H(0xbdb39e), H(0x4a2e1a)
+GLOVE, COAT, CERAMIC, WOOD = H(0x3a2617), H(0x141b1d), H(0xbdb39e), H(0x4a2e1a)
 INNER, INNERB, FACE, RED = H(0x6a3812), H(0x1c2a34), H(0xe8d6a8), H(0x8a1a0c)
 WHITE = (1.0, 1.0, 1.0)
 CLASSES = ['keeper', 'lamplighter', 'arcwright', 'tinkerer']
@@ -28,9 +28,19 @@ TAU = math.tau
 GAUGE = (-0.085, -0.255, 0.0)
 BAIL_TOP = 0.005                 # L frame: the fist closes on the bail here
 L_IN_ROOT = Vector((0, -0.06, 0))
-ARM_DIR = Vector((0.62, -0.42, 0.66)).normalized()
-ARM_O = Vector((0.0, -0.02, 0.0))   # the forearm's line runs from here along ARM_DIR (wrist about 0.04 out)
-CUFF_S = 0.04                        # cuffs sit this much further up the arm than authored
+# The pose, as in the mock-up: the lantern is turned a quarter in the hand (VM_YAW, applied to the lantern group in the game:
+# the heat gauge then faces you) so its grip points away from you; the right hand closes on it from the side, thumb toward
+# you, knuckles up and left, the back of the hand up and right; the forearm leaves the wrist down, right and toward you,
+# off the bottom-right of the screen. The arm is authored in the lantern's unturned frame (grip along x) and turned by
+# VM_YAW too. Directions solved from the camera's view (viewmodel group rotation (0.15, -0.35, 0.05)).
+VM_YAW = 1.621
+HS = 1.2                                        # the hand is authored at 1/HS size round the grip centre
+HF = Vector((0, 0.69, -0.724)).normalized()     # wrist -> knuckles
+HB = Vector((0, 0.724, 0.69)).normalized()      # out of the back of the hand
+ARM_DIR = Vector((-0.119, -0.498, 0.859)).normalized()
+_GC = Vector((0.0, -0.055, 0.0))
+ARM_O = _GC + (HB * 0.008 - HF * 0.068) * HS   # the wrist: cuffs and the sleeve are placed from here along ARM_DIR
+CUFF_S = -0.005                         # cuffs sit this much further up the arm than authored
 KEY = Vector((-0.45, 0.75, 0.5)).normalized()
 
 P = ''
@@ -145,8 +155,13 @@ def bail(y_end, x_end=0.05, attach=None):
     cy = y_end
     R = BAIL_TOP - cy
     s = x_end / R
-    pts = [(math.cos(a) * x_end, cy + math.sin(a) * R, 0) for a in [i / 12 * math.pi for i in range(13)]]
-    T(tube(n('bail'), pts, [0.0045] * 13, sides=6), 'body', BRASSD)
+    # a squared-off arc (flat across the top, where the fist closes on the wooden grip)
+    sp = lambda c: math.copysign(abs(c) ** 0.45, c)
+    pts = [(sp(math.cos(a)) * x_end, cy + abs(math.sin(a)) ** 0.45 * R, 0) for a in [i / 16 * math.pi for i in range(17)]]
+    T(tube(n('bail'), pts, [0.0045] * 17, sides=6), 'body', BRASSD)
+    T(prim(n('grip'), 'cyl', at=(0, BAIL_TOP, 0), rot=(0, 0, math.pi / 2), seg=10, r1=0.011, r2=0.011, h=0.062), 'body', WOOD, smooth=True)
+    for sx in (-1, 1):
+        T(prim(n(f'gripcap{sx}'), 'cyl', at=(sx * 0.032, BAIL_TOP, 0), rot=(0, 0, math.pi / 2), seg=10, r1=0.0125, r2=0.0125, h=0.004), 'body', BRASS)
     for sx in (-1, 1):
         T(prim(n(f'lugB{sx}'), 'ball', at=(sx * x_end, cy, 0), u=6, v=4, r=0.0075), 'body', BRASS)
         if attach is not None:
@@ -378,34 +393,77 @@ def ring(name, s, r, w, col, tilt=0.0, sides=3, k=16):
 def facing():
     """The angle around the forearm that faces the camera (up and toward the screen centre)."""
     d, u, v = arm_frame()
-    w = Vector((-0.35, 0.55, 0.75))
+    w0 = Vector((-0.35, 0.55, 0.75))     # toward the camera in the root frame; into the unturned frame:
+    c, sn = math.cos(-VM_YAW), math.sin(-VM_YAW)
+    w = Vector((w0.x * c + w0.z * sn, w0.y, -w0.x * sn + w0.z * c))
     return math.atan2(w.dot(v), w.dot(u))
 
 
+def frame_pt(c, x, b, f):
+    """A point from the grip centre c in the hand frame: x along the grip, b out of the back of the hand, f wrist -> knuckles."""
+    p = Vector(c) + (Vector((1, 0, 0)) * x + HB * b + HF * f) * HS
+    return (p.x, p.y, p.z)
+
+
+def box_mesh(name, c, half, axes):
+    """A box from a centre and three (unit axis, half size) pairs, for a subdivision-rounded palm."""
+    (ax, hx), (ay, hy), (az, hz) = zip(axes, half)
+    vs = [tuple(Vector(c) + ax * hx * sx + ay * hy * sy + az * hz * sz) for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)]
+    f = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
+    ob = mesh(name, vs, f)
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(ob.data)
+    bm.free()
+    m = ob.modifiers.new('round', 'SUBSURF')
+    m.levels = m.render_levels = 2
+    return ob
+
+
 def sleeve_and_fist():
+    """The gloved right hand closed over the lantern's wooden grip (back of the hand up toward the camera, four fingers over
+    the far side and curled under, the thumb wrapped round the near side), the flared gauntlet, and the coat sleeve."""
     d, u, v = arm_frame()
-    by = L_IN_ROOT.y + BAIL_TOP          # the bail's top in the root frame (the bar runs along x)
-    # the gloved fist closed round the bail: back of the hand up and toward the camera, fingers over the bar and curled under
-    F = 1.45   # authored at 1/F size round the bail top
-    el = [((0.003, 0.019, 0.011), 0.024, (1.2, 0.72, 1.0), 2.0),
-          ((0.012, 0.032, 0.022), 0.02, (1.0, 1.0, 1.0), 2.0),
-          ((0.022, 0.03, 0.034), 0.017, (1.0, 1.0, 1.0), 2.0)]
-    # the curled fingers as one mass over and behind the bar, knuckle bumps on top, the thumb across the front
-    el += [((0.0, 0.004, -0.004), 0.016, (1.55, 0.95, 0.95), 2.0),
-           ((0.0, -0.009, 0.006), 0.012, (1.5, 0.8, 0.9), 2.0)]
-    el += [((x, 0.013, -0.001), 0.011, (0.8, 0.9, 1.0), 2.0) for x in (-0.016, -0.0055, 0.0055, 0.016)]
-    el += [((-0.02, 0.006, 0.013), 0.014, (0.9, 1.2, 0.9), 2.0)]
-    el = [((c[0] * F, by + c[1] * F, c[2] * F), r * F, sc, k) for c, r, sc, k in el]
-    fist = blob(n('fist'), el, res=0.004, threshold=0.5)
-    decimate_to(fist, 700)
-    T(fist, 'arm', GLOVE, smooth=True)
-    # knuckle seams and a stitch line across the back
-    T(tube(n('seam'), [(-0.034, by + 0.031, 0.008), (0.0, by + 0.037, 0.013), (0.032, by + 0.031, 0.008)], [0.0017] * 3, sides=3), 'arm', H(0x120c08))
-    # glove gauntlet and sleeve along the arm
-    T(tube(n('gauntlet'), [tuple(ARM_O + d * s) for s in (0.035, 0.06, 0.09)], [0.03, 0.034, 0.037], sides=12), 'arm', GLOVE, smooth=True)
-    S = [0.1, 0.15, 0.2, 0.25, 0.3, 0.36, 0.42, 0.5]
-    R = [0.036, 0.038, 0.037, 0.04, 0.039, 0.042, 0.043, 0.045]
-    T(tube(n('sleeve'), [tuple(ARM_O + d * s) for s in S], R, sides=14, twist=0.08), 'arm', COAT, smooth=True)
+    c = (0.0, L_IN_ROOT.y + BAIL_TOP, 0.0)       # the grip's centre in the root frame (the grip runs along x)
+    R0 = 0.011 / HS + 0.0092                      # finger centre line round the grip (in hand units, scaled by HS)
+    # palm and back of the hand: a rounded block behind the knuckles
+    T(box_mesh(n('palm'), frame_pt(c, 0.002, 0.012, -0.03), tuple(h * HS for h in (0.05, 0.022, 0.044)), (Vector((1, 0, 0)), HB, HF)), 'arm', GLOVE, smooth=True)
+    # four fingers: base inside the palm, a proud knuckle on top, then round the grip
+    for i, (x, rr, end) in enumerate(((-0.028, 0.0098, 1.3), (-0.0095, 0.0101, 1.34), (0.0095, 0.0097, 1.3), (0.027, 0.0088, 1.22))):
+        pts, rad = [frame_pt(c, x, 0.016, -0.03)], [rr * 1.05]
+        for k in range(9):
+            th = -0.55 + (end * math.pi + 0.55) * k / 8
+            r = R0 + 0.004 * max(0.0, 1 - k / 3)
+            pts.append(frame_pt(c, x * (1 - 0.06 * k / 8), math.cos(th) * r, math.sin(th) * r))
+            rad.append(rr * (1.08 if k in (1, 4, 6) else 1.0) * (1 - 0.18 * k / 8))
+        rad[-1] *= 0.75
+        T(tube(n(f'finger{i}'), pts, [r_ * HS for r_ in rad], sides=8), 'arm', GLOVE, smooth=True)
+    # the thumb: from the palm's near corner round the near side of the grip, tip resting on the index finger
+    tp = [frame_pt(c, -0.04, 0.008, -0.04), frame_pt(c, -0.042, -0.006, -0.028), frame_pt(c, -0.036, -0.018, -0.016),
+          frame_pt(c, -0.026, -0.024, -0.004), frame_pt(c, -0.017, -0.024, 0.006)]
+    T(tube(n('thumb'), tp, [r_ * HS for r_ in (0.0125, 0.0118, 0.0105, 0.0095, 0.0068)], sides=8), 'arm', GLOVE, smooth=True)
+    # glove seams: across the knuckles and down the back
+    T(tube(n('seam'), [frame_pt(c, -0.04, 0.0335, -0.02), frame_pt(c, 0.0, 0.035, -0.022), frame_pt(c, 0.036, 0.033, -0.02)], [0.0016] * 3, sides=3), 'arm', H(0x120c08))
+    T(tube(n('seam2'), [frame_pt(c, 0.004, 0.0345, -0.03), frame_pt(c, 0.006, 0.03, -0.062)], [0.0014] * 2, sides=3), 'arm', H(0x120c08))
+    # the gauntlet: from inside the palm to the wrist, then flaring along the forearm
+    w = Vector(frame_pt(c, 0.004, 0.008, -0.068))
+    g = [Vector(frame_pt(c, 0.004, 0.01, -0.045)), w, w + d * 0.03, w + d * 0.06]
+    T(tube(n('gauntlet'), [tuple(p) for p in g], [0.034, 0.034, 0.037, 0.04], sides=14), 'arm', GLOVE, smooth=True)
+    T(tube(n('gstrap'), [around(-0.025 - CUFF_S, 0.0328, TAU * k / 16) for k in range(17)], [0.0032] * 17, sides=4, cap=False), 'arm', H(0x120c08))
+    # the coat sleeve: tapering up to the elbow, soft folds (radius and a little sideways drift per ring), off the screen
+    S = [0.05 + 0.034 * i for i in range(15)]
+    pts, R = [], []
+    for i, s_ in enumerate(S):
+        k = s_ / S[-1]
+        fold = 0.07 * math.sin(i * 2.1) * (0.4 + k)
+        drift = (u * math.sin(i * 1.3) + v * math.cos(i * 1.7)) * 0.003 * (0.3 + k)
+        pts.append(tuple(w + d * s_ + drift))
+        R.append((0.037 + 0.019 * k) * (1 + fold))
+    T(tube(n('sleeve'), pts, R, sides=16, twist=0.05), 'arm', COAT, smooth=True)
+    # a seam line down the outside of the sleeve
+    f = facing()
+    T(tube(n('sseam'), [around(s_ - CUFF_S, R[i] + 0.0006, f + 1.6 + 0.05 * i) for i, s_ in enumerate(S[1:], 1)], [0.0013] * (len(S) - 1), sides=3, cap=False), 'arm', H(0x0b1011))
 
 
 def cuff_lamplighter():
@@ -479,12 +537,13 @@ def shade(kind, col, p, nrm, lamp):
         return c
     dif = max(0.0, nrm.dot(KEY))
     bounce = max(0.0, nrm.dot(to.normalized())) * max(0.0, 1 - dist / 0.16) ** 1.5
-    out = c * (0.55 + 0.6 * dif) + Vector((0.55, 0.32, 0.12)) * bounce * 0.55
+    # (the lantern's own glow is added live by the rim-light shader now; a little stays baked for the hidden faces)
+    out = c * (0.5 + 0.55 * dif) + Vector((0.55, 0.32, 0.12)) * bounce * 0.15
     return Vector((min(1, out.x), min(1, out.y), min(1, out.z)))
 
 
-def bake_part(objs, origin, lamp):
-    pos, col = bytearray(), bytearray()
+def bake_part(objs, origin, lamp, normals=False):
+    pos, col, nrm = bytearray(), bytearray(), bytearray()
     tris = 0
     dg = bpy.context.evaluated_depsgraph_get()
     for ob in sorted(objs, key=lambda o: o.name):
@@ -508,10 +567,15 @@ def bake_part(objs, origin, lamp):
                 q = v - origin
                 pos += struct.pack('<3h', *(int(round(a * 10000)) for a in q))
                 col += bytes(max(0, min(255, round(x * 255))) for x in c)
+                if normals:
+                    nrm += struct.pack('<3b', *(int(round(max(-1, min(1, a)) * 127)) for a in nn))
             tris += 1
         ev.to_mesh_clear()
     b64 = lambda b: base64.b64encode(bytes(b)).decode('ascii')
-    return {'tris': tris, 'pos': b64(pos), 'col': b64(col)}
+    out = {'tris': tris, 'pos': b64(pos), 'col': b64(col)}
+    if normals:
+        out['nrm'] = b64(nrm)
+    return out
 
 
 BUILD = {'keeper': (keeper, cuff_keeper), 'lamplighter': (lamplighter, cuff_lamplighter),
@@ -527,8 +591,14 @@ def build(web):
         P, MADE = cls[:4], []
         lantern, cuff = BUILD[cls]
         info = lantern()
+        n0 = len(MADE)
         sleeve_and_fist()
         cuff()
+        bpy.context.view_layer.update()
+        turn = Matrix.Rotation(VM_YAW, 4, 'Z')      # game y = Blender z
+        for ob in MADE[n0:]:
+            ob.matrix_world = turn @ ob.matrix_world
+        info['yaw'] = VM_YAW
         coll = bpy.data.collections.new(cls)
         root.children.link(coll)
         for ob in MADE:
@@ -546,7 +616,7 @@ def build(web):
             lamp = haloC + L_IN_ROOT if part == 'arm' else haloC
             if part == 'flame' and cls != 'arcwright':
                 lamp = Vector(info['flameAt'])
-            parts[part] = bake_part(objs, origin, lamp)
+            parts[part] = bake_part(objs, origin, lamp, normals=part in ('body', 'arm', 'gear'))
         # the flame mesh was authored at its origin: move it into place in the .blend for viewing
         for o in MADE:
             if o['part'] == 'flame':
@@ -563,13 +633,13 @@ def build(web):
     path = os.path.join(web, 'web', 'src', 'view', 'models', 'viewmodelMesh.js')
     with open(path, 'w', encoding='utf-8', newline='\n') as f:
         f.write('// GENERATED by probe/tools/models/blender/viewmodel.py (python probe/tools/models/blender/run.py viewmodel). Do not edit.\n')
-        f.write('// The first-person lanterns, fists and sleeves per class: positions int16 at 0.1 mm, colours u8 rgb (shading baked in).\n')
+        f.write('// The first-person lanterns, fists and sleeves per class: positions int16 at 0.1 mm, colours u8 rgb (shading baked in), normals int8 (body, arm, gear: for the live rim light).\n')
         f.write('export default {\n')
         for cls, info in out.items():
             f.write(f'  {cls}: {{\n')
             for k, v in info.items():
                 if isinstance(v, dict):
-                    f.write(f"    {k}: {{ tris: {v['tris']}, pos: '{v['pos']}', col: '{v['col']}' }},\n")
+                    f.write(f"    {k}: {{ " + ', '.join(f"{kk}: '{vv}'" if isinstance(vv, str) else f'{kk}: {vv}' for kk, vv in v.items()) + ' },\n')
                 elif isinstance(v, tuple):
                     f.write(f"    {k}: [{', '.join(f'{x:.4f}' for x in v)}],\n")
                 else:
