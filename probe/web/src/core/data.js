@@ -44,7 +44,8 @@ export const DATA = {
     oilDrainDark: 2.25,            // oil/s outside connected light
     oilDrainCutOff: 1.2,          // oil/s inside the light of a cut-off (guttering) source: slower, no trickle
     oilTrickleLit: 1.5,           // oil/s in the Lit band of connected light, only while below the cap
-    oilTrickleBlazing: 1.5,       // oil/s in connected Blazing (same cap)
+    oilTrickleBlazing: 4.0,       // oil/s in connected Blazing: 2+ connected placed Lit cores at your feet (v8.8: 1.5 -> 4.0)
+    oilTrickleCapBlazing: 0.75,   // v8.8: ...and Blazing trickles up to this share of max oil (Lit stops at oilTrickleCap)
     gaugeRestAlpha: 0.45,         // oil gauge opacity when full and steady (it never fades out while playing)
     oilTrickleCap: 0.5,           // share of max oil the light trickle stops at
     lowOil: 25,                   // telemetry: "time below this much oil" (run stats + feedback report)
@@ -563,7 +564,7 @@ export const DATA = {
     captions: {
       lit: 'LIT \u2014 the bright inner part of a light. Your beam does double damage to Murk here and they stop healing. Connected Lit light trickles your oil back, but only to half.',
       dim: 'DIM \u2014 the faint outer edge of a light (past the dashed ring). Connected Dim holds your oil; Murk barely heal here.',
-      blazing: 'BLAZING \u2014 the bright cores of two placed lights overlap here (lamps, street lamps, houses, a flare). Your beam does triple damage and kills burst. Your lantern never counts: plant lamps close together to make it.',
+      blazing: 'BLAZING \u2014 your lantern\u2019s bright core overlaps a lamp\u2019s here (or two placed lights\u2019 cores do). Your beam does triple damage and kills burst. Where two placed lights overlap, oil also refills faster (to 3/4).',
       murk: 'THE MURK\u2019S GROUND \u2014 outside your chain of light your oil drains (watch the gauge by your lantern). Light only stops the drain: refill at the Hearth or an anchored house.',
       connected: 'CONNECTED \u2014 this light touches the chain back to the Hearth (gold lines on the ground). It burns steady and holds your oil.',
       cutoff: 'CUT OFF \u2014 a light that no longer touches the chain flickers teal and dies in 20 s. Relight the gap or plant a lamp to reconnect it.',
@@ -581,7 +582,7 @@ export const DATA = {
     // the live light chip answers two questions only: is my oil refilling or draining, and am I in a burst zone?
     chip: {
       up: 'Connected light: trickles back to half',
-      upFast: 'Connected light: trickles back to half',
+      upFast: 'Two lights overlap: refilling faster, to 3/4',
       station: 'Station: refilling from its reservoir',
       dry: 'Station reservoir is dry: wait or try another',
       cap: 'Light only refills to half: find a station',
@@ -595,7 +596,7 @@ export const DATA = {
       dark: 'No light. Murk heal. Outside your chain your oil drains.',
       dim: 'The faint outer edge of a light (past the dashed ring). Connected Dim holds your oil. Murk barely heal, no extra damage.',
       lit: 'The bright inner part. Your beam does double damage here and Murk stop healing. Connected Lit light trickles your oil back to half.',
-      blazing: 'The Lit cores of two placed lights overlapping (lamps, street lamps, houses, the beacon, a flare). Beam x3, beam kills burst, Murk burn. Lanterns and beams never count.',
+      blazing: 'A lantern\u2019s Lit core over a placed light\u2019s (lamp, street lamp, house, beacon, flare), or two placed lights\u2019 cores. Beam x3, beam kills burst, Murk burn. The beam alone never counts; two lanterns alone don\u2019t. Two placed cores also refill oil faster, to 3/4.',
     },
     chainRules: [
       ['The chain', 'A light is CONNECTED when its ring touches a root (the Hearth or an anchored house) or another connected light.'],
@@ -611,7 +612,7 @@ export const DATA = {
       ['Traps', 'Snap Traps (copper rings) only work in connected Lit light; grey = cold. A pinned Murk can\u2019t move, strike or snuff.'],
       ['The Hearth', 'Safe, but burns lower every minute. Only the beacon brings dawn.'],
     ],
-    blazingRule: 'BLAZING is rare: it needs the bright (Lit) cores of TWO placed lights to overlap \u2014 two lamps planted close, a lamp beside a street lamp, a flare by a house. Lanterns and beams never count, in solo or co-op.',
+    blazingRule: 'BLAZING: your lantern\u2019s bright (Lit) core overlapping a placed light\u2019s core \u2014 stand in a lamp\u2019s bright light \u2014 or two placed lights\u2019 cores overlapping. Your beam alone, or two lanterns without a lamp, never count. Where two PLACED lights overlap, oil also trickles back faster and up to 3/4.',
     goal: 'Goal: push your chain of light from the Hearth to the beacon (\u2737 at the top of the map). Hold E/USE to light it: it fills only while connected, and you hold its ring ~30 s. Three nights, then the harbour.',
     houses: 'Houses (\u25C7 on the map once you have found them): hold E/USE at the door lantern to save one: +50 oil, +1 lamp, and once your chain reaches it the house ANCHORS the chain and becomes a refill station (warm disc on the map). More saved = more cards at dawn. Snuffers can put out a dark house (\u2715): each one comes back as an extra Murk at the beacon.',
     oil: 'Oil is your health and the size of your ring. The gauge by your lantern shows it (ticks: one relight, and half).',

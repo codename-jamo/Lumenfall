@@ -185,6 +185,10 @@ export function updatePlayer(G, dt, input) {
   P.inMurk = cl.level === DARK;
   let doil;
   let cap = st.maxOil * (st.trickleCap || D.oilTrickleCap), rate = cl.level === BLAZING ? D.oilTrickleBlazing : D.oilTrickleLit;
+  // v8.8 BLAZING REFILLS FASTER: where the Lit cores of 2+ connected PLACED lights overlap at your feet the trickle is
+  // faster and goes higher (oilTrickleBlazing / oilTrickleCapBlazing). Your own lantern never counts for oil (else every
+  // lamp's core would count, since your glow always covers your own feet): it rewards building overlaps, like the kill bonus.
+  if (cl.level === BLAZING) cap = Math.max(cap, st.maxOil * D.oilTrickleCapBlazing);
   // Hearth Lamp (Keeper): standing in the Lit core of one of your own Hearth lamps trickles past half
   const hl = lv(P, 'hearth_lamp');
   if (hl) for (const l of G.lamps) if (l.type === 'hearth' && (l.owner || 0) === (P.id || 0) && l.lit && (l.x - P.x) ** 2 + (l.z - P.z) ** 2 <= l.litR * l.litR) {

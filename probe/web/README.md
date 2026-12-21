@@ -92,6 +92,13 @@ and asks for capture again on your next click. The game pauses when the window l
   without a placed light never do (two players side by side are Lit). Co-op: every standing player's glow counts, on
   the host (rules) and on each screen (each client uploads every player's glow); a guttering player has no Lit core.
   This supersedes v8.2's "Rarer Blazing" below.
+- **Blazing refills oil faster** (`src/player.js`, `DATA.player.oilTrickleBlazing` 1.5 -> 4.0, new
+  `oilTrickleCapBlazing` 0.75): where the Lit cores of **two connected placed lights** overlap at your feet, light
+  trickles your oil back at 4/s (Lit: 1.5/s) and up to 75% (Lit stops at half). Your own lantern doesn't count for oil:
+  it always covers your own feet, so counting it would make every lamp's core a fast refill and stations pointless.
+  So a lamp planted to overlap another light's core is now also a field refill point: noticeable (25 -> 75 in 12.5 s
+  standing still) but capped below full, so stations (12/s, 24/s at the Hearth, to full) still matter. The chip says
+  "Two lights overlap: refilling faster, to 3/4".
 - **The stuck Snuffer** (`src/rules/enemies/index.js`, `snuffer.js`; check: `npm test` runs `tests/snuffer.js`). Causes
   found with the balance bot and a stuck-Murk monitor: (1) **inside a house**: where houses touch (a seam narrower than
   a Murk, common in rows), `clampWalkable` pushed a Murk whose centre was inside one box into the next box and back,
