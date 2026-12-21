@@ -6,6 +6,8 @@ import { DATA } from '../core/data.js';
 import { beamMaterial, gaugeMaterial, arcGeometry } from './shaders.js';
 import { clamp, lerp } from '../core/math.js';
 import { radialTexture } from './geom.js';
+import { flag } from '../core/flags.js';
+import { viewmodelLantern } from './models/avatarModels.js';
 
 // ------------------------------------------------------------------ viewmodel lantern + beam cone
 export class Viewmodel {
@@ -24,6 +26,7 @@ export class Viewmodel {
     rim.quaternion.copy(arm.quaternion); rim.position.copy(arm.position); g.add(rim);
     const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.035, 10), M(0x6b4a22));
     cuff.quaternion.copy(arm.quaternion); cuff.position.copy(dir.clone().multiplyScalar(0.05)); g.add(cuff);
+    this.cuff = cuff;
     const hand = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.04, 0.05), M(0x2a1c12));
     hand.position.set(0.0, 0.008, 0.0); hand.rotation.z = 0.2; g.add(hand);
     // lantern hangs below the hand
@@ -99,9 +102,38 @@ export class Viewmodel {
     this.root.scale.setScalar(portrait ? 0.5 : 0.6);
     this.portrait = portrait;
   }
+  // v9 (flag newModels): the lantern head and cuff of your class (view/models/avatarModels.js viewmodelLantern), rebuilt
+  // when the class changes (the lobby). The arm, halo, oil gauge and beam stay as they are.
+  setClass(cls) {
+    if (this.vmCls === cls) return;
+    this.vmCls = cls;
+    const V = viewmodelLantern(cls);
+    const disposeAll = (o) => o.traverse((m) => { if (m.isMesh) { m.geometry.dispose(); m.material.dispose(); } });
+    for (const c of [...this.L.children]) if (c !== this.halo) { this.L.remove(c); disposeAll(c); }
+    for (const c of [...V.L.children]) this.L.add(c);
+    if (this.cuff) {
+      V.cuff.quaternion.copy(this.cuff.quaternion); V.cuff.position.copy(this.cuff.position);
+      this.cuff.parent.add(V.cuff); this.cuff.parent.remove(this.cuff); disposeAll(this.cuff);
+    }
+    this.cuff = V.cuff;
+    this.glassMat = V.glassMat; this.flameMat = V.flameMat; this.flame = V.flame; this.needle = V.needle;
+    this.halo.position.y = V.haloY;
+    this.vmx = V; this.vmMem = {};
+  }
+  // the moment one of your abilities was cast (a cooldown jumped up): the Tinkerer's crank flicks
+  castT(G, P) {
+    const M = this.vmMem, cd = P.cd || {};
+    for (const id in cd) {
+      const left = Math.max(0, cd[id] - G.time), prev = M[id];
+      if (prev !== undefined && left > prev + 0.5) M.castAt = G.time;
+      M[id] = left;
+    }
+    return M.castAt !== undefined ? G.time - M.castAt : 99;
+  }
   update(G, dt, input) {
     const P = G.player, st = G.stats0;
     this.t += dt;
+    if (flag('newModels')) { this.setClass(P.cls || G.cls || 'lamplighter'); this.vmx.update(this.t, { castT: this.castT(G, P), beam: P.beamOn }); }
     const oilF = clamp(P.oil / DATA.player.maxOil, 0, 1.3);
     // v8 sputter: from half oil the flame catches and gutters (and the lantern pops), more often and harder toward empty
     const spk = P.alive && G.phase !== 'title' && oilF < 0.5 ? (0.5 - oilF) / 0.5 : 0;

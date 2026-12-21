@@ -4,13 +4,18 @@ import * as THREE from 'three';
 import { DATA } from '../core/data.js';
 import { radialTexture } from './geom.js';
 import { gaugeMaterial, arcGeometry } from './shaders.js';
+import { flag } from '../core/flags.js';
+import { createAvatar, deriveAvatarState, drawClassGlyph, CLASS_LOOK } from './models/avatarModels.js';
+import { sample } from '../rules/light.js';
 
-function nameSprite(text, color) {
+function nameSprite(text, color, cls = null) {
   const c = document.createElement('canvas'); c.width = 256; c.height = 64;
   const g = c.getContext('2d');
+  const tx = cls ? 142 : 128;   // newModels: the class glyph sits left of the name
+  if (cls) drawClassGlyph(g, cls, 26, 32, 26, color);
   g.font = 'bold 30px Georgia'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.lineWidth = 6; g.strokeStyle = 'rgba(4,10,12,0.9)'; g.strokeText(text, 128, 32);
-  g.fillStyle = color; g.fillText(text, 128, 32);
+  g.lineWidth = 6; g.strokeStyle = 'rgba(4,10,12,0.9)'; g.strokeText(text, tx, 32);
+  g.fillStyle = color; g.fillText(text, tx, 32);
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, transparent: true }));
   s.scale.set(2.2, 0.55, 1); s.renderOrder = 20;
   return s;
@@ -50,7 +55,58 @@ export class Avatars {
     this.map.set(P.id, A);
     return A;
   }
+  // v9 (flag newModels): one rigged figure per class (view/models/avatarModels.js), lit by its own lantern; its beam,
+  // pool of light, halo and revive ring come with it. Name tag (class glyph + name) and oil arc in the class colour.
+  make9(P) {
+    const cls = P.cls || 'lamplighter', look = CLASS_LOOK[cls] || CLASS_LOOK.lamplighter;
+    const av = createAvatar(cls);
+    this.scene.add(av.root);
+    const tag = nameSprite(P.name || look.name, look.color, cls); tag.position.y = 2.25; av.root.add(tag);
+    const arcMat = gaugeMaterial(new THREE.Color(look.color).getHex());
+    const arc = new THREE.Mesh(arcGeometry(0.5, 0.6, Math.PI * 0.92, Math.PI * 0.08, 40), arcMat);
+    arc.renderOrder = 21; arc.frustumCulled = false; this.scene.add(arc);
+    const A = { g: av.root, av, cls: P.cls, mem: {}, st: null, tag, arc, arcMat, t: 0 };
+    this.map.set(P.id, A);
+    return A;
+  }
+  drop(A) { this.scene.remove(A.g); this.scene.remove(A.arc); if (A.av) { A.av.dispose(); A.arcMat.dispose(); A.tag.material.map.dispose(); A.tag.material.dispose(); } }
+  arcUpdate(G, P, A) {
+    const max = (P.stats0 || G.stats0).maxOil, r = P.oilRate || 0, u = A.arcMat.uniforms;
+    u.uFill.value = Math.max(0, Math.min(1, (P.oil || 0) / max));
+    u.uTick.value.set(Math.min(1, DATA.streetLamps.relightCost / max), DATA.player.oilTrickleCap);
+    u.uMode.value = (P.oil || 0) < DATA.player.lowOil ? 3 : r > 0.05 ? 1 : r < -0.05 ? 2 : 0;
+    u.uAlpha.value = 0.95;
+    A.arc.position.set(P.x, 2.42 + (P.y || 0), P.z);
+    A.arc.rotation.set(0, G.player.yaw, 0);
+  }
+  update9(G, dt) {
+    const live = new Set();
+    const Ps = G.players || [];
+    if (Ps.length > 1) for (const P of Ps) {
+      if (P === G.player) continue;
+      live.add(P.id);
+      let A = this.map.get(P.id);
+      if (A && (!A.av || A.cls !== P.cls)) { this.drop(A); this.map.delete(P.id); A = null; }   // class changed (lobby)
+      A = A || this.make9(P);
+      A.t += dt;
+      const show = P.state !== 'out' && !P.gone && !!G.world;
+      A.g.visible = show;
+      A.arc.visible = show && P.state === 'up';
+      if (!show) continue;
+      if (A.arc.visible) this.arcUpdate(G, P, A);
+      A.g.position.set(P.x, P.y || 0, P.z);
+      A.g.rotation.y = P.yaw;
+      A.st = deriveAvatarState(G, P, A.mem, A.st || undefined);
+      A.st.lvl = G.lights ? sample(G, P.x, P.z, 0, P).level : 0;
+      A.g.updateMatrixWorld();
+      const out = A.av.update(A.st, dt, G.camera && G.camera.position);
+      if (out.sparks && G.fx) G.fx.sparks(out.lampPos.x, out.lampPos.y, out.lampPos.z, out.sparks, true, 2);
+      A.tag.position.y = A.st.down ? 1.1 : 2.25;
+    }
+    for (const [id, A] of this.map) if (!live.has(id)) { this.drop(A); this.map.delete(id); }
+  }
   update(G, dt) {
+    if (flag('newModels')) { this.update9(G, dt); return; }
     const live = new Set();
     const Ps = G.players || [];
     if (Ps.length > 1) for (const P of Ps) {
@@ -93,5 +149,5 @@ export class Avatars {
   }
   // QA: the partner arcs as drawn
   info() { return [...this.map].map(([id, A]) => ({ id, visible: A.arc.visible, fill: +A.arcMat.uniforms.uFill.value.toFixed(3), mode: A.arcMat.uniforms.uMode.value })); }
-  clear() { for (const [, A] of this.map) { this.scene.remove(A.g); this.scene.remove(A.arc); } this.map.clear(); }
+  clear() { for (const [, A] of this.map) this.drop(A); this.map.clear(); }
 }

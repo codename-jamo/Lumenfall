@@ -9,10 +9,11 @@
 // Signaling: the public PeerJS server (0.peerjs.com) with Google STUN. `#signal=host:port[/path][,secure]` in the URL
 // points it somewhere else (tests use a local `peerjs --port 9000`). There is NO TURN relay: two strict NATs can fail.
 import { DATA } from '../core/data.js';
+import { flag } from '../core/flags.js';
 import { abilitySlots, snuffSlow } from '../rules/cards.js';
 import { plantLamp, removeLamp, streetGlass } from '../rules/lamps.js';
 import { spawnEnemy, markSnuff } from '../rules/enemies/index.js';
-import { enemyVisual, ensureEnemyMesh } from '../view/enemyView.js';
+import { enemyVisual, ensureEnemyMesh, enemyDissolve } from '../view/enemyView.js';
 
 const C = DATA.coop;
 const ETYPES = ['wisp', 'gloam', 'snuffer', 'lampEater'];
@@ -461,9 +462,9 @@ export class Net {
       P.inMurk = P.connLevel === 0 && ps === 'up';
       P.station = SKINDS[r[23] | 0] || null; P.stationDry = !!r[24]; P.refilling = !!r[25]; P.atCap = !!r[26];
       applyAbilityRow(G, P, r);
+      // (newModels: teammates' replicas get it too, so their avatars kneel / reach up while relighting or reviving)
+      if (P === G.player || flag('newModels')) { const kind = IKINDS[r[19]]; P.interact = { target: kind ? { kind, label: r[21], afford: !r[22], obj: null } : null, progress: r[20] }; }
       if (P === G.player) {
-        const kind = IKINDS[r[19]];
-        P.interact = { target: kind ? { kind, label: r[21], afford: !r[22], obj: null } : null, progress: r[20] };
         if (Math.hypot(r[1] - P.x, r[2] - P.z) > 6) { P.x = r[1]; P.z = r[2]; } // the host moved us (or refused a move)
       } else P.beamOn = !!r[10];
     }
@@ -597,11 +598,7 @@ export class Net {
     if (r && (r[9] & 4) && !e.dead) { e.dead = true; e.deadT = 0; }
     if (e.dead) {
       e.deadT += dt;
-      const a = 1 - e.deadT / DATA.enemies.dissolveTime;
-      e.mat.uniforms.uAlpha.value = Math.max(0, a);
-      e.mat.uniforms.uFlashE.value = Math.max(0, a) * 0.8;
-      e.mesh.position.y = e.y + e.deadT * 0.6;
-      if (a <= 0) { G.scene.remove(e.mesh); e.mat.dispose(); const i = G.enemies.indexOf(e); if (i >= 0) G.enemies.splice(i, 1); }
+      if (enemyDissolve(G, e, dt)) { const i = G.enemies.indexOf(e); if (i >= 0) G.enemies.splice(i, 1); }
       return;
     }
     if (!r) { enemyVisual(G, e, dt, false, false); return; }
@@ -636,7 +633,7 @@ export class Net {
     } else if (e.type === 'lampEater' && r.length > 13) {
       fx.dashLine(e.x, 3.4 * e.scale, e.z, r[12], 2.4, r[13], 0.14, 0.5, 1, 0.88, 0.5 + 0.5 * Math.sin(G.time * 20), 0.5, G.time * 6, false);
     }
-    enemyVisual(G, e, dt, false, !!(r[9] & 16));
+    enemyVisual(G, e, dt, false, !!(r[9] & 16), r);
     void idx;
   }
 }
