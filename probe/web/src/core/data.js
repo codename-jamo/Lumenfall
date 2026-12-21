@@ -239,7 +239,8 @@ export const DATA = {
                attackReach: 2.6, attackArcDeg: 110 },
     snuffer: { hp: 34, speed: 2.8, radius: 0.45, snuffTimeLamp: 3.0, snuffTimeHouse: 4.0, seekRange: 60, keepTarget: 1.5,
                regenDark: 2, mass: 1.0 },
-    lampEater: { hp: 2000, speed: 2.0, radius: 1.5, slamDamage: 22, slamRange: 4.0, windup: 1.0, cooldown: 2.4,
+    // v8.9 hpPerExtraPlayer: co-op boss health x (1 + this x (players - 1)) INSTEAD of coop.hpPerExtraPlayer (solo x1)
+    lampEater: { hp: 2000, hpPerExtraPlayer: 0.5, speed: 2.0, radius: 1.5, slamDamage: 22, slamRange: 4.0, windup: 1.0, cooldown: 2.4,
                drinkRange: 16, drinkTime: 2.0, drinkHeal: 120, drinkGrow: 0.1, spawnWispEvery: 5, mass: 14,
                // only Blazing light hurts its core: damage from anything while it is NOT in Blazing is multiplied by this
                // v8.2: 0 -> 0.35. Blazing is rarer (two placed Lit cores), and at 0 bots reached the boss and lost 14 of 15 fights
@@ -309,7 +310,7 @@ export const DATA = {
     // with the team (every extra lamplighter brings another beam)
     scalePerExtraPlayer: 0.7,
     soloScale: 0.85,             // solo: Murk caps and surge sizes x this
-    hpPerExtraPlayer: 0.1,        // Murk health x (1 + this x (players - 1)); solo x1
+    hpPerExtraPlayer: 0.1,        // Murk health x (1 + this x (players - 1)); solo x1. The boss uses enemies.lampEater.hpPerExtraPlayer
     // GUTTERING (the co-op down state): at 0 oil you go down for downTime s as a dim cut-off light
     downTime: 30,
     downGlow: 2.2,                // Dim radius of a downed lamplighter's light (no Lit band: never a Blazing owner)

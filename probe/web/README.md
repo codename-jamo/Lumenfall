@@ -80,6 +80,10 @@ and asks for capture again on your next click. The game pauses when the window l
   houses and the beacon keep their reservoirs; Wellspring's reservoir size and refill speed apply to them only.
 - **Houses refill in about a minute** (`DATA.stations.house.recover` 1.67/s, was 1.0): an anchored house's 100-oil
   reservoir comes back from empty in ~60 s (was 100 s) while nobody draws on it (Wellspring still multiplies it).
+- **The boss scales with the team** (`DATA.enemies.lampEater.hpPerExtraPlayer` 0.5, `rules/run.js` `teamScales` ->
+  `G.bossHp`): in co-op the Lamp-Eater's health is x(1 + 0.5 per extra player) instead of the general Murk x(1 + 0.1):
+  2000 solo, 3000 for two, 4000 for three, 5000 for four (was 2200 / 2400 / 2600). Its health bar and phase 2 (at half)
+  use the scaled maximum. A player leaving mid-fight scales a live boss down by the same share (its health % stays).
 
 ## v8.8: world, map and light (changes on top of v8.7 below)
 
@@ -428,7 +432,8 @@ silent for 12 s counts as gone (`DATA.coop.silentDrop`).
 - **(v8)** Station reservoirs are shared: if your friend drains an anchored house, it is dry for you too (v8.9: the
   Hearth never runs dry).
 - The Murk targets the nearest standing player. **(v8.8)** Murk caps and surge sizes scale x(1 + 0.7 per extra player)
-  (solo x0.85) and Murk health x(1 + 0.1 per extra player) (`rules/run.js` `teamScales`).
+  (solo x0.85) and Murk health x(1 + 0.1 per extra player) (`rules/run.js` `teamScales`). **(v8.9)** The Lamp-Eater
+  instead gets x(1 + 0.5 per extra player) (`DATA.enemies.lampEater.hpPerExtraPlayer`).
 - At 0 oil you **gutter** instead of dying: 30 s on the ground, crawling slowly, a dim teal glow. A teammate holds E
   on you (2 s; costs them 20 oil, you get up with 35), or you get back up slowly in connected Lit light. If the timer
   runs out you are **out until dawn** (back at the Hearth next night). The run is lost when nobody is standing.

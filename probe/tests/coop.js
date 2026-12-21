@@ -38,8 +38,9 @@ exports.run = async ({ browser, url, log }) => {
     await sleep(2000);
     await H.evaluate(() => __game.god(true));
     // v8.8 team scaling: two lamplighters = Murk caps / surges x1.7 and health x1.1 (DATA.coop)
-    const sc = await H.evaluate(() => [window.G.coopScale, window.G.murkHp]);
-    assert(Math.abs(sc[0] - 1.7) < 1e-6 && Math.abs(sc[1] - 1.1) < 1e-6, `team scaling for 2 players: ${sc}`);
+    // v8.9: the Lamp-Eater's own factor x1.5 (DATA.enemies.lampEater.hpPerExtraPlayer)
+    const sc = await H.evaluate(() => [window.G.coopScale, window.G.murkHp, window.G.bossHp]);
+    assert(Math.abs(sc[0] - 1.7) < 1e-6 && Math.abs(sc[1] - 1.1) < 1e-6 && Math.abs(sc[2] - 1.5) < 1e-6, `team scaling for 2 players: ${sc}`);
     const hh = await H.evaluate(() => __game.state.hearth);
     // shared bar: embers the client collects fill the bar on both screens
     await H.evaluate((h) => __game.teleport(h.x + 8, h.z + 8), hh);
