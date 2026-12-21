@@ -400,26 +400,63 @@ export function viewmodelLantern(cls) {
   const D = VM_MESH[cls] || VM_MESH.lamplighter;
   const L = new THREE.Group(), arm = new THREE.Group();
   const mesh = (part, mat, at) => { const m = new THREE.Mesh(vmGeometry(part), mat); if (at) m.position.set(...at); return m; };
-  const flat = () => new THREE.MeshBasicMaterial({ vertexColors: true });
-  L.add(mesh(D.body, flat()));
+  // metal, fist and sleeve: baked colours plus a live warm rim from the flame (tracks the oil level through the glass colour)
+  const rims = [vmRimMaterial(0.55), vmRimMaterial(1.8)];
+  L.add(mesh(D.body, rims[0]));
   // the panes: additive over the lit interior and the flame, tinted each frame by the oil level (viewmodel.js)
   const glassMat = new THREE.MeshBasicMaterial({ color: 0xffe0a0, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
   const glass = mesh(D.glass, glassMat); glass.renderOrder = 1; L.add(glass);
   const flameMat = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true });
   const flame = mesh(D.flame, flameMat, D.flameAt); L.add(flame);
   let spin = null, spark = null;
-  if (D.gear) { spin = new THREE.Group(); spin.position.set(...D.gearAt); spin.add(mesh(D.gear, flat())); L.add(spin); }
+  if (D.gear) { spin = new THREE.Group(); spin.position.set(...D.gearAt); spin.add(mesh(D.gear, rims[0])); L.add(spin); }
   if (D.spark) { spark = mesh(D.spark, new THREE.MeshBasicMaterial({ color: 0xeef8ff, vertexColors: true }), D.sparkAt); L.add(spark); }
-  arm.add(mesh(D.arm, flat()));
+  arm.add(mesh(D.arm, rims[1]));
   // the heat needle (a gameplay readout) over the baked gauge face at (-0.085, -0.255, 0)
   const needle = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.024, 0.003), new THREE.MeshBasicMaterial({ color: 0x200a04 })); needle.geometry.translate(0, 0.011, 0);
   const npivot = new THREE.Group(); npivot.position.set(-0.0925, -0.255, 0); npivot.rotation.y = -Math.PI / 2; npivot.add(needle); L.add(npivot);
   // per-frame extras: the Tinkerer's gear turns (a crank flick on ability), the Arc-wright's spark jumps
+  const lampW = new THREE.Vector3();
   function update(t, s = {}) {
+    // the rim light comes from the flame, coloured and dimmed like the glass (viewmodel.js sets glassMat each frame)
+    flame.getWorldPosition(lampW);
+    for (const m of rims) { m.uniforms.uLamp.value.copy(lampW); m.uniforms.uRim.value.copy(glassMat.color); }
     if (spin) spin.rotation.x = t * 1.5 + (s.castT !== undefined && s.castT < 0.6 ? s.castT * 30 : 0);
     if (spark) { const on = Math.sin(t * 37) * Math.sin(t * 11) > 0; spark.visible = on || s.beam; spark.position.x = Math.sin(t * 53) * 0.02; }
   }
-  return { L, arm, glassMat, flameMat, flame, haloY: D.haloY, needle, npivot, update };
+  // yaw: the lantern is turned a quarter in the hand (grip pointing away, heat gauge toward you): set it on the group L's children go in
+  L.rotation.y = D.yaw || 0;
+  return { L, arm, glassMat, flameMat, flame, haloY: D.haloY, yaw: D.yaw || 0, needle, npivot, update };
+}
+
+// MeshBasic-like (unlit, vertex colours) plus a warm light from the lantern: faces turned toward the flame catch it, and
+// edges turned toward it catch it most (the rim that makes the dark fist and sleeve read as shapes, as in the mock-up).
+// k: strength (the arm takes it fully, the brass half). Works in world space, so any camera (game or gallery) is fine.
+function vmRimMaterial(k) {
+  return new THREE.ShaderMaterial({
+    vertexColors: true,
+    uniforms: { uLamp: { value: new THREE.Vector3() }, uRim: { value: new THREE.Color(0, 0, 0) }, uK: { value: k } },
+    vertexShader: /* glsl */`
+      varying vec3 vC; varying vec3 vN; varying vec3 vP;
+      void main() {
+        vC = color;
+        vec4 w = modelMatrix * vec4(position, 1.0);
+        vP = w.xyz; vN = normalize(mat3(modelMatrix) * normal);
+        gl_Position = projectionMatrix * viewMatrix * w;
+      }`,
+    fragmentShader: /* glsl */`
+      uniform vec3 uLamp; uniform vec3 uRim; uniform float uK;
+      varying vec3 vC; varying vec3 vN; varying vec3 vP;
+      void main() {
+        vec3 n = normalize(vN), v = normalize(cameraPosition - vP);
+        vec3 toL = uLamp - vP; float d = length(toL); vec3 l = toL / max(d, 1e-4);
+        float face = max(dot(n, l), 0.0);
+        float fres = pow(1.0 - clamp(abs(dot(n, v)), 0.0, 1.0), 2.5);
+        float att = 1.0 / (1.0 + d * d * 30.0);
+        vec3 warm = uRim * vec3(1.0, 0.78, 0.5);
+        gl_FragColor = vec4(vC + warm * uK * att * (face * 0.45 + face * fres * 1.6), 1.0);
+      }`,
+  });
 }
 
 const vmGeoCache = new Map();
@@ -433,6 +470,11 @@ function vmGeometry(part) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  if (part.nrm) {
+    const n8 = new Int8Array(raw(part.nrm).buffer), nrm = new Float32Array(n8.length);
+    for (let i = 0; i < n8.length; i++) nrm[i] = n8[i] / 127;
+    g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+  }
   g.computeBoundingSphere();
   vmGeoCache.set(part, g);
   return g.clone();

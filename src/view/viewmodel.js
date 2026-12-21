@@ -117,6 +117,7 @@ export class Viewmodel {
     this.root.add(V.arm); this.armParts = [V.arm];
     this.glassMat = V.glassMat; this.flameMat = V.flameMat; this.flame = V.flame; this.needle = V.needle;
     this.halo.position.y = V.haloY;
+    this.L.rotation.y = V.yaw;   // the lantern turned in the hand (heat gauge toward you)
     this.vmx = V; this.vmMem = {};
   }
   // the moment one of your abilities was cast (a cooldown jumped up): the Tinkerer's crank flicks
