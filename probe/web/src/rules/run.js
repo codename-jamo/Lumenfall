@@ -10,7 +10,7 @@ import { spawnEnemy, clearEnemies, startWatch, watcherCount } from './enemies/in
 import { removeLamp, relightStreetLamp } from './lamps.js';
 import { clearTinker } from './classes/tinkerer.js';
 import { applyMeta, tallyNight, dailySeed } from './meta.js';
-import { loseHouse } from './houses.js';
+import { loseHouse, discoverHouses } from './houses.js';
 import { makePlayer, glowRadii, KEEP } from './player.js';
 import { initBar, nightBar, spawnBarEmbers } from './bar.js';
 import { baseStats, computeStats, CARD, lv, lampTypes, startCards, dealCards, applyCard, classOf } from './cards.js';
@@ -202,6 +202,7 @@ export function updateRun(G, dt) {
   let P = G.player;
   G.phaseT += dt;
   if (['walk', 'stand', 'boss', 'bossIntro'].includes(G.phase)) { G.stats.time += dt; G.nightStats.time += dt; }
+  if (W) discoverHouses(G);   // v8.8 fog of war (maps only)
 
   if (G.phase === 'walk') {
     // roaming Murk: more often, more at once and tougher the deeper you are; slower while you stand in connected light

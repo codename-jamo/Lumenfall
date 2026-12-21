@@ -173,6 +173,7 @@ export const DATA = {
     // A saved house your chain reaches becomes an ANCHOR (a second root, like the Hearth) for the rest of the night:
     // everything linked to it stays connected even if the chain behind it breaks.
     lostExtraEnemies: 1,          // each house a Snuffer took this night adds this many Murk to the beacon stand
+    discoverRange: 18,            // v8.8 fog of war: a house shows on the maps once a lamplighter came this close (m, clear line) or its ground is reclaimed
   },
 
   beacon: {
@@ -611,7 +612,7 @@ export const DATA = {
     ],
     blazingRule: 'BLAZING is rare: it needs the bright (Lit) cores of TWO placed lights to overlap \u2014 two lamps planted close, a lamp beside a street lamp, a flare by a house. Lanterns and beams never count, in solo or co-op.',
     goal: 'Goal: push your chain of light from the Hearth to the beacon (\u2737 at the top of the map). Hold E/USE to light it: it fills only while connected, and you hold its ring ~30 s. Three nights, then the harbour.',
-    houses: 'Houses (\u25C7 on the map): hold E/USE at the door lantern to save one: +50 oil, +1 lamp, and once your chain reaches it the house ANCHORS the chain and becomes a refill station (warm disc on the map). More saved = more cards at dawn. Snuffers can put out a dark house (\u2715): each one comes back as an extra Murk at the beacon.',
+    houses: 'Houses (\u25C7 on the map once you have found them): hold E/USE at the door lantern to save one: +50 oil, +1 lamp, and once your chain reaches it the house ANCHORS the chain and becomes a refill station (warm disc on the map). More saved = more cards at dawn. Snuffers can put out a dark house (\u2715): each one comes back as an extra Murk at the beacon.',
     oil: 'Oil is your health and the size of your ring. The gauge by your lantern shows it (ticks: one relight, and half).',
     enemies: {
       wisp: ['Wisp', 'Fast, in packs. It freezes and glows, then darts at you: sidestep or beam it first. Some watch from the edge of your light first.'],

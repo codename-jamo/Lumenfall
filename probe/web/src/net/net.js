@@ -356,7 +356,8 @@ export class Net {
     // street lamps: one char each (0 dead, 1 connected, 2 cut off; v8: 3 embers, 4/5 dim-only connected/cut) + gutter timers;
     // houses: one char each
     const L = W.streetLamps.map((l) => (!l.lit ? (l.ember ? '3' : '0') : l.dimOnly ? (l.connected ? '4' : '5') : l.connected ? '1' : '2')).join('');
-    const H = W.houses.map((h) => (h.state === 'dark' ? 'd' : h.state === 'lost' ? 'l' : h.anchor ? (h.connected ? 'a' : 'A') : h.connected ? 'c' : 's')).join('');
+    // (v8.8 fog of war: a found dark house is 'e', a found lost one 'm'; saved houses always show)
+    const H = W.houses.map((h) => (h.state === 'dark' ? (h.seen ? 'e' : 'd') : h.state === 'lost' ? (h.seen ? 'm' : 'l') : h.anchor ? (h.connected ? 'a' : 'A') : h.connected ? 'c' : 's')).join('');
     if (full || L !== this.lastStrings.L) { m.L = L; this.lastStrings.L = L; }
     if (full || H !== this.lastStrings.H) { m.H = H; this.lastStrings.H = H; }
     const g = [];
@@ -486,7 +487,8 @@ export class Net {
     for (const l of W.streetLamps) if (l.lit) l.gutterT = gm.get(l.id) || 0;
     if (m.H) {
       W.houses.forEach((h, i) => {
-        const c = m.H[i], st = c === 'd' ? 'dark' : c === 'l' ? 'lost' : 'saved';
+        const c = m.H[i], st = c === 'd' || c === 'e' ? 'dark' : c === 'l' || c === 'm' ? 'lost' : 'saved';
+        h.seen = c !== 'd' && c !== 'l';
         if (st !== h.state) { h.state = st; W.glass.setAttr('aState', h.part, [st === 'saved' ? 1 : st === 'lost' ? 2 : 0]); }
         h.anchor = c === 'a' || c === 'A';
         h.connected = st === 'saved' ? (c === 'a' || c === 'c') : undefined;

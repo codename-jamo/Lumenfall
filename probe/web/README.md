@@ -71,6 +71,14 @@ If mouse capture is refused (sandboxed host, or Chrome's short re-lock cooldown 
 plain mouse movement plus **edge turning** (hold the cursor in the outer 10% of the screen) and the left/right arrows,
 and asks for capture again on your next click. The game pauses when the window loses focus or the tab is hidden.
 
+## v8.8: world, map and light (changes on top of v8.7 below)
+
+- **Fog of war on the maps** (`src/rules/houses.js` `discoverHouses`, `DATA.houses.discoverRange` 18): a house shows
+  on the minimap and the pause map only once it is **found**: a standing lamplighter came within 18 m of its door with
+  no building in the way, or the ground in front of it was reclaimed. Saved houses always show; a lost house you never
+  found stays hidden. Streets, street lamps, the Hearth and the beacon still show from the start. Co-op: discovery is
+  shared and host-owned (the house chars in the snapshot: `e` = found dark, `m` = found lost). QA: `houseInfo()[i].seen`.
+
 ## v8.7: the Tinkerer, a 4th class (changes on top of v8.2 below)
 
 Design: `docs/TINKERER.md` (deviations: `docs/CARDS_DRAFT.md`, "As built in v8.7"). Code: `src/tinker.js` (traps,

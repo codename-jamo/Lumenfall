@@ -67,7 +67,7 @@ export function installQA(ctx) {
     setOil(v) { G.player.oil = v; },
     relight(i) { relightStreetLamp(G, G.world.streetLamps[i]); },
     saveHouse(i) { saveHouse(G, G.world.houses[i]); },
-    houseInfo() { return G.world.houses.map((h) => ({ id: h.id, name: h.name, x: h.x, z: h.z, lanternX: h.lanternX, lanternZ: h.lanternZ, lightX: h.lightX, lightZ: h.lightZ, state: h.state, connected: !!h.connected, anchor: !!h.anchor })); },
+    houseInfo() { return G.world.houses.map((h) => ({ id: h.id, name: h.name, x: h.x, z: h.z, lanternX: h.lanternX, lanternZ: h.lanternZ, lightX: h.lightX, lightZ: h.lightZ, state: h.state, connected: !!h.connected, anchor: !!h.anchor, seen: !!h.seen })); },
     streetLampInfo() { return G.world.streetLamps.map((l) => ({ id: l.id, x: l.x, z: l.z, lit: l.lit, connected: !!l.connected, gutter: l.gutterT || 0, cutValue: l.cutValue || 0, kind: l.kind, looped: !!(l.lit && l.looped), exposed: !!(l.lit && l.exposed) })); },
     // the chain of light: every source with its link radius and state; links drawn on the ground
     // nodes: every source (root = Hearth or anchored house; looped = two ways home; exposed = one lost link/lamp cuts it off);
