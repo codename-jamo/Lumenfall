@@ -15,7 +15,18 @@
   - music setting: Full / Ambient / Off
   - HUD overlap
 
-## Still open (ask the user)
-- Bring back lantern + lamp Blazing?
-- Should Blazing refill oil faster?
-- The Tinkerer's name.
+## Decided (user, 2026-12-21)
+- **Lantern + lamp Blazing comes back:** your own lantern's Lit core overlapping one placed light's Lit core counts as
+  Blazing again (today it takes two placed lights). Keep it from being trivial: the beam alone still doesn't count.
+- **Blazing refills oil faster** than plain connected Lit.
+- **The Tinkerer keeps its name for now.**
+
+## Work split (one worktree and branch each, merged by the lead)
+| Agent | Owns |
+| --- | --- |
+| `models` | The v9 models behind `newModels` (`docs/MODELS_MERGE.md`): `view/models/*`, `view/enemyView.js`, `view/avatars.js`, `view/viewmodel.js` hookups |
+| `cards-ui` | Card wording and descriptions everywhere (co-op tray too), card list grouped by type and you/team, kill rule removal, HUD overlap at 1280 px, the Send feedback questions rewritten for the current game |
+| `world` | Fog of war for houses on the minimap and big map, house oil shown, the stuck snuffer, faster Hearth refill, the two Blazing decisions |
+| `coop-audio` | Spectator view while down, co-op slightly harder / solo slightly easier, music setting Full / Ambient / Off with more wind, music loop gaps |
+
+The lead writes the changelog entry, bumps `VERSION` to v8.8 and re-records the golden baseline once, after merging.
