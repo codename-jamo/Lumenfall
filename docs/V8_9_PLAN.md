@@ -1,5 +1,7 @@
 # v8.9 plan (from playtest issues #19–#21, played on v8.7)
 
+**Status: built and merged 2026-12-21.**
+
 ## Rules (`agent/rules89`)
 - **Hearth never runs dry**: unlimited oil at the Hearth (houses and the beacon keep their reservoirs). (#20)
 - **Houses refill in about 60 s** from empty when nobody draws on them (today 100 s). (#21)
