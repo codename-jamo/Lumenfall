@@ -6,7 +6,9 @@ import { DATA } from '../core/data.js';
 import { enemyMaterial } from './shaders.js';
 import { paint, merge, place } from './geom.js';
 import { BLAZING } from '../rules/light.js';
-import { tlv } from '../rules/cards.js';
+import { tlv, snuffSlow } from '../rules/cards.js';
+import { flag } from '../core/flags.js';
+import { createEnemyModel, enemyState, F } from './models/enemyModels.js';
 
 const BODY = [0.07, 0.11, 0.12];
 const GLOW = { wisp: 0x8ff7e4, gloam: 0xffb347, snuffer: 0x9be9ff, lampEater: 0x7fffe0 };
@@ -62,6 +64,7 @@ function buildGeo(type) {
 export function ensureEnemyMesh(G, e) {
   if (e.mesh) return e.mesh;
   const type = e.type;
+  if (flag('newModels') && !G.oldModels) return ensureModel(G, e);
   if (!geos[type]) geos[type] = buildGeo(type);
   const mat = enemyMaterial(GLOW[type]);
   const mesh = new THREE.Mesh(geos[type], mat);
@@ -85,11 +88,17 @@ export function drawEnemies(G, dt, pose = true) {
   const S = shown(G);
   if (S.size) {
     const live = new Set(G.enemies);
-    for (const e of S) if (!live.has(e)) { dropMesh(e); S.delete(e); }
+    for (const e of S) if (!live.has(e)) { if (!keepCorpse(G, e)) dropMesh(e); S.delete(e); }
   }
+  playCorpses(G, dt);
   if (!pose) return;
   for (const e of G.enemies) {
     ensureEnemyMesh(G, e);
+    if (MODEL.has(e)) {   // v9 models (flag newModels): the model plays tells, pins and its own death
+      if (e.dead) poseModel(G, e, dt, false, false, null);
+      else if (e.guttering !== undefined) poseModel(G, e, dt, e.mirrored, e.guttering, null);
+      continue;
+    }
     if (e.dead) {
       // dissolving: fades and drifts up
       const a = 1 - e.deadT / DATA.enemies.dissolveTime;
@@ -108,10 +117,123 @@ export function drawEnemies(G, dt, pose = true) {
 // the look of one enemy this frame (pose, squash, tell flashes, light level tint). Shared by the host's simulation and a
 // co-op client's replicas (net.js), so both screens show the same tells.
 // (fades the hit flash too: the host's rules do that themselves, then the view calls poseEnemy)
-export function enemyVisual(G, e, dt, mirrored, guttering) {
+// row: a co-op client's latest snapshot row for this enemy (the v9 models read the snuff / lamp targets from it)
+export function enemyVisual(G, e, dt, mirrored, guttering, row = null) {
   e.flash = Math.max(0, e.flash - dt * 4);
+  if (MODEL.has(e)) { poseModel(G, e, dt, mirrored, guttering, row); return; }
   poseEnemy(G, e, mirrored, guttering);
 }
+
+// a co-op client's dissolving replica, once per frame (e.deadT already advanced). True when the replica is done and
+// leaves the client's list: same timing either way; the v9 model then plays out the rest of its death as a corpse.
+export function enemyDissolve(G, e, dt) {
+  const a = 1 - e.deadT / DATA.enemies.dissolveTime;
+  if (MODEL.has(e)) { poseModel(G, e, dt, false, false, null); return a <= 0; }
+  e.mat.uniforms.uAlpha.value = Math.max(0, a);
+  e.mat.uniforms.uFlashE.value = Math.max(0, a) * 0.8;
+  e.mesh.position.y = e.y + e.deadT * 0.6;
+  if (a <= 0) { G.scene.remove(e.mesh); e.mat.dispose(); }
+  return a <= 0;
+}
+
+// ---------------------------------------------------------------------------------------------- v9 models (newModels)
+// One rigged draw per creature (view/models/enemyModels.js). The model state is view-only and kept here, keyed by the
+// rules enemy; the rules state is only read.
+const MODEL = new WeakMap();   // e -> { model, st }
+function ensureModel(G, e) {
+  const model = createEnemyModel(e.type, { tier: e.tier ? 1 : 0 });
+  const mesh = model.mesh;
+  // frustum culling with a padded sphere (bones move parts beyond the rest pose: lunges, raised arms, quills)
+  const geo = mesh.geometry;
+  if (!geo.userData.cullPad) { geo.computeBoundingSphere(); geo.boundingSphere.radius = geo.boundingSphere.radius * 1.6 + 0.5; geo.userData.cullPad = true; }
+  mesh.frustumCulled = true;
+  mesh.position.set(e.x, -2, e.z);
+  G.scene.add(mesh);
+  e.mesh = mesh; e.mat = model.mat;
+  MODEL.set(e, { model, st: enemyState(e.type), acc: 0, skip: 0 });
+  shown(G).add(e);
+  return mesh;
+}
+function poseModel(G, e, dt, mirrored, guttering, row) {
+  const V = MODEL.get(e), s = V.st, D = e.D;
+  // off screen: pose at a quarter rate (the mesh is culled anyway; 100+ Murk on late nights)
+  V.acc += dt;
+  if (!e.dead && !onScreen(G, e) && (V.skip++ & 3)) { e.mesh.position.set(e.x, e.type === 'wisp' ? e.y : 0, e.z); return; }
+  if (e.type === 'snuffer') { const see = tlv(G, 'hunters_eye') >= 3; if (e.mat.depthTest === see) { e.mat.depthTest = !see; e.mesh.renderOrder = see ? 8 : 0; } }
+  s.state = e.state; s.x = e.x; s.z = e.z; s.y = e.type === 'wisp' ? e.y : 0; s.yaw = e.yaw;
+  s.hp = Math.max(0, e.hp) / e.maxHp; s.lvl = e.lvl || 0; s.rise = e.rise; s.scale = e.scale || 1; s.flash = e.flash;
+  s.sp = e.state === 'windup' ? 1 - Math.max(0, e.windEnd - e.t) / D.windup
+    : e.state === 'tell' ? 1 - Math.max(0, e.tellEnd - e.t) / D.tellTime
+      : e.state === 'lampTell' ? 1 - Math.max(0, e.tellEnd - e.t) / e.tellDur : 0;
+  if (!(s.sp >= 0)) s.sp = 0;
+  s.flags = (e.beamed || mirrored ? F.BEAMED : 0) | (e.surge ? F.SURGE : 0) | (e.dead ? F.DEAD : 0) | (e.phase2 ? F.PHASE2 : 0)
+    | (guttering ? F.GUTTER : 0) | ((e.strikeT || 0) > 0 ? F.STRIKE : 0) | (e.pinUntil > G.time ? F.PINNED : 0) | (e.tier ? F.ELITE : 0);
+  s.deadT = e.dead ? Math.max(1e-3, e.deadT) : 0;
+  s.snuffX = null; s.lampX = null;
+  if (row) {
+    if (e.type === 'snuffer' && row.length > 15) { s.snuffX = row[12]; s.snuffZ = row[13]; s.snuffHigh = !!row[14]; s.snuffF = row[15]; }
+    else if (e.type === 'lampEater' && row.length > 13) { s.lampX = row[12]; s.lampZ = row[13]; }
+  } else if (e.type === 'snuffer' && e.target && e.rise >= 1 && !e.dead) {
+    const o = e.target.obj, k = e.target.kind;
+    if (o) {
+      const need = (k === 'house' ? D.snuffTimeHouse : D.snuffTimeLamp) * snuffSlow(G, k === 'house' ? 'house' : 'lamp');
+      s.snuffX = k === 'house' ? (o.lanternX ?? o.x) : o.x; s.snuffZ = k === 'house' ? (o.lanternZ ?? o.z) : o.z;
+      s.snuffHigh = k === 'street'; s.snuffF = Math.min(1, (e.snuffT || 0) / need);
+    }
+  } else if (e.type === 'lampEater' && (e.state === 'lampTell' || e.state === 'lampLunge' || e.state === 'drink')) {
+    const l = e.state === 'drink' ? e.drinkLamp : e.lungeLamp;
+    if (l) { s.lampX = l.x; s.lampZ = l.z; }
+  }
+  if (G.world) e.mat.uniforms.uRecl.value = reclaimedUnder(G, e.x, e.z);
+  modelEvents(G, V.model.update(s, V.acc, G.camera && G.camera.position));
+  V.acc = 0;
+}
+const _frus = new THREE.Frustum(), _pm = new THREE.Matrix4(), _sph = new THREE.Sphere();
+let _frusCam = null, _frusAt = -1;
+function onScreen(G, e) {
+  const cam = G.camera;
+  if (!cam) return true;
+  if (_frusCam !== cam || _frusAt !== G.renderer?.info.render.frame) {   // once per rendered frame
+    _frusCam = cam; _frusAt = G.renderer?.info.render.frame;
+    _frus.setFromProjectionMatrix(_pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+  }
+  _sph.center.set(e.x, 1.5 * (e.scale || 1), e.z); _sph.radius = (e.type === 'lampEater' ? 5 : 2.5) * (e.scale || 1);
+  return _frus.intersectsSphere(_sph);
+}
+// one-shot cues from the models: visual only (the rules already play the gameplay sounds)
+function modelEvents(G, evs) {
+  const fx = G.fx;
+  if (!fx || !evs.length) return;
+  for (const v of evs) {
+    if (v.k === 'slam') fx.puff(v.x, 0.2, v.z, 3 * v.n, 1.1, true, 0.5);
+    else if (v.k === 'puff') fx.puff(v.x, v.y, v.z, 5, 1.3, true, 0.8);
+    else if (v.k === 'quill') fx.sparks(v.x, v.y, v.z, 8, false, 3);
+    else if (v.k === 'sparks') fx.sparks(v.x, v.y, v.z, v.n * 3, v.n < 3, 2.5);
+    else if (v.k === 'ember') fx.sparks(v.x, v.y, v.z, 1, true, 1);
+  }
+}
+// enemies the rules have already dropped, still playing out a v9 death (deaths last 0.6-2.6 s, the rules keep 0.6 s)
+const CORPSES = new WeakMap();
+function corpses(G) { let c = CORPSES.get(G); if (!c) CORPSES.set(G, c = []); return c; }
+function keepCorpse(G, e) {
+  const V = MODEL.get(e);
+  if (!V || !e.dead || !e.mesh || !e.mesh.parent || e.deadT >= V.model.deathTime) return false;
+  corpses(G).push({ e, V, t: e.deadT, world: G.world });
+  return true;
+}
+function playCorpses(G, dt) {
+  const C = CORPSES.get(G);
+  if (!C || !C.length) return;
+  for (let i = C.length - 1; i >= 0; i--) {
+    const c = C[i];
+    c.t += dt;
+    if (c.t >= c.V.model.deathTime || c.world !== G.world) { dropMesh(c.e); C.splice(i, 1); continue; }
+    c.V.st.deadT = c.t; c.V.st.flags |= F.DEAD;
+    modelEvents(G, c.V.model.update(c.V.st, dt, G.camera && G.camera.position));
+  }
+}
+// QA: how many v9 enemy models are drawn (live + playing out a death)
+export function enemyModelCount(G) { let n = 0; for (const e of shown(G)) if (MODEL.has(e)) n++; return n + (CORPSES.get(G) || []).length; }
 
 function poseEnemy(G, e, mirrored, guttering) {
   const D = e.D;
