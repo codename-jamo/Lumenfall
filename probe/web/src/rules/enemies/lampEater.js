@@ -44,7 +44,7 @@ export function updateLampEater(G, e, sv) {
         if (l.kind === 'planted') removeLamp(G, l); else snuffStreetLamp(G, l);
         e.hp = Math.min(e.maxHp, e.hp + D.drinkHeal); // heals, but never past its starting health
         e.scale = Math.min(1.6, e.scale + D.drinkGrow);
-        G.audio.gulp(); G.ui.toast('The Lamp-Eater drinks a lamp and grows', 'bad');
+        G.audio.playAt('gulp', e.x, e.z); G.ui.toast('The Lamp-Eater drinks a lamp and grows', 'bad');
         e.state = 'approach';
       }
     }
@@ -61,7 +61,7 @@ export function updateLampEater(G, e, sv) {
       if (e.state === 'lampTell') {
         sv.want = false;
         if (G.fx.rng() < dt * 25) G.fx.glow.emit(l.x, 2.4, l.z, (e.x - l.x) * 0.6, 0.5, (e.z - l.z) * 0.6, 0.5, 0.5, 1, 0.88, 1, 0.25, 0.05, 0);
-        if (e.t > e.tellEnd) { e.state = 'lampLunge'; e.lungeEnd = e.t + 2.0; G.audio.slam(0.6); G.fx.addShake(0.35); }
+        if (e.t > e.tellEnd) { e.state = 'lampLunge'; e.lungeEnd = e.t + 2.0; G.audio.playAt('slam', e.x, e.z, 0.6); G.fx.addShake(0.35); }
       } else {
         sv.tx = l.x; sv.tz = l.z; sv.speed = D.lungeSpeed;
         if (G.fx.rng() < dt * 20) G.fx.puff(e.x, 0.2, e.z, 1, 2, true, 0.4);
@@ -77,7 +77,7 @@ export function updateLampEater(G, e, sv) {
     G.fx.groundArc(e.x, e.z, D.slamRange * e.scale * w, 0, Math.PI, 0.1, 1, 0.55, 0.2, 0.6, 1);
     if (e.t > e.windEnd) {
       e.state = 'approach'; e.cd = D.cooldown;
-      G.fx.addShake(0.5); G.audio.slam(1);
+      G.fx.addShake(0.5); G.audio.playAt('slam', e.x, e.z, 1);
       G.fx.puff(e.x, 0.2, e.z, 16, 2.5, true, 0.6);
       if (dP < D.slamRange * e.scale) {
         G.hurtPlayer(D.slamDamage, e.x, e.z, 'boss', P);
@@ -95,7 +95,7 @@ export function updateLampEater(G, e, sv) {
     if (lamp && dP > 3.5) {
       sv.tx = lamp.x; sv.tz = lamp.z;
       if (dL < reach && lamp.kind === 'decoy') { burstDecoy(G, lamp, 'boss'); e.lungeCd = 3; }
-      else if (dL < reach) { e.state = 'drink'; e.drinkLamp = lamp; e.drinkEnd = e.t + D.drinkTime * (e.phase2 ? D.phase2DrinkMult : 1); G.audio.growl(true); }
+      else if (dL < reach) { e.state = 'drink'; e.drinkLamp = lamp; e.drinkEnd = e.t + D.drinkTime * (e.phase2 ? D.phase2DrinkMult : 1); G.audio.playAt('growl', e.x, e.z, true); }
       else if (dL < D.lungeRange && e.lungeCd <= 0) {
         e.state = 'lampTell'; e.lungeLamp = lamp; e.tellDur = D.lungeTell * (e.phase2 ? 0.7 : 1); e.tellEnd = e.t + e.tellDur;
         G.audio.growl(true); sfx(G, 'telegraph', 'lampEater', e.tellDur);

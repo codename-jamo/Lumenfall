@@ -42,7 +42,7 @@ export function mend(G, P, l) {
   };
   doOne(t);
   if (l >= 3) for (const o of cutLights(G)) if (o !== t && Math.hypot(o.x - t.x, o.z - t.z) < 6) doOne(o);
-  G.audio.mend && G.audio.mend(t.x, t.z);
+  G.audio.mend && G.audio.playAt('mend', t.x, t.z, t.x, t.z);
   fxEvent(G, 'ring', t.x, t.z, 1.6, 1, 0.85, 0.5);
   G.stats.mends = (G.stats.mends || 0) + 1;
   return null;
@@ -54,7 +54,7 @@ export function sanctuary(G, P, l) {
   P.oil -= cost;
   G.sanct = G.sanct || []; G.sanctSeq = (G.sanctSeq || 0) + 1;
   G.sanct.push({ id: G.sanctSeq, x, z, res: pool, cap: pool, owner: P.id || 0, until: G.time + (l >= 3 ? A().sanctTimeL3 : A().sanctTime) });
-  G.audio.sanctuary && G.audio.sanctuary(x, z);
+  G.audio.sanctuary && G.audio.playAt('sanctuary', x, z, x, z);
   fxEvent(G, 'ring', x, z, A().sanctRadius, 1, 0.75, 0.45);
   G.ui.oilSpent && G.ui.oilSpent(cost);
   return null;

@@ -5,6 +5,13 @@ import { DATA } from './data.js';
 const TK = DATA.classes.tinkerer.name;   // the 4th class's name lives in one place (data.js)
 export const CHANGELOG = [
   {
+    v: 'v8.8.1', date: '2026-12-21', title: 'Sound where it happens',
+    notes: [
+      'Co-op: sounds now come from where they happen. A teammate relighting a lamp or fighting Murk across the map is faint or silent for you, and nearby sounds come from the right side.',
+      'Team-wide alerts (cards ready, surges, houses saved or lost, the beacon, dawn) still play for everyone.',
+    ],
+  },
+  {
     v: 'v8.8', date: '2026-12-21', title: 'New faces in the dark',
     notes: [
       'New models for every Murk creature and every lamplighter, and each class holds its own lantern. (Add #flags=-newModels to the address to see the old ones.)',

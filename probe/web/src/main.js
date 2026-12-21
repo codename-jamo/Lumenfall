@@ -614,7 +614,7 @@ if (isCoarse) G.input.setTouch(true);
 
 // ------------------------------------------------------------------ online co-op (v7, src/net.js)
 // Sounds every client should hear when the host's world makes them (the rest are one player's own: denied, hurt, ...).
-const BROADCAST = new Set(['relight', 'plant', 'snuff', 'houseSaved', 'houseLost', 'burst', 'crit', 'sizzle', 'zap', 'bellLamp', 'enemyDie',
+const BROADCAST = new Set(['playAt', 'relight', 'plant', 'snuff', 'houseSaved', 'houseLost', 'burst', 'crit', 'sizzle', 'zap', 'bellLamp', 'enemyDie',
   'growl', 'telegraph', 'mirror', 'phase', 'slam', 'gulp', 'snufferHiss', 'beaconStart', 'beaconBell', 'dawn', 'surgeWarn', 'win', 'ledger',
   'watcherCue', 'watcherScatter', 'watcherCommit', 'surgeSpent', 'emberSpawn', 'barFull', 'mend', 'sanctuary', 'flare', 'bellAbility', 'flash', 'lampPickup',
   'ratchet', 'springThunk', 'steamHiss', 'splice', 'decoyBurst', 'tripZap']);

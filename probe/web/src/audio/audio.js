@@ -17,6 +17,15 @@ const DATA_AMB = (G) => (G && G.data && G.data.ambience) || { range: 15, every: 
 let _dataW = null;
 const DATA_W = () => _dataW || {};
 
+// How far each world sound carries with playAt: the distance in metres at which it is at half volume.
+// (Silent past about 5.5x this.) Sounds not listed use 8 m.
+const SPATIAL_REF = {
+  relight: 9, plant: 8, snuff: 9, zap: 10, mirror: 8, bellLamp: 10, steamHiss: 12, tripZap: 10, ratchet: 10,
+  springThunk: 12, decoyBurst: 14, splice: 14, lampPickup: 7, emberSpawn: 10, mend: 12, sanctuary: 14, flare: 14,
+  flash: 12, bellAbility: 22, enemyDie: 9, burst: 12, crit: 9, sizzle: 8, snufferHiss: 14, slam: 14, growl: 16, gulp: 14,
+  watcherCue: 10, watcherScatter: 10, watcherCommit: 10,
+};
+
 export class Audio {
   constructor() {
     this.ctx = null; this.vol = 0.8; this.muted = false;
@@ -181,6 +190,7 @@ export class Audio {
   }
   // o: { f, to, dur, type, peak, delay, a, bus, verb, pan }
   T(o) {
+    if (this._at) o = { ...o, peak: (o.peak ?? 0.1) * this._at.g, pan: (o.pan || 0) + this._at.pan };
     const dur = o.dur ?? 0.3; if (!this.voice(dur)) return;
     const t0 = this.ctx.currentTime + (o.delay || 0); const osc = this.ctx.createOscillator(); osc.type = o.type || 'sine';
     osc.frequency.setValueAtTime(o.f, t0); if (o.to) osc.frequency.exponentialRampToValueAtTime(o.to, t0 + (o.slide ?? dur));
@@ -191,6 +201,7 @@ export class Audio {
   }
   // o: { type, f, to, q, dur, peak, delay, a, bus, verb, pan, buf }
   Nz(o) {
+    if (this._at) o = { ...o, peak: (o.peak ?? 0.1) * this._at.g, pan: (o.pan || 0) + this._at.pan };
     const dur = o.dur ?? 0.3; if (!this.voice(dur)) return;
     const t0 = this.ctx.currentTime + (o.delay || 0); const s = this.ctx.createBufferSource(); s.buffer = o.buf || this.noiseBuf;
     const f = this.ctx.createBiquadFilter(); f.type = o.type || 'bandpass'; f.frequency.setValueAtTime(o.f, t0); f.Q.value = o.q ?? 1;
@@ -219,11 +230,23 @@ export class Audio {
   bell(freq, peak = 0.15, delay = 0, dur = 2.2) { this.churchBell(freq, peak, delay, dur); }
 
   // stereo pan + distance gain for a world position (needs update(G) to have run)
+  // The listener is always YOUR lamplighter (G.local): on a co-op host G.player is whoever is being simulated.
   spatial(x, z, ref = 6) {
-    const P = this.G && this.G.player; if (!P || x === undefined) return [1, 0];
+    if (this._at) return [1, 0];   // inside playAt: the distance is already applied once, from outside
+    const P = this.G && (this.G.local || this.G.player); if (!P || x === undefined) return [1, 0];
     const dx = x - P.x, dz = z - P.z, d = Math.hypot(dx, dz) || 0.001;
     const pan = (dx * Math.cos(P.yaw || 0) - dz * Math.sin(P.yaw || 0)) / d;
     return [1 / (1 + (d / ref) ** 2), pan * Math.min(1, d / 3) * 0.8];
+  }
+  // v8.8.1 world sounds: play sound `name` as heard from (x, z). Volume and pan come from the distance to your own
+  // lamplighter, and far-off sounds are skipped, so a teammate's relight across the map is faint or silent. In co-op
+  // every player's machine runs this with its own listener (playAt is a broadcast sound; see main.js BROADCAST).
+  playAt(name, x, z, ...args) {
+    const f = this[name]; if (typeof f !== 'function') return;
+    const [g, pan] = this.spatial(x, z, SPATIAL_REF[name] || 8);
+    if (g < 0.03) return;
+    this._at = { g, pan };
+    try { f.apply(this, args); } finally { this._at = null; }
   }
 
   // ---- per-frame loop levels
@@ -617,7 +640,7 @@ for (const name of Object.getOwnPropertyNames(Audio.prototype)) {
   const fn = Audio.prototype[name]; if (typeof fn !== 'function') continue;
   Audio.prototype[name] = function (...args) {
     if (!this.ctx && name !== 'setVolume' && name !== 'setMuted') return undefined;
-    if (this.onCue) { try { this.onCue(name, args); } catch (e) { /* music is optional */ } } // MUSIC HOOK: duck the score under cues
+    if (this.onCue && !(this._at && this._at.g < 0.3)) { try { this.onCue(name, args); } catch (e) { /* music is optional */ } } // MUSIC HOOK: duck the score under cues
     try { return fn.apply(this, args); } catch (e) { if (!this._warned) { this._warned = true; console.warn('audio:', name, e); } return undefined; }
   };
 }
