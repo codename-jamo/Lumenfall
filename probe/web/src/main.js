@@ -39,6 +39,8 @@ import { Spectate } from './view/spectate.js';
 import { updateStations, drawStations } from './rules/stations.js';
 
 import { drawEnemies } from './view/enemyView.js';
+import { createPost } from './view/post.js';
+import { flag } from './core/flags.js';
 import { initMusic, updateMusic, setMusicVolume, setMusicMode, MUSIC_MODES, MUSIC_MODE_DEFAULT, musicIdle, gameMusicState } from './audio/music.js'; // MUSIC HOOK
 
 // ------------------------------------------------------------------ renderer / scene
@@ -50,6 +52,7 @@ let pixelRatio = Math.min(devicePixelRatio, isCoarse ? 1.35 : 1.75);
 renderer.setPixelRatio(pixelRatio);
 renderer.autoClear = false;
 renderer.info.autoReset = false;
+const post = createPost(renderer);   // v8.9.2 bloom + grade (flag post)
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(DATA.palette.fog);
 const camera = new THREE.PerspectiveCamera(72, 1, 0.05, 260);
@@ -397,14 +400,18 @@ function specInput() {
 }
 function render() {
   renderer.info.reset();
+  const pp = flag('post');
+  if (pp) post.begin();
   renderer.clear();
   renderer.render(scene, camera);
   if (G.world && G.phase !== 'title' && !G.watching) { renderer.clearDepth(); renderer.render(G.vm.scene, G.vm.cam); }
+  if (pp) post.end();
 }
 
 function resize() {
   const w = innerWidth, h = innerHeight;
   renderer.setSize(w, h, false);
+  post.setSize(w, h);
   const aspect = w / h;
   camera.aspect = aspect;
   camera.fov = aspect < 1 ? 82 : 72;

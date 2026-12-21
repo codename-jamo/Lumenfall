@@ -14,6 +14,8 @@ import { createEnemyModel, enemyState, ENEMY_TYPES, DEATH_TIME, F } from './mode
 import { Avatars } from './avatars.js';
 import { spawnEnemy } from '../rules/enemies/index.js';
 import { enemyVisual, ensureEnemyMesh } from './enemyView.js';
+import { createPost } from './post.js';
+import { flag } from '../core/flags.js';
 
 // ------------------------------------------------------------------ renderer / scene (as main.js)
 const canvas = document.getElementById('c');
@@ -22,6 +24,7 @@ renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
 renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
 renderer.autoClear = false;
 renderer.info.autoReset = false;
+const post = createPost(renderer);   // the game's bloom + grade (main.js), so the models look as they do in play
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(DATA.palette.fog);
 const camera = new THREE.PerspectiveCamera(72, 1, 0.05, 260);
@@ -327,7 +330,7 @@ let t = 0, last = performance.now();
 const fxHalo = [];
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
-  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); vmCam.aspect = w / h; vmCam.updateProjectionMatrix();
+  renderer.setSize(w, h, false); post.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); vmCam.aspect = w / h; vmCam.updateProjectionMatrix();
   fx.setScale(h * renderer.getPixelRatio() / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)));
 }
 window.addEventListener('resize', resize); resize();
@@ -349,9 +352,12 @@ function frame(dt) {
   fx.update(S.paused ? 0 : dt);
   vms.forEach((V) => V.update(tt, { castT: tt % 1.5, beam: false }));
   renderer.info.reset();
+  const pp = flag('post');
+  if (pp) post.begin();
   renderer.clear();
   renderer.render(scene, camera);
   if (S.view === 'viewmodel') { renderer.clearDepth(); renderer.render(vmScene, vmCam); }
+  if (pp) post.end();
 }
 function loop() {
   const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now;

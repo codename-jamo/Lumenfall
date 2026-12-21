@@ -383,9 +383,10 @@ uniform float uOn; uniform float uTimeB; uniform float uHeat; uniform float uInn
 varying vec2 vUv; varying vec3 vNv; varying vec3 vPv;
 void main(){
   float along = 1.0 - vUv.y; // 1 at lantern, 0 at far end
-  float face = abs(dot(normalize(vNv), normalize(-vPv)));
+  // (guarded: at the cone's tip vPv can be zero and along can dip below 0, and NaN there blacked out the screen under bloom)
+  float face = abs(dot(normalize(vNv + 1e-6), normalize(-vPv + 1e-6)));
   // visible from the apex too (seen from inside the cone the faces are edge-on)
-  float a = pow(along, 1.5) * mix(0.25, 1.0, face) * smoothstep(1.0, 0.85, along);
+  float a = pow(clamp(along, 0.0, 1.0), 1.5) * mix(0.25, 1.0, face) * smoothstep(1.0, 0.85, along);
   float streak = 0.75 + 0.25 * sin(vUv.x * 60.0 + uTimeB * 9.0);
   vec3 col = uInner > 0.5 ? vec3(1.0, 0.957, 0.839) : mix(vec3(1.0, 0.62, 0.22), vec3(1.0, 0.95, 0.78), along);
   col = mix(col, vec3(1.0, 0.478, 0.227), uHeat * uHeat * 0.75);
@@ -614,8 +615,8 @@ uniform float uOn; uniform float uTimeB; uniform vec3 uTint; uniform float uInne
 varying vec2 vUv; varying vec3 vNv; varying vec3 vPv;
 void main(){
   float along = 1.0 - vUv.y;
-  float face = abs(dot(normalize(vNv), normalize(-vPv)));
-  float a = pow(along, 1.3) * mix(0.35, 1.0, face * face) * smoothstep(1.0, 0.9, along);
+  float face = abs(dot(normalize(vNv + 1e-6), normalize(-vPv + 1e-6)));
+  float a = pow(clamp(along, 0.0, 1.0), 1.3) * mix(0.35, 1.0, face * face) * smoothstep(1.0, 0.9, along);
   float streak = 0.8 + 0.2 * sin(vUv.x * 50.0 + uTimeB * 7.0);
   vec3 col = mix(mix(uTint, vec3(1.0, 0.86, 0.7), 0.4), mix(uTint, vec3(1.0, 0.97, 0.9), 0.65), along * along);
   gl_FragColor = vec4(col * streak, a * (uInner > 0.5 ? 0.6 : 0.5) * uOn);
