@@ -8,11 +8,15 @@ import { clamp, lerp } from '../core/math.js';
 import { radialTexture } from './geom.js';
 import { flag } from '../core/flags.js';
 import { viewmodelLantern } from './models/avatarModels.js';
+import { U } from './shaders.js';
+import { levelAt } from '../rules/light.js';
+import { VMK } from './models/vmPbr.js';
 
 // ------------------------------------------------------------------ viewmodel lantern + beam cone
 export class Viewmodel {
-  constructor(camera) {
+  constructor(camera, renderer) {
     this.scene = new THREE.Scene();
+    this.mainCam = camera; this.renderer = renderer;
     this.cam = new THREE.PerspectiveCamera(55, 1, 0.01, 10);
     const g = new THREE.Group();
     const M = (c) => new THREE.MeshBasicMaterial({ color: c });
@@ -92,6 +96,15 @@ export class Viewmodel {
     this.beamInner.frustumCulled = false; this.beamInner.renderOrder = 7;
     this.beamInner.scale.set(0.45, 0.45, 1);
     this.beam.add(this.beamInner);
+    // PTR (flag pbr): light for the realistic lantern sets: the moon and sky turned into the viewmodel camera's frame,
+    // the light around you (the world's band fill at your feet) and a small night environment for the metal
+    if (flag('pbr')) {
+      this.moon = new THREE.DirectionalLight(0xffffff, 1); this.scene.add(this.moon, this.moon.target);
+      this.hemi = new THREE.HemisphereLight(0xffffff, 0x000000, 1); this.scene.add(this.hemi);
+      this.fill = new THREE.AmbientLight(0xffffff, 0); this.scene.add(this.fill);
+      if (renderer) this.scene.environment = vmEnv(renderer);
+      if (typeof window !== 'undefined') window.__vm = { K: VMK, vm: this };
+    }
     this.t = 0;
     this.swayX = 0; this.swayY = 0; this.raise = 0;
   }
@@ -134,6 +147,7 @@ export class Viewmodel {
     const P = G.player, st = G.stats0;
     this.t += dt;
     if (flag('newModels')) { this.setClass(P.cls || G.cls || 'lamplighter'); this.vmx.update(this.t, { castT: this.castT(G, P), beam: P.beamOn }); }
+    if (this.moon) this.updateLights(G, P);
     const oilF = clamp(P.oil / DATA.player.maxOil, 0, 1.3);
     // v8 sputter: from half oil the flame catches and gutters, more often and harder toward empty (v8.9: silent; low oil
     // is heard as audio.js's heartbeat instead of pops)
@@ -160,7 +174,7 @@ export class Viewmodel {
     this.flameMat.color.setRGB(1, lerp(0.6, 1, b), lerp(0.3, 0.9, b));
     this.flame.scale.set(0.6 + 0.6 * b, (0.8 + 1.4 * b) * (0.9 + 0.1 * n), 0.6 + 0.6 * b);
     this.flame.visible = P.alive;
-    this.halo.scale.setScalar((P.alive ? 0.12 + 0.55 * b : 0) * (P.beamOn ? 1.3 : 1));
+    this.halo.scale.setScalar((P.alive ? 0.12 + 0.55 * b : 0) * (P.beamOn ? 1.3 : 1) * (this.vmx && this.vmx.pbr ? VMK.halo : 1));
     this.haloMat.opacity = 0.5 + 0.4 * b;
     this.needle.rotation.z = lerp(1.2, -1.2, hot) + (P.lock > 0 ? Math.sin(this.t * 50) * 0.08 : 0);
     if (this.sputT > 0) this.flame.scale.multiplyScalar(0.55);
@@ -193,6 +207,19 @@ export class Viewmodel {
     this.beam.visible = this.beamMat.uniforms.uOn.value > 0.01;
     this.gauge.quaternion.copy(this.root.quaternion).invert();
   }
+  updateLights(G, P) {
+    const k = Math.PI * U.uExpo.value * VMK.amb, inv = this.mainCam.matrixWorldInverse;
+    this._v = this._v || new THREE.Vector3();
+    this.moon.position.copy(this._v.copy(U.uMoonDir.value).transformDirection(inv));
+    this.moon.color.setRGB(U.uMoonCol.value.x, U.uMoonCol.value.y, U.uMoonCol.value.z); this.moon.intensity = k * VMK.moon;
+    this.hemi.position.copy(this._v.set(0, 1, 0).transformDirection(inv));
+    this.hemi.color.setRGB(U.uHemiSky.value.x, U.uHemiSky.value.y, U.uHemiSky.value.z);
+    this.hemi.groundColor.setRGB(U.uHemiGnd.value.x, U.uHemiGnd.value.y, U.uHemiGnd.value.z); this.hemi.intensity = k;
+    const lvl = G.world ? levelAt(G, P.x, P.z) : 0, F = U.uFill.value;
+    const f = lvl < 1 ? 0 : lvl < 2 ? F.x : lvl < 3 ? F.y : F.z;
+    this.fill.color.setRGB(U.uFillCol.value.x, U.uFillCol.value.y, U.uFillCol.value.z); this.fill.intensity = k * f * VMK.fillK;
+    if (this.scene.environment) this.scene.environmentIntensity = VMK.env * U.uExpo.value * 0.2;
+  }
   updateGauge(G, P, dt) {
     const max = (P.stats0 || G.stats0).maxOil, f = clamp(P.oil / max, 0, 1), r = P.oilRate || 0;
     const playing = ['walk', 'stand', 'boss', 'bossIntro'].includes(G.phase) && P.alive;
@@ -210,4 +237,21 @@ export class Viewmodel {
     this.gauge.visible = a > 0.01;
     Object.assign(this.gaugeState, { alpha: +a.toFixed(3), fill: +f.toFixed(3), mode, visible: a > 0.05, ticks: [+U2.uTick.value.x.toFixed(3), +U2.uTick.value.y.toFixed(3)] });
   }
+}
+
+// a small night environment for the lantern's metal and glass: teal-black sky, a cool moon patch, warm street glow below
+function vmEnv(renderer) {
+  const s = new THREE.Scene();
+  s.add(new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false,
+    vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+    fragmentShader: 'varying vec3 vD; void main(){ float y = vD.y; vec3 c = mix(vec3(0.020,0.026,0.030), vec3(0.05,0.065,0.075), smoothstep(-0.1,0.8,y)); c = mix(vec3(0.06,0.035,0.016), c, smoothstep(-0.35,0.05,y)); gl_FragColor = vec4(c,1.0); }',
+  })));
+  const panel = (w, h, col, x, y, z) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); s.add(m); };
+  panel(3, 2, new THREE.Color(0.45, 0.55, 0.66), -4, 6, 3);
+  panel(8, 2, new THREE.Color(0.55, 0.32, 0.14), 0, -2.5, -6);
+  const pm = new THREE.PMREMGenerator(renderer);
+  const rt = pm.fromScene(s, 0.02);
+  pm.dispose();
+  return rt.texture;
 }
