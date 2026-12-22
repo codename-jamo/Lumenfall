@@ -36,6 +36,24 @@ I GI, R rule rings, G fly, U hide UI.
 | `sh godot/tools/shot.sh <name> [--view=x,z,yaw,pitch[,y]] [--time=dusk] [--set=gi:0,fog:0,rings:1] [--snuff=2] [--bench]` | Screenshot to `godot-shots/<name>.png`. `--bench` also prints a `[Bench]` line (240 frames) |
 | `python godot/tools/compare.py` | Side-by-side sheet, PTR vs Godot: `godot-shots/compare.jpg` |
 
+## Look: matched to the PTR
+
+The PTR's harbour look comes from three things, and this spike reproduces each one:
+- **Linear lighting.** Godot uses the Linear tonemapper, as the PTR's 'srgb' display does. Light energies are the
+  PTR's intensities divided by π, because Godot multiplies lights by π.
+- **Distance fog.** `shaders/fog.gdshader` is a full-screen pass from the depth buffer with three.js's FogExp2 curve
+  and colour (#132b2d at night, grey-blue at dusk). It covers the sky too, as the PTR's background does. Godot's
+  volumetric fog stays on, lit by the lamps only (the moon's share is 0), so the lamps get halos.
+- **The grade.** `shaders/grade.gdshader` ports `post.js`: shoulder, teal shadows and amber highlights, S-curve,
+  0.84 saturation, vignette, dither. It runs on the encoded frame, as the PTR's does. Godot's additive glow (threshold
+  0.85) stands in for the PTR's bloom.
+
+The ambient energies (night 14, dusk 16) were set by eye against PTR shots from the same camera.
+Differences that are left on purpose:
+- The lamps cast shadows, so the awnings and the lamp housings block some light. The PTR lights pass through
+  everything, which is why it shows more pools of light down the street.
+- The PTR's bloom whitens the lantern cores more than Godot's glow does.
+
 ## Results (2026-12-21, RTX 5070 Ti, 1600×900)
 
 - **Everything on** (8 shadowed lamps, shadowed lantern and moon, SDFGI, SSIL, SSAO, SSR, volumetric fog, glow, TAA):
