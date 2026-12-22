@@ -5,6 +5,14 @@ import { DATA } from './data.js';
 const TK = DATA.classes.tinkerer.name;   // the 4th class's name lives in one place (data.js)
 export const CHANGELOG = [
   {
+    v: 'v8.9.4-ptr.6', date: '2026-12-21', title: 'The Lamplighter\'s hand',
+    notes: [
+      'The Lamplighter holds a new lantern: blackened riveted iron, an amber glass chimney, weathered brass and a printed heat gauge facing you. It is lit by the moon, the street lamps and its own flame, and its roof shades your hand.',
+      'A real gloved hand: stitched dark leather on an anatomical hand whose fingers and thumb close round the handle, in a fitted wool coat cuff with thin brass trim.',
+      'The other classes keep their current lanterns for now.',
+    ],
+  },
+  {
     v: 'v8.9.4-ptr.5', date: '2026-12-21', title: 'Moon and lampposts',
     notes: [
       'Every street lamp is now the Arc Beacon from the model gallery: an iron post with brass piping, a gauge and a glass lantern. The small light inside still shows whether it is lit, dead, burning dim or down to embers, and the lamps work exactly as before.',

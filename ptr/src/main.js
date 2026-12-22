@@ -162,7 +162,7 @@ G.ui = new UI(G);
 G.audio = new Audio();
 const realAudio = G.audio;
 G.audioOut = realAudio;   // host in co-op: a proxy that also sends world sounds to the clients (setupHostOutputs)
-G.vm = new Viewmodel(camera);
+G.vm = new Viewmodel(camera, renderer);
 G.input.bindTouch(document.getElementById('touch'));
 G.damageEnemy = (e, a, s) => damageEnemy(G, e, a, s);
 G.hurtPlayer = (a, x, z, s, P) => hurtPlayer(G, a, x, z, s, P);

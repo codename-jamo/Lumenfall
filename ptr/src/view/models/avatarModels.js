@@ -14,6 +14,8 @@ import { RigBuilder, Pose, clamp01, smooth01, approach } from './rig.js';
 import { radialTexture } from '../geom.js';
 import AVATAR_MESH from './avatarMesh.js';
 import VM_MESH from './viewmodelMesh.js';
+import { flag } from '../../core/flags.js';
+import { hasPbrViewmodel, pbrViewmodelLantern } from './vmPbr.js';
 
 // ---------------------------------------------------------------------------------------------- looks
 export const CLASS_LOOK = {
@@ -396,6 +398,7 @@ export function drawClassGlyph(g, cls, x, y, s, color) {
 // (the Viewmodel's `L` group sits at (0, -0.06, 0) under the root; this returns a replacement for L's contents).
 // Returns { L, cuff, glassMat, flameMat, flame, haloY, needle, npivot, update(t, state) }.
 export function viewmodelLantern(cls) {
+  if (flag('pbr') && hasPbrViewmodel(cls)) return pbrViewmodelLantern(cls);   // PTR: the realistic Blender-baked set
   // modelled in Blender (probe/tools/models/blender/viewmodel.py), shading baked into vertex colours (unlit, like player.js)
   const D = VM_MESH[cls] || VM_MESH.lamplighter;
   const L = new THREE.Group(), arm = new THREE.Group();
