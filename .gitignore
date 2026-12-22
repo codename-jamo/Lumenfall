@@ -64,3 +64,6 @@ desktop.ini
 # probe test tooling
 probe/node_modules/
 probe/tests/out/
+
+# Godot spike screenshots
+godot-shots/

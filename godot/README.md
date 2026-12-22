@@ -1,0 +1,50 @@
+# Godot spike: the PTR harbour in Godot 4 (Forward+)
+
+A test port, not the game. It rebuilds the PTR harbour test (`probe/web/harbour.html`) in Godot 4.8 so the look and
+cost can be compared with three.js before deciding on an engine switch. Desktop only.
+
+What's the same as the PTR: the Drowned Coast kit geometry and baked textures, the street layout, the walking, the
+camera and the lit windows.
+
+What Godot adds:
+- All 8 wall lamps and the carried lantern cast real shadows.
+- SDFGI bounce light and SSIL.
+- Volumetric fog that the lamps light up.
+- SSR reflections on the water and the cobbles.
+
+`LightField` (`scripts/light_field.gd`) ports the game's Dark/Dim/Lit/Blazing rule. The same lamp list drives the
+OmniLights, so snuffing a lamp (E) changes both what you see and what the rules say. R shows the rule's Lit and Dim
+rings on the ground.
+
+## Run
+
+```powershell
+node godot/tools/kit_to_json.mjs
+godot --path godot
+```
+
+The first command converts the kit and copies the textures from `probe/web`. Its outputs are git-ignored.
+
+Keys: click to look, WASD, Shift sprint, E snuff/relight the nearest lamp, N night/dusk, F fog, P glow, H shadows,
+I GI, R rule rings, G fly, U hide UI.
+
+## Tools
+
+| Command | Does |
+| --- | --- |
+| `godot --headless --path godot -s res://tests/test_light_field.gd` | Light rule tests (exit 0 = pass) |
+| `sh godot/tools/shot.sh <name> [--view=x,z,yaw,pitch[,y]] [--time=dusk] [--set=gi:0,fog:0,rings:1] [--snuff=2] [--bench]` | Screenshot to `godot-shots/<name>.png`. `--bench` also prints a `[Bench]` line (240 frames) |
+| `python godot/tools/compare.py` | Side-by-side sheet, PTR vs Godot: `godot-shots/compare.jpg` |
+
+## Results (2026-12-21, RTX 5070 Ti, 1600×900)
+
+- **Everything on** (8 shadowed lamps, shadowed lantern and moon, SDFGI, SSIL, SSAO, SSR, volumetric fog, glow, TAA):
+  median frame 2.83 ms (about 350 fps), worst 3.5 ms.
+- **GI and fog off:** median 1.73 ms.
+- Startup with the kit decoded in GDScript takes about 2 s. The first import of the 71 textures takes about 9 s.
+- Comparison: `compare.jpg`.
+
+Gotchas found:
+- three.js flips textures vertically on load. The kit's V coordinate is flipped here, and the tangent sign with it.
+- three.js fronts are counter-clockwise and Godot's are clockwise, so the index winding is reversed.
+- Normal maps need `compress/normal_map=1` in their `.import` files.
