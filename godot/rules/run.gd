@@ -6,12 +6,12 @@ extends RefCounted
 
 
 # re-exported from cards.js (keep these forwarding functions in the port)
-static func base_stats(a = null, b = null, c = null, d = null, e = null, f = null, g = null, h = null) -> Variant:
-	return Cards.base_stats(a, b, c, d, e, f, g, h)
+static func base_stats() -> Variant:
+	return Cards.base_stats()
 
 
-static func compute_stats(a = null, b = null, c = null, d = null, e = null, f = null, g = null, h = null) -> Variant:
-	return Cards.compute_stats(a, b, c, d, e, f, g, h)
+static func compute_stats(cards = [], cls = null, team = null, solo = true) -> Variant:
+	return Cards.compute_stats(cards, cls, team, solo)
 
 
 # Each player's stats: their class + their own cards + every TEAM card anyone holds (folded into everyone's stats).
