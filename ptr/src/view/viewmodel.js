@@ -174,7 +174,7 @@ export class Viewmodel {
     this.flameMat.color.setRGB(1, lerp(0.6, 1, b), lerp(0.3, 0.9, b));
     this.flame.scale.set(0.6 + 0.6 * b, (0.8 + 1.4 * b) * (0.9 + 0.1 * n), 0.6 + 0.6 * b);
     this.flame.visible = P.alive;
-    this.halo.scale.setScalar((P.alive ? 0.12 + 0.55 * b : 0) * (P.beamOn ? 1.3 : 1) * (this.vmx && this.vmx.pbr ? VMK.halo : 1));
+    this.halo.scale.setScalar((P.alive ? 0.12 + 0.55 * b : 0) * (P.beamOn ? 1.3 : 1) * (this.vmx && this.vmx.pbr ? VMK.halo * (this.vmx.haloK || 1) : 1));
     this.haloMat.opacity = 0.5 + 0.4 * b;
     this.needle.rotation.z = lerp(1.2, -1.2, hot) + (P.lock > 0 ? Math.sin(this.t * 50) * 0.08 : 0);
     if (this.sputT > 0) this.flame.scale.multiplyScalar(0.55);
