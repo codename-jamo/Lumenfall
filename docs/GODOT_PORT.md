@@ -75,6 +75,57 @@ its file with a trace. M3 onward needs the lead.
   needs `godot --headless --import` before scripts run with `-s` see it.
 - Next: M2, the rest of `rules/` and `simStep`, with a full-run trace (bot inputs, state fingerprint every second).
 
+## M2: how the simulation port is proven
+
+- `godot/tools/sim.mjs`: the web rules plus `main.js`'s `G` and `simStep` glue, headless in Node, with the QA hooks
+  the balance bot uses. It runs `probe/tests/bot.js` unmodified through a fake Playwright page.
+- `godot/tools/browser_check.mjs` proves the headless sim against the real game: it replays every QA call the Node
+  bot made inside Chromium and compares the full rules state at each checkpoint. All four classes match for 300 s
+  (seed 3, a snapshot every second); a 900 s run matches too. Needs playwright on NODE_PATH (the ptr worktree's
+  `probe/node_modules` has it).
+- Exact golden hashes cannot match across engines: Chromium 161's V8 and Node's V8 already differ in the last bits
+  of up to 18% of `atan2` / `sin` / `exp` results, and Godot's C library will differ again. So parity is replay plus
+  tolerance (1e-6 relative), never fingerprints.
+- `node godot/tools/trace.mjs run` writes `godot/tests/traces/run_<cls>_<seed>.json` (git-ignored, ~7 MB each):
+  every QA call plus a state snapshot every second. `godot/tests/test_run.gd` replays them on `godot/sim/game.gd`
+  and stops at the first field that differs.
+- `godot/tests/check_compile.gd` loads every script (exit 0 = all compile).
+
+## Port conventions (M2)
+
+Every rules module is one GDScript file with the `class_name` its stub has (`godot/rules/**`, generated from the
+web exports). Translate line for line, every function, including the private helpers.
+
+1. **Names.** Functions are static and snake_case of the JS name (`updateChain` -> `Chain.update_chain`), with the
+   same parameters in the same order and the same defaults. Exported value constants keep their names
+   (`Cards.CARD`, `Player.KEEP`). `class Surges` is an instantiable class: JS fields become properties with the
+   same names, methods are snake_case. Re-exports stay as forwarding functions (`Classes.free_flash`).
+2. **Data keys keep their JS names exactly** (`P.connLevel`, `lamp.gutterT`). Every JS object is a Dictionary,
+   every JS array an Array. The snapshots compare these keys: write a key exactly when JS writes it. Extra keys
+   are ignored; a key JS has that Godot lacks fails (unless JS holds null there).
+3. **Numbers** in state are floats (`0.0`). Watch int/int division. `Math.round` -> `GMath.js_round` (halves up),
+   `Math.hypot(a, b)` -> `GMath.hypot`, `x | 0` -> `float(int(x))`, `%` on floats -> `fmod`, `+x.toFixed(n)` ->
+   `JS.fixed(x, n)`, `String(n)` and template literals with numbers -> `JS.str(n)`.
+4. **Truthiness and missing keys.** `d.k` that may be undefined -> `d.get("k")`; `if (x)` -> `JS.truthy(x)`;
+   `x || d` -> `JS.or_(x, d)`; `x ?? d` -> `JS.nn(x, d)`; `d.k || 0` -> `JS.num(d, "k")`; `!!d.k` -> `JS.flag(d, "k")`.
+5. **Identity.** GDScript `==`, `Array.has`, `find`, `erase` compare Dictionaries and Arrays by value. For JS `===`,
+   `includes`, `indexOf`, `splice(indexOf(x), 1)` on objects use `JS.same`, `JS.has`, `JS.idx`, `JS.remove`.
+6. **Sorting** is stable in JS and not in GDScript: `arr.sort(cmp)` -> `JS.sort(arr, cmp)` (cmp returns a number).
+7. **Order.** Dictionaries keep insertion order like JS objects, except that JS puts integer-like keys first,
+   ascending. Watch objects keyed by numbers or ids. `Set` -> Dictionary of `true`; `Map` -> Dictionary.
+8. **RNG.** `makeRng(hashSeed(a, b))` -> `Rng.new(GMath.hash_seed([a, b]))`; `r()` -> `r.next()`, `r.range` ->
+   `r.range_`, `r.int` -> `r.int_`, `r.sign()`, `r.pick`, `r.weighted`. Every draw in the same order.
+9. **Hooks** (`godot/sim/sinks.gd`): `G.fx`, `G.audio`, `G.ui`, `G.view`, `G.worldView` keep the JS method names
+   (`G.audio.playAt(...)`, `G.ui.toast(...)`); add a missing method to the sink rather than dropping the call.
+   `G.fx.rng()` -> `G.fx.rng.next()`. Keep every `G.fx.rng` draw and every `fx.ember / sparks / puff / burst` call,
+   in order: they draw from the effects stream, which the rules also read. `G.ui.hintShown` is a Dictionary set.
+   `if (G.audio.x)` -> `G.audio.has_method("x")`.
+10. **Functions on G** (`G.damageEnemy`, `G.hurtPlayer`, `G.spawnNear`, `G.startStand`, `G.onSnuffed`, `G.onDawn`,
+    `G.computeAllStats`...) are Callables: `G.damageEnemy(e, a)` -> `G.damageEnemy.call(e, a)`. Functions stored
+    in data (ability definitions) are Callables too.
+11. **Other files.** Call other modules by their stub names even while they are stubs. Never edit a file outside
+    your group. If a stub's name or arity looks wrong, report it instead.
+
 ## Open decisions (for the user, later)
 
 - Co-op connection for testers: Steam lobbies, which need a Steam app ID, or a relay or direct IP until then.

@@ -25,7 +25,22 @@ export function serialize(v, seen = new Set()) {
 }
 const fnv = (arr) => { let h = 2166136261; for (let i = 0; i < arr.length; i++) { h ^= arr[i]; h = Math.imul(h, 16777619); } return h >>> 0; };
 
+// full runs: the balance bot (probe/tests/bot.js) in the headless web sim (sim.mjs, proven against Chromium by
+// browser_check.mjs); every QA call it makes + a rules-state snapshot every second -> tests/traces/run_<cls>_<seed>.json
+const RUNS = { classes: ['lamplighter', 'keeper', 'arcwright', 'tinkerer'], seeds: [3], maxT: 300, every: 10 };
+async function runSuite() {
+  const { runBot } = await import('./sim.mjs');
+  for (const seed of RUNS.seeds) for (const cls of RUNS.classes) {
+    const r = await runBot({ seed, cls, maxT: RUNS.maxT, record: { every: RUNS.every } });
+    const file = path.join(outDir, `run_${cls}_${seed}.json`);
+    writeFileSync(file, JSON.stringify({ seed, cls, maxT: RUNS.maxT, end: r.end, calls: r.calls, snaps: r.snaps }));
+    console.log(`trace run ${cls} seed ${seed}: ${r.calls.length} calls, ${r.snaps.length} snapshots, end ${r.end.end} -> ${path.relative(root, file)}`);
+  }
+  return [];
+}
+
 const SUITES = {
+  run: runSuite,
   // light field: random light layouts and beams over real districts; the scenario is written out so Godot rebuilds it
   async light() {
     const { DATA } = await web('core/data.js');
@@ -87,6 +102,7 @@ const SUITES = {
 const names = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(SUITES);
 for (const name of names) {
   const data = await SUITES[name]();
+  if (name === 'run') continue;   // writes its own files
   const file = path.join(outDir, `${name}.json`);
   writeFileSync(file, JSON.stringify(data));
   console.log(`trace ${name}: ${data.length} cases -> ${path.relative(root, file)}`);

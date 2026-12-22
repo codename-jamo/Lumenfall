@@ -55,12 +55,19 @@ func _cmp(exp: Variant, act: Variant, path: String) -> void:
 			_cmp(exp[i], arr[i], "%s[%d]" % [path, i])
 		return
 	if exp is Dictionary:
+		if act is Object and act != null:   # a ported JS class (Surges): its properties
+			for k in exp:
+				if not (k in act):
+					if exp[k] != null: _err(path + "." + k, "missing property")
+					continue
+				_cmp(exp[k], act.get(k), path + "." + k)
+			return
 		if not (act is Dictionary):
 			_err(path, "want object, got %s" % _short(act))
 			return
 		for k in exp:
 			if not act.has(k):
-				_err(path + "." + k, "missing")
+				if exp[k] != null: _err(path + "." + k, "missing")   # JS null and a missing key read the same
 				continue
 			_cmp(exp[k], act[k], path + "." + k)
 		return
