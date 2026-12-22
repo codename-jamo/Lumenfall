@@ -1,0 +1,2093 @@
+{
+ "VERSION": "v8.9.4-ptr.7",
+ "CHANNEL": "ptr",
+ "DATA": {
+  "light": {
+   "maxShaderLights": 48,
+   "enemyDamageTaken": [
+    1,
+    1,
+    2,
+    1.5
+   ],
+   "blazingBurnDps": 10
+  },
+  "player": {
+   "eyeHeight": 1.62,
+   "moveSpeed": 4.4,
+   "sprintSpeed": 6.8,
+   "accel": 14,
+   "radius": 0.4,
+   "maxOil": 100,
+   "glowMinRadius": 1.5,
+   "glowMaxRadius": 7,
+   "litShare": 0.55,
+   "oilDrainDark": 2.25,
+   "oilDrainCutOff": 1.2,
+   "oilTrickleLit": 1.5,
+   "oilTrickleBlazing": 4,
+   "oilTrickleCapBlazing": 0.75,
+   "gaugeRestAlpha": 0.45,
+   "oilTrickleCap": 0.5,
+   "lowOil": 25,
+   "jumpHeight": 1,
+   "gravity": 22,
+   "jumpClear": 0.45,
+   "hurtShake": 0.35,
+   "invulnAfterHit": 0.6,
+   "interactRange": 2.6
+  },
+  "beam": {
+   "range": 12,
+   "halfAngleDeg": 16,
+   "dps": 28,
+   "heatPerSecond": 0.3,
+   "coolPerSecond": 0.35,
+   "overheatLock": 1.5,
+   "slow": 0.45,
+   "push": 3.2,
+   "critMult": 3,
+   "critPop": 18,
+   "critPopCooldown": 0.6,
+   "burstRadius": 4.5,
+   "burstDamage": 45,
+   "chainDelay": 0.09,
+   "hitStop": 0.045,
+   "hitStopScale": 0.12,
+   "focusPushMin": 0.55,
+   "focusPushMax": 1.7,
+   "killKnock": 7
+  },
+  "district": {
+   "blocks": 6,
+   "blockSize": 19,
+   "streetWidth": 7,
+   "alleyWidth": 3.2,
+   "alleyChance": 0.22,
+   "lampSpacing": 12.6
+  },
+  "chain": {
+   "touchSlack": 0.4,
+   "gutterTime": 20,
+   "houseCutOffScale": 0.55,
+   "cascadeHop": 0.08,
+   "cascadeFlare": 0.6,
+   "cutDipTime": 0.5,
+   "burnoutMurk": 0,
+   "burnoutWeights": {
+    "wisp": 0.6,
+    "gloam": 0.4
+   },
+   "reclaimHalo": 1.35,
+   "beaconLinkRadius": 4.5,
+   "linkNeedsLOS": true,
+   "losCorner": 0.8
+  },
+  "stations": {
+   "refillRate": 12,
+   "hearth": {
+    "ring": 6,
+    "capacity": 150,
+    "endless": true,
+    "rateMul": 2
+   },
+   "house": {
+    "ring": 2.1,
+    "capacity": 100,
+    "recover": 1.67
+   },
+   "beacon": {
+    "ring": 2.6,
+    "capacity": 120,
+    "recover": 2
+   },
+   "minToUse": 1,
+   "gaugeCell": 20,
+   "gaugeRange": 40
+  },
+  "hearth": {
+   "litRadius": 9,
+   "dimRadius": 13,
+   "lowStart": 150,
+   "shrinkPerMin": 0.1,
+   "minScale": 0.55,
+   "spareLampEvery": 40
+  },
+  "lamps": {
+   "startCharges": 3,
+   "maxCharges": 3,
+   "plantDistance": 1.8,
+   "plantCooldown": 0.4,
+   "pickup": {
+    "hold": 1.5,
+    "murkRange": 8
+   },
+   "types": {
+    "lamp": {
+     "name": "Lamp",
+     "litRadius": 5,
+     "dimRadius": 6.2
+    },
+    "hearth": {
+     "name": "Hearth lamp",
+     "litRadius": 5,
+     "dimRadius": 6.2
+    },
+    "long": {
+     "name": "Long lamp",
+     "litRadius": 5.4,
+     "dimRadius": 6.8
+    },
+    "arc": {
+     "name": "Arc lamp",
+     "litRadius": 4.4,
+     "dimRadius": 5.6,
+     "zapRange": 8,
+     "zapDamage": 20,
+     "zapEvery": 1.1
+    },
+    "bell": {
+     "name": "Bell lamp",
+     "litRadius": 3.8,
+     "dimRadius": 5.6,
+     "lureRange": 16,
+     "ringEvery": 2.5
+    },
+    "furnace": {
+     "name": "Furnace lamp",
+     "litRadius": 4,
+     "dimRadius": 5.8,
+     "burnDps": 9
+    },
+    "mirror": {
+     "name": "Mirror post",
+     "litRadius": 2.8,
+     "dimRadius": 4.6,
+     "reflectRange": 10,
+     "reflectTargets": 2,
+     "reflectShare": 0.8
+    },
+    "spring": {
+     "name": "Spring lamp",
+     "litRadius": 4.8,
+     "dimRadius": 6
+    },
+    "tripwire": {
+     "name": "Tripwire post",
+     "litRadius": 3,
+     "dimRadius": 4.4,
+     "wireRange": 10,
+     "stun": 1,
+     "every": 3,
+     "wireWidth": 0.7
+    }
+   }
+  },
+  "streetLamps": {
+   "litRadius": 5.4,
+   "dimRadius": 7,
+   "holdTime": 1,
+   "relightCost": 20,
+   "restoreHold": 0.3,
+   "restoreCost": 5,
+   "emberHop": 0.08
+  },
+  "pickups": {
+   "radius": 1.3,
+   "bob": 0.25
+  },
+  "houses": {
+   "count": [
+    11,
+    12,
+    13
+   ],
+   "holdTime": 1.8,
+   "oilRefill": 50,
+   "lampCharges": 1,
+   "lightLitRadius": 5,
+   "lightDimRadius": 7,
+   "lostExtraEnemies": 1,
+   "discoverRange": 18
+  },
+  "beacon": {
+   "startHold": 1,
+   "standRadius": 11,
+   "litRadiusStart": 3,
+   "litRadiusEnd": 9,
+   "lighthouseLitRadius": 4,
+   "lighthouseLampEvery": 20
+  },
+  "murk": {
+   "spawnMin": 12,
+   "spawnMax": 26,
+   "connectedSlow": 1.8,
+   "snufferHuntRange": 0,
+   "snufferHuntMinCut": 4,
+   "maxSnuffers": 2
+  },
+  "surge": {
+   "warn": 5,
+   "speed": 3.2,
+   "snuffTime": 5,
+   "originMin": 34,
+   "originMax": 48,
+   "targetPool": 4,
+   "cutWeight": 1.5,
+   "hush": 3.5,
+   "flickerEvery": 1.1,
+   "flickerHop": 0.09,
+   "quiet": 20,
+   "dragAfter": 720,
+   "dragEvery": 120,
+   "dragSize": 0.35,
+   "dragFreq": 0.3,
+   "dragMinGap": 35,
+   "dragMax": 6
+  },
+  "watchers": {
+   "share": 0.5,
+   "max": 3,
+   "gap": [
+    3.2,
+    1
+   ],
+   "commit": [
+    11,
+    24
+   ],
+   "scatterTime": 2.2,
+   "speed": 0.7,
+   "cueEvery": 9
+  },
+  "ambience": {
+   "range": 15,
+   "every": 2.6
+  },
+  "enemies": {
+   "wisp": {
+    "hp": 20,
+    "speed": 5.4,
+    "radius": 0.35,
+    "touchDamage": 8,
+    "pack": [
+     1,
+     3
+    ],
+    "touchCooldown": 1.1,
+    "retreatTime": 1,
+    "regenDark": 2,
+    "mass": 0.6,
+    "beamShy": 1,
+    "aggro": 22,
+    "lungeRange": 2.8,
+    "tellTime": 0.35,
+    "lungeSpeed": 11,
+    "lungeTime": 0.3
+   },
+   "gloam": {
+    "hp": 100,
+    "speed": 2.2,
+    "radius": 0.7,
+    "attackDamage": 15,
+    "attackRange": 1.9,
+    "windup": 0.6,
+    "attackCooldown": 1.6,
+    "regenDark": 4,
+    "mass": 2.5,
+    "aggro": 18,
+    "attackReach": 2.6,
+    "attackArcDeg": 110
+   },
+   "snuffer": {
+    "hp": 34,
+    "speed": 2.8,
+    "radius": 0.45,
+    "snuffTimeLamp": 3,
+    "snuffTimeHouse": 4,
+    "seekRange": 60,
+    "keepTarget": 1.5,
+    "regenDark": 2,
+    "mass": 1
+   },
+   "lampEater": {
+    "hp": 2000,
+    "hpPerExtraPlayer": 0.5,
+    "speed": 2,
+    "radius": 1.5,
+    "slamDamage": 22,
+    "slamRange": 4,
+    "windup": 1,
+    "cooldown": 2.4,
+    "drinkRange": 16,
+    "drinkTime": 2,
+    "drinkHeal": 120,
+    "drinkGrow": 0.1,
+    "spawnWispEvery": 5,
+    "mass": 14,
+    "nonBlazingDamage": 0.35,
+    "phase2At": 0.5,
+    "phase2Wisps": 4,
+    "phase2DrinkMult": 0.65,
+    "phase2Speed": 1.15,
+    "lungeRange": 8,
+    "lungeTell": 1.1,
+    "lungeSpeed": 8
+   },
+   "dissolveTime": 0.6,
+   "gutterTime": 3,
+   "gutterSlow": 0.5
+  },
+  "nights": [
+   {
+    "name": "Night 1",
+    "title": "Wick Lane",
+    "brokenLamps": 0.14,
+    "plaza": true,
+    "canal": false,
+    "spawn": {
+     "interval": [
+      5.5,
+      2.8
+     ],
+     "maxAlive": [
+      3,
+      8
+     ],
+     "firstDelay": 14,
+     "weights": [
+      {
+       "wisp": 0.75,
+       "gloam": 0.2,
+       "snuffer": 0.05
+      },
+      {
+       "wisp": 0.5,
+       "gloam": 0.35,
+       "snuffer": 0.15
+      }
+     ]
+    },
+    "surges": {
+     "first": 150,
+     "every": [
+      100,
+      120
+     ],
+     "size": 4,
+     "grow": 2,
+     "weights": {
+      "wisp": 0.6,
+      "gloam": 0.3,
+      "snuffer": 0.1
+     }
+    },
+    "stand": {
+     "duration": 30,
+     "interval": 1.7,
+     "maxAlive": 11,
+     "weights": {
+      "wisp": 0.55,
+      "gloam": 0.35,
+      "snuffer": 0.1
+     }
+    },
+    "snuffers": {
+     "from": 180,
+     "ramp": 300,
+     "max": 1
+    },
+    "boss": false
+   },
+   {
+    "name": "Night 2",
+    "title": "Cinder Row",
+    "brokenLamps": 0.2,
+    "plaza": true,
+    "canal": true,
+    "spawn": {
+     "interval": [
+      4.5,
+      2.2
+     ],
+     "maxAlive": [
+      5,
+      11
+     ],
+     "firstDelay": 8,
+     "weights": [
+      {
+       "wisp": 0.6,
+       "gloam": 0.3,
+       "snuffer": 0.1
+      },
+      {
+       "wisp": 0.42,
+       "gloam": 0.38,
+       "snuffer": 0.2
+      }
+     ]
+    },
+    "surges": {
+     "first": 100,
+     "every": [
+      95,
+      115
+     ],
+     "size": 7,
+     "grow": 2,
+     "weights": {
+      "wisp": 0.5,
+      "gloam": 0.35,
+      "snuffer": 0.15
+     }
+    },
+    "stand": {
+     "duration": 32,
+     "interval": 1.35,
+     "maxAlive": 14,
+     "weights": {
+      "wisp": 0.45,
+      "gloam": 0.4,
+      "snuffer": 0.15
+     }
+    },
+    "snuffers": {
+     "from": 90,
+     "ramp": 240,
+     "max": 2
+    },
+    "boss": false
+   },
+   {
+    "name": "Night 3",
+    "title": "The Harbour Light",
+    "brokenLamps": 0.2,
+    "plaza": false,
+    "canal": true,
+    "harbour": true,
+    "spawn": {
+     "interval": [
+      4,
+      2
+     ],
+     "maxAlive": [
+      6,
+      12
+     ],
+     "firstDelay": 6,
+     "weights": [
+      {
+       "wisp": 0.55,
+       "gloam": 0.3,
+       "snuffer": 0.15
+      },
+      {
+       "wisp": 0.4,
+       "gloam": 0.38,
+       "snuffer": 0.22
+      }
+     ]
+    },
+    "surges": {
+     "first": 90,
+     "every": [
+      90,
+      110
+     ],
+     "size": 8,
+     "grow": 3,
+     "weights": {
+      "wisp": 0.5,
+      "gloam": 0.35,
+      "snuffer": 0.15
+     }
+    },
+    "stand": {
+     "duration": 30,
+     "interval": 1.2,
+     "maxAlive": 15,
+     "weights": {
+      "wisp": 0.45,
+      "gloam": 0.4,
+      "snuffer": 0.15
+     }
+    },
+    "snuffers": {
+     "from": 60,
+     "ramp": 200,
+     "max": 2
+    },
+    "boss": true,
+    "bossAdds": {
+     "interval": 5.5,
+     "maxAlive": 4,
+     "weights": {
+      "wisp": 0.7,
+      "gloam": 0.3,
+      "snuffer": 0
+     }
+    }
+   }
+  ],
+  "dawn": {
+   "choices": 2,
+   "thirdChoiceAtSavedShare": 0.4,
+   "fourthChoiceAtSavedShare": 0.8,
+   "allSavedGuaranteesRare": true,
+   "rareWeightBase": 0.35,
+   "rareWeightPerSavedShare": 1.4
+  },
+  "coop": {
+   "maxPlayers": 4,
+   "scalePerExtraPlayer": 0.7,
+   "soloScale": 0.85,
+   "hpPerExtraPlayer": 0.1,
+   "downTime": 30,
+   "downGlow": 2.2,
+   "downCrawl": 0.3,
+   "reviveHold": 2,
+   "reviveRange": 2.6,
+   "reviveCost": 20,
+   "reviveOil": 35,
+   "reviveInLight": 12,
+   "colors": [
+    "#ffcf7a",
+    "#7ad8ff",
+    "#ff94b8",
+    "#a6ef8a"
+   ],
+   "names": [
+    "Lamplighter 1",
+    "Lamplighter 2",
+    "Lamplighter 3",
+    "Lamplighter 4"
+   ],
+   "spawn": [
+    [
+     1.5,
+     4.2
+    ],
+    [
+     -1.5,
+     4.2
+    ],
+    [
+     3.2,
+     5.6
+    ],
+    [
+     -3.2,
+     5.6
+    ]
+   ],
+   "snapshotHz": 20,
+   "inputHz": 20,
+   "interpDelay": 0.1,
+   "fullStateEvery": 1,
+   "maxClientSpeed": 1.6,
+   "idPrefix": "lamplighters-ptr-",
+   "codeLength": 5,
+   "codeAlphabet": "CDFGHJKMNPQRTVWXY",
+   "joinTimeout": 15,
+   "silentDrop": 12,
+   "captions": [
+    "CO-OP — you each carry your own lamps (tinted your colour). The chain is shared.",
+    "BLAZING: a lantern’s bright core over a lamp’s, or two placed lights’ cores; two lanterns alone don’t count. Embers from new ground fill ONE shared bar: everyone gets cards. Tab shows the team.",
+    "At 0 oil you GUTTER: a teammate holds E on you (it costs them 20 oil), or lie in connected Lit light. 30 s, then you are out until dawn."
+   ]
+  },
+  "classes": {
+   "keeper": {
+    "name": "Keeper",
+    "role": "the medic",
+    "color": "#ff9f6b",
+    "start": "oil_flask",
+    "lamp": "hearth",
+    "alt": "bell",
+    "bonus": {
+     "add": {
+      "maxOil": 30
+     }
+    },
+    "blurb": "Oil tank 130 instead of 100. Starts with Oil Flask. Plants Hearth Lamps (their light refills you to 60%)."
+   },
+   "lamplighter": {
+    "name": "Lamplighter",
+    "role": "the builder",
+    "color": "#ffd76b",
+    "start": "flare",
+    "lamp": "long",
+    "alt": "furnace",
+    "bonus": {
+     "add": {
+      "maxLamps": 1
+     },
+     "mul": {
+      "relightSpeed": 1.25
+     }
+    },
+    "blurb": "+1 lamp charge, relights 25% faster. Starts with Flare. Plants Long Lamps (bigger ring, link from further)."
+   },
+   "arcwright": {
+    "name": "Arc-wright",
+    "role": "the fighter",
+    "color": "#8fd8ff",
+    "start": "flash",
+    "lamp": "arc",
+    "alt": "mirror",
+    "bonus": {
+     "mul": {
+      "beamDps": 1.2
+     }
+    },
+    "blurb": "Beam +20% damage. Starts with Flash. Plants Arc Lamps (zap Murk, smaller ring)."
+   },
+   "tinkerer": {
+    "name": "Tinkerer",
+    "role": "the fixer",
+    "color": "#d9603b",
+    "start": "snap_trap",
+    "lamp": "spring",
+    "alt": "tripwire",
+    "bonus": {
+     "set": {
+      "relitCost": 10,
+      "relitSpeed": 1.4,
+      "restoreCost": 0,
+      "pickupHold": 0.6,
+      "pickupMurk": 4
+     }
+    },
+    "blurb": "Cheap repairs: relighting a lamp lit earlier tonight costs 10 oil and is 40% faster; embers restore free; picks up its lamps fast. Starts with Snap Trap. Plants Spring Lamps (a steam puff shoves Murk out)."
+   }
+  },
+  "classOrder": [
+   "keeper",
+   "lamplighter",
+   "arcwright",
+   "tinkerer"
+  ],
+  "defaultClass": "lamplighter",
+  "abilities": {
+   "aimRange": 12,
+   "globalCd": 0.4,
+   "flareLit": 3.5,
+   "flareDim": 6,
+   "flaskRange": 6,
+   "flaskCone": 0.6,
+   "mendRange": 10,
+   "mendCone": 25,
+   "sanctRadius": 3.2,
+   "sanctRate": 14,
+   "sanctTime": 20,
+   "sanctTimeL3": 30,
+   "bellPullSpeed": 3.2,
+   "bellStun": 1.6,
+   "flashPush": 9,
+   "overTime": 5,
+   "shutBonus": 2,
+   "shutBonusTime": 1.5,
+   "lifelineRadius": 4,
+   "lifelineCap": 0.75,
+   "wardWindow": 20,
+   "trapRange": 10,
+   "trapReach": 0.55,
+   "trapLife": 90,
+   "trapCapTotal": 4,
+   "trapBlazing": 1.5,
+   "trapGloam": 0.5,
+   "spliceCone": 25,
+   "spliceShock": 20,
+   "spliceShockEvery": 2,
+   "wireReach": 0.7,
+   "decoyRange": 12,
+   "decoySnuffers": 20,
+   "decoySurge": 25,
+   "decoyRadius": 5,
+   "decoyPin": 2,
+   "pickupRefund": 0.5,
+   "snuffSlowCap": 2.5
+  },
+  "bar": {
+   "embers": {
+    "street": 1,
+    "house": 3,
+    "beaconStep": 1
+   },
+   "need": 9,
+   "grow": 2.5,
+   "perPlayer": 0.25,
+   "drift": [
+    2,
+    5
+   ],
+   "driftTime": 1.4,
+   "grabRadius": 1.25,
+   "magnet": 4,
+   "life": 0,
+   "dealSize": 3,
+   "maxPending": 2,
+   "soloPause": true,
+   "soloPauseTime": 1e+308,
+   "ownedWeight": 3,
+   "rareWeight": 0.6
+  },
+  "cards": [
+   {
+    "id": "oil_flask",
+    "cls": "keeper",
+    "kind": "ability",
+    "tag": "you",
+    "who": "team",
+    "name": "Oil Flask",
+    "start": true,
+    "text": "Pour oil into the teammate you look at (up to {flaskRange} m away); it costs you half of what they get. Solo: a flask you drink, refilled at stations.",
+    "L": {
+     "amount": [
+      25,
+      35,
+      45
+     ],
+     "cd": [
+      30,
+      25,
+      20
+     ]
+    },
+    "twist": "Level 3: also splashes half as much on every other teammate within 4 m of them.",
+    "say": {
+     "amount": "Oil per flask {n}"
+    }
+   },
+   {
+    "id": "mend",
+    "cls": "keeper",
+    "kind": "ability",
+    "tag": "team",
+    "name": "Mend",
+    "text": "Aim at a cut-off light within {mendRange} m: it burns longer before it goes out. Or aim at a dim-only lamp to restore it for free.",
+    "L": {
+     "extra": [
+      10,
+      15,
+      20
+     ],
+     "cd": [
+      25,
+      22,
+      18
+     ]
+    },
+    "twist": "Level 3: also mends every cut-off light within 6 m of it.",
+    "say": {
+     "extra": "Cut-off light burns longer {+s}"
+    }
+   },
+   {
+    "id": "sanctuary",
+    "cls": "keeper",
+    "kind": "ability",
+    "tag": "team",
+    "name": "Sanctuary",
+    "text": "Set down a refill ring for {sanctTime} s. It costs you some oil but holds more. Teammates standing in it refill (solo: you do).",
+    "L": {
+     "pool": [
+      40,
+      55,
+      70
+     ],
+     "cost": [
+      16,
+      22,
+      28
+     ],
+     "cd": [
+      45,
+      40,
+      35
+     ]
+    },
+    "twist": "Level 3: the ring lasts {sanctTimeL3} s.",
+    "say": {
+     "pool": "Ring holds {oil}",
+     "cost": "Costs you {oil}"
+    }
+   },
+   {
+    "id": "lifeline",
+    "cls": "keeper",
+    "kind": "passive",
+    "tag": "you",
+    "who": "team",
+    "name": "Lifeline",
+    "text": "Teammates within {lifelineRadius} m of you refill from your light, up to {%lifelineCap} of their oil. Solo: connected Lit light refills you past half.",
+    "L": {
+     "rate": [
+      1.5,
+      2.5,
+      3.5
+     ],
+     "soloCap": [
+      0.6,
+      0.7,
+      0.8
+     ]
+    },
+    "say": {
+     "rate": "Teammates refill {oil/s}",
+     "soloCap": "Solo: light refills you to {%}"
+    }
+   },
+   {
+    "id": "wellspring",
+    "cls": "keeper",
+    "kind": "passive",
+    "tag": "team",
+    "name": "Wellspring",
+    "text": "Every anchored house’s refill station (and the beacon’s) holds more oil and refills its reservoir faster. (The Hearth never runs dry.)",
+    "L": {
+     "hold": [
+      1.3,
+      1.6,
+      1.9
+     ],
+     "recover": [
+      1.5,
+      2,
+      2.5
+     ]
+    },
+    "say": {
+     "hold": "Station reservoir size {+%}",
+     "recover": "Reservoir refill speed {+%}"
+    }
+   },
+   {
+    "id": "ember_oil",
+    "cls": "keeper",
+    "kind": "passive",
+    "tag": "you",
+    "name": "Ember Oil",
+    "text": "Each ember you grab also gives you oil.",
+    "L": {
+     "oil": [
+      5,
+      8,
+      12
+     ]
+    },
+    "say": {
+     "oil": "Oil per ember {+n}"
+    }
+   },
+   {
+    "id": "second_wind",
+    "cls": "keeper",
+    "kind": "passive",
+    "tag": "you",
+    "name": "Second Wind",
+    "rare": true,
+    "text": "Solo: once a night, when your oil hits 0 you get back up. Co-op: reviving a teammate costs you less oil.",
+    "L": {
+     "oil": [
+      35,
+      50,
+      70
+     ],
+     "revive": [
+      0.5,
+      0.35,
+      0.2
+     ]
+    },
+    "twist": "Level 3: in co-op you also get the once-a-night save.",
+    "say": {
+     "oil": "Get back up with {oil}",
+     "revive": "Co-op revive cost {-%}"
+    }
+   },
+   {
+    "id": "household",
+    "cls": "keeper",
+    "kind": "passive",
+    "tag": "team",
+    "name": "Household Lamps",
+    "text": "Saved houses light a bigger patch of street, and every house saved gives every player extra lamp charges.",
+    "L": {
+     "radius": [
+      1.2,
+      1.4,
+      1.6
+     ],
+     "lamps": [
+      1,
+      1,
+      2
+     ]
+    },
+    "say": {
+     "radius": "Saved-house light {+%}",
+     "lamps": "Lamps per house, each player {+n}"
+    }
+   },
+   {
+    "id": "hearth_lamp",
+    "cls": "keeper",
+    "kind": "lamp",
+    "tag": "you",
+    "name": "Hearth Lamp",
+    "base": true,
+    "lamp": "hearth",
+    "text": "Standing in the Lit light of your own lamps refills your oil past the usual half. Refills only you.",
+    "L": {
+     "cap": [
+      0.6,
+      0.7,
+      0.8
+     ],
+     "rate": [
+      1.5,
+      2.2,
+      3
+     ]
+    },
+    "say": {
+     "cap": "Refills you up to {%}",
+     "rate": "Refill speed {oil/s}"
+    }
+   },
+   {
+    "id": "bell_lamp",
+    "cls": "keeper",
+    "kind": "lamp",
+    "tag": "you",
+    "name": "Bell Lamp",
+    "lamp": "bell",
+    "rare": true,
+    "text": "A lamp that rings every {lamps.types.bell.ringEvery} s and pulls nearby Murk into its light.",
+    "L": {
+     "range": [
+      16,
+      20,
+      24
+     ]
+    },
+    "twist": "Level 3: Murk inside its ring move at half speed.",
+    "say": {
+     "range": "Pulls Murk from {m}"
+    }
+   },
+   {
+    "id": "flare",
+    "cls": "lamplighter",
+    "kind": "ability",
+    "tag": "team",
+    "name": "Flare",
+    "start": true,
+    "text": "Throw a flare (up to {aimRange} m): a patch of Lit light that links the chain like a lamp until it burns out.",
+    "L": {
+     "time": [
+      8,
+      10,
+      12
+     ],
+     "cd": [
+      35,
+      30,
+      25
+     ]
+    },
+    "say": {
+     "time": "Flare burns {s}"
+    }
+   },
+   {
+    "id": "bridge_lamp",
+    "cls": "lamplighter",
+    "kind": "ability",
+    "tag": "you",
+    "name": "Bridge Lamp",
+    "text": "Throw one of your lamps far out instead of planting it. A thrown lamp links from further than a planted one. Uses a lamp charge.",
+    "L": {
+     "range": [
+      12,
+      16,
+      20
+     ],
+     "link": [
+      2,
+      3,
+      4
+     ],
+     "cd": [
+      8,
+      7,
+      6
+     ]
+    },
+    "say": {
+     "range": "Throw distance {m}",
+     "link": "Thrown lamp links further {+m}"
+    }
+   },
+   {
+    "id": "bell",
+    "cls": "lamplighter",
+    "kind": "ability",
+    "tag": "team",
+    "name": "Bell",
+    "text": "Ring a bell where you aim: Murk nearby are pulled toward it.",
+    "L": {
+     "radius": [
+      15,
+      18,
+      20
+     ],
+     "time": [
+      4,
+      5,
+      5
+     ],
+     "cd": [
+      30,
+      26,
+      22
+     ]
+    },
+    "twist": "Level 3: Murk pulled into Lit light are stunned.",
+    "say": {
+     "radius": "Pulls Murk within {m}",
+     "time": "Pull lasts {s}"
+    }
+   },
+   {
+    "id": "long_thread",
+    "cls": "lamplighter",
+    "kind": "passive",
+    "tag": "team",
+    "name": "Long Thread",
+    "text": "Every light (lamps, street lamps, houses, anyone’s) links to the chain from further away.",
+    "L": {
+     "link": [
+      1,
+      2,
+      3
+     ]
+    },
+    "twist": "Level 3: each lamp survives one Snuffer per night.",
+    "say": {
+     "link": "Link reach {+m}"
+    }
+   },
+   {
+    "id": "ember_keeper",
+    "cls": "lamplighter",
+    "kind": "passive",
+    "tag": "team",
+    "name": "Ember Keeper",
+    "text": "Cut-off lights burn longer before they go out (normally {chain.gutterTime} s).",
+    "L": {
+     "extra": [
+      10,
+      20,
+      30
+     ]
+    },
+    "twist": "Level 3: relinked embers come back full, not dim.",
+    "say": {
+     "extra": "Cut-off lights last {+s}"
+    }
+   },
+   {
+    "id": "loopwright",
+    "cls": "lamplighter",
+    "kind": "passive",
+    "tag": "team",
+    "name": "Loopwright",
+    "rare": true,
+    "text": "Closing a loop in the chain sends a pulse along it that burns Murk on it.",
+    "L": {
+     "dmg": [
+      30,
+      50,
+      70
+     ]
+    },
+    "twist": "Level 3: surges can’t snuff lamps in a loop.",
+    "say": {
+     "dmg": "Pulse damage {n}"
+    }
+   },
+   {
+    "id": "lamp_crate",
+    "cls": "lamplighter",
+    "kind": "passive",
+    "tag": "you",
+    "name": "Lamp Crate",
+    "text": "You carry more lamp charges every night.",
+    "L": {
+     "lamps": [
+      1,
+      2,
+      3
+     ]
+    },
+    "say": {
+     "lamps": "Your lamp charges {+n}"
+    }
+   },
+   {
+    "id": "tithe_wick",
+    "cls": "lamplighter",
+    "kind": "passive",
+    "tag": "you",
+    "name": "Tithe Wick",
+    "text": "Relighting a street lamp costs you less oil (normally {streetLamps.relightCost}) and takes less time.",
+    "L": {
+     "cost": [
+      15,
+      10,
+      5
+     ],
+     "speed": [
+      1.25,
+      1.5,
+      1.75
+     ]
+    },
+    "say": {
+     "cost": "Relight cost {oil}",
+     "speed": "Relight speed {+%}"
+    }
+   },
+   {
+    "id": "long_lamp",
+    "cls": "lamplighter",
+    "kind": "lamp",
+    "tag": "you",
+    "name": "Long Lamp",
+    "base": true,
+    "lamp": "long",
+    "text": "Your lamps have a bigger ring and link to the chain from further away.",
+    "L": {
+     "ring": [
+      1,
+      1.1,
+      1.2
+     ],
+     "link": [
+      1,
+      1.5,
+      2
+     ]
+    },
+    "say": {
+     "ring": "Lamp ring size {+%}",
+     "link": "Lamp links further {+m}"
+    }
+   },
+   {
+    "id": "furnace_lamp",
+    "cls": "lamplighter",
+    "kind": "lamp",
+    "tag": "you",
+    "name": "Furnace Lamp",
+    "lamp": "furnace",
+    "rare": true,
+    "text": "A lamp whose Lit ring sets the ground on fire: Murk standing in it burn.",
+    "L": {
+     "dps": [
+      9,
+      13,
+      18
+     ]
+    },
+    "twist": "Level 3: its Dim edge burns too (half damage).",
+    "say": {
+     "dps": "Burn damage {ps}"
+    }
+   },
+   {
+    "id": "flash",
+    "cls": "arcwright",
+    "kind": "ability",
+    "tag": "you",
+    "name": "Flash",
+    "start": true,
+    "text": "A burst of light around you: Murk in it are knocked back and burned; watchers at the edge scatter.",
+    "L": {
+     "radius": [
+      5,
+      6,
+      7
+     ],
+     "dmg": [
+      30,
+      45,
+      60
+     ],
+     "cd": [
+      20,
+      17,
+      14
+     ]
+    },
+    "say": {
+     "radius": "Burst size {m}",
+     "dmg": "Burst damage {n}"
+    }
+   },
+   {
+    "id": "overcharge",
+    "cls": "arcwright",
+    "kind": "ability",
+    "tag": "you",
+    "name": "Overcharge",
+    "text": "For {overTime} s your beam never overheats and hits harder.",
+    "L": {
+     "mult": [
+      1.5,
+      1.75,
+      2
+     ],
+     "cd": [
+      40,
+      35,
+      30
+     ]
+    },
+    "say": {
+     "mult": "Beam damage {x}"
+    }
+   },
+   {
+    "id": "shutter",
+    "cls": "arcwright",
+    "kind": "ability",
+    "tag": "you",
+    "name": "Shutter",
+    "text": "Close your lantern: no oil drain, Murk lose track of you, and your next beam does ×{shutBonus} damage. Press again to open it.",
+    "L": {
+     "time": [
+      4,
+      5,
+      6
+     ],
+     "cd": [
+      30,
+      30,
+      30
+     ]
+    },
+    "say": {
+     "time": "Lantern stays closed {s}"
+    }
+   },
+   {
+    "id": "searing",
+    "cls": "arcwright",
+    "kind": "passive",
+    "tag": "you",
+    "name": "Searing Mantle",
+    "text": "Your beam does more damage and reaches further.",
+    "L": {
+     "dmg": [
+      1.25,
+      1.5,
+      1.75
+     ],
+     "range": [
+      1.15,
+      1.3,
+      1.45
+     ]
+    },
+    "say": {
+     "dmg": "Beam damage {+%}",
+     "range": "Beam reach {+%}"
+    }
+   },
+   {
+    "id": "cold_brass",
+    "cls": "arcwright",
+    "kind": "passive",
+    "tag": "you",
+    "name": "Cold Brass",
+    "text": "You can keep your beam on longer before it overheats.",
+    "L": {
+     "longer": [
+      1.3,
+      1.6,
+      1.9
+     ]
+    },
+    "twist": "Level 3: overheating sets off a free Flash.",
+    "say": {
+     "longer": "Beam time before overheat {+%}"
+    }
+   },
+   {
+    "id": "chain_flash",
+    "cls": "arcwright",
+    "kind": "passive",
+    "tag": "you",
+    "name": "Chain Flash",
+    "rare": true,
+    "text": "Murk you kill in Blazing light burst; your bursts are bigger and hit harder.",
+    "L": {
+     "size": [
+      1.25,
+      1.5,
+      1.75
+     ]
+    },
+    "twist": "Level 3: each burst sets off one more.",
+    "say": {
+     "size": "Burst size and damage {+%}"
+    }
+   },
+   {
+    "id": "ward_coils",
+    "cls": "arcwright",
+    "kind": "passive",
+    "tag": "team",
+    "name": "Ward Coils",
+    "text": "Any lamp you have beamed in the last {wardWindow} s shocks Snuffers trying to put it out.",
+    "L": {
+     "dps": [
+      15,
+      25,
+      35
+     ]
+    },
+    "twist": "Level 3: surge Murk that snuff at them are shocked too.",
+    "say": {
+     "dps": "Shock damage {ps}"
+    }
+   },
+   {
+    "id": "hunters_eye",
+    "cls": "arcwright",
+    "kind": "passive",
+    "tag": "team",
+    "name": "Hunter’s Eye",
+    "text": "Snuffers show on every player’s minimap. Level 2: watchers do too.",
+    "L": {
+     "level": [
+      1,
+      2,
+      3
+     ]
+    },
+    "twist": "Level 3: Snuffers are outlined through buildings.",
+    "say": {
+     "level": [
+      "Snuffers on the map",
+      "Snuffers + watchers on the map",
+      "Snuffers + watchers on the map"
+     ]
+    }
+   },
+   {
+    "id": "arc_lamp",
+    "cls": "arcwright",
+    "kind": "lamp",
+    "tag": "you",
+    "name": "Arc Lamp",
+    "base": true,
+    "lamp": "arc",
+    "text": "Your lamps zap the nearest Murk on their own.",
+    "L": {
+     "dmg": [
+      20,
+      26,
+      32
+     ],
+     "every": [
+      1.1,
+      0.9,
+      0.75
+     ],
+     "range": [
+      8,
+      9,
+      10
+     ]
+    },
+    "twist": "Level 3: each zap jumps to a second Murk.",
+    "say": {
+     "dmg": "Zap damage {n}",
+     "every": "Zaps every {s}",
+     "range": "Zap reach {m}"
+    }
+   },
+   {
+    "id": "mirror_lamp",
+    "cls": "arcwright",
+    "kind": "lamp",
+    "tag": "you",
+    "name": "Mirror Post",
+    "lamp": "mirror",
+    "rare": true,
+    "text": "A post you beam: your beam splits from it onto Murk within {lamps.types.mirror.reflectRange} m.",
+    "L": {
+     "targets": [
+      2,
+      3,
+      4
+     ]
+    },
+    "say": {
+     "targets": "Murk hit at once {n}"
+    }
+   },
+   {
+    "id": "snap_trap",
+    "cls": "tinkerer",
+    "kind": "ability",
+    "tag": "you",
+    "name": "Snap Trap",
+    "start": true,
+    "text": "Throw a trap (up to {trapRange} m). The first Murk to step on it is pinned and hurt. Works only in connected Lit light; Blazing pins ×{trapBlazing} longer, Gloams half as long. Lasts {trapLife} s.",
+    "L": {
+     "pin": [
+      2,
+      2.5,
+      3
+     ],
+     "dmg": [
+      25,
+      40,
+      55
+     ],
+     "max": [
+      2,
+      3,
+      3
+     ],
+     "cd": [
+      14,
+      12,
+      10
+     ]
+    },
+    "twist": "Level 3: a Murk killed while pinned bursts like a Blazing kill.",
+    "say": {
+     "pin": "Pins for {s}",
+     "dmg": "Damage {n}",
+     "max": "Your traps out at once {n}"
+    }
+   },
+   {
+    "id": "splice",
+    "cls": "tinkerer",
+    "kind": "ability",
+    "tag": "team",
+    "name": "Splice",
+    "text": "Aim at a cut-off light: a brass wire from the nearest connected light reconnects it for a while. The wire gives no light.",
+    "L": {
+     "range": [
+      18,
+      22,
+      26
+     ],
+     "time": [
+      15,
+      20,
+      25
+     ],
+     "cd": [
+      30,
+      25,
+      20
+     ]
+    },
+    "twist": "Level 3: the wire shocks Murk that cross it ({spliceShock} damage).",
+    "say": {
+     "range": "Reach {m}",
+     "time": "Wire lasts {s}"
+    }
+   },
+   {
+    "id": "decoy_lamp",
+    "cls": "tinkerer",
+    "kind": "ability",
+    "tag": "team",
+    "name": "Decoy Lamp",
+    "text": "Throw a clockwork fake lamp. Snuffers within {decoySnuffers} m, and surges headed within {decoySurge} m, go for it first. Once snuffed it bursts ({decoyRadius} m).",
+    "L": {
+     "holds": [
+      4,
+      6,
+      8
+     ],
+     "dmg": [
+      40,
+      60,
+      80
+     ],
+     "cd": [
+      40,
+      35,
+      30
+     ]
+    },
+    "twist": "Level 3: the burst also pins everything it hits for {decoyPin} s.",
+    "say": {
+     "holds": "Holds out while snuffed {s}",
+     "dmg": "Burst damage {n}"
+    }
+   },
+   {
+    "id": "brass_collars",
+    "cls": "tinkerer",
+    "kind": "passive",
+    "tag": "team",
+    "name": "Brass Collars",
+    "text": "Murk take longer to snuff every lamp (all snuff slowdowns together stop at ×{snuffSlowCap}).",
+    "L": {
+     "slow": [
+      1.3,
+      1.6,
+      2
+     ]
+    },
+    "twist": "Level 3: houses too.",
+    "say": {
+     "slow": "Time to snuff a lamp {x}"
+    }
+   },
+   {
+    "id": "barbed_jaws",
+    "cls": "tinkerer",
+    "kind": "passive",
+    "tag": "team",
+    "name": "Barbed Jaws",
+    "text": "Pinned, tripped or stunned Murk take more damage from everyone.",
+    "L": {
+     "bonus": [
+      1.3,
+      1.5,
+      1.7
+     ]
+    },
+    "twist": "Level 3: pins last twice as long on Snuffers.",
+    "say": {
+     "bonus": "Extra damage {+%}"
+    }
+   },
+   {
+    "id": "linesman",
+    "cls": "tinkerer",
+    "kind": "passive",
+    "tag": "team",
+    "name": "Linesman’s Map",
+    "text": "Cut-off lamps show their burn-out timer on everyone’s map, and surges are announced earlier.",
+    "L": {
+     "warn": [
+      2,
+      3,
+      4
+     ]
+    },
+    "twist": "Level 3: the Snuffers’ next target is marked on the map.",
+    "say": {
+     "warn": "Surge warning earlier {+s}"
+    }
+   },
+   {
+    "id": "spare_springs",
+    "cls": "tinkerer",
+    "kind": "passive",
+    "tag": "you",
+    "name": "Spare Springs",
+    "text": "You can have more traps out at once, and your Snap Trap and Decoy Lamp recharge faster.",
+    "L": {
+     "traps": [
+      1,
+      1,
+      2
+     ],
+     "cdcut": [
+      0.85,
+      0.75,
+      0.65
+     ]
+    },
+    "say": {
+     "traps": "Extra traps out {+n}",
+     "cdcut": "Trap and decoy cooldown {-%}"
+    }
+   },
+   {
+    "id": "salvage",
+    "cls": "tinkerer",
+    "kind": "passive",
+    "tag": "you",
+    "name": "Salvage",
+    "rare": true,
+    "text": "A lamp of yours that burns out comes straight back to you, and picking up your own lamp gives you oil.",
+    "L": {
+     "oil": [
+      10,
+      15,
+      20
+     ]
+    },
+    "twist": "Level 3: a lamp you pick up leaves a free Snap Trap where it stood.",
+    "say": {
+     "oil": "Oil per pickup {+n}"
+    }
+   },
+   {
+    "id": "spring_lamp",
+    "cls": "tinkerer",
+    "kind": "lamp",
+    "tag": "you",
+    "name": "Spring Lamp",
+    "base": true,
+    "lamp": "spring",
+    "text": "When Murk step into your lamp’s Lit ring, a steam puff shoves them back out. No damage.",
+    "L": {
+     "push": [
+      4,
+      5,
+      6
+     ],
+     "puff": [
+      4,
+      3.2,
+      2.5
+     ]
+    },
+    "twist": "Level 3: a Snuffer it puffs loses its snuff progress.",
+    "say": {
+     "push": "Shoves them {m}",
+     "puff": "Puffs every {s}"
+    }
+   },
+   {
+    "id": "tripwire_lamp",
+    "cls": "tinkerer",
+    "kind": "lamp",
+    "tag": "you",
+    "name": "Tripwire Post",
+    "lamp": "tripwire",
+    "rare": true,
+    "text": "A small post with a wire to your nearest lamp within {lamps.types.tripwire.wireRange} m: Murk that cross it are stunned for {lamps.types.tripwire.stun} s and hurt.",
+    "L": {
+     "dmg": [
+      20,
+      30,
+      40
+     ]
+    },
+    "twist": "Level 3: the wire links the chain like light.",
+    "say": {
+     "dmg": "Wire damage {n}"
+    }
+   },
+   {
+    "id": "wide_glass",
+    "cls": "any",
+    "kind": "passive",
+    "tag": "you",
+    "name": "Wide Glass",
+    "text": "The ring of light around you is bigger, at the same oil.",
+    "L": {
+     "ring": [
+      1.15,
+      1.3,
+      1.45
+     ]
+    },
+    "say": {
+     "ring": "Your ring size {+%}"
+    }
+   },
+   {
+    "id": "fleet_boots",
+    "cls": "any",
+    "kind": "passive",
+    "tag": "you",
+    "name": "Fleet Boots",
+    "text": "You sprint faster.",
+    "L": {
+     "sprint": [
+      1.1,
+      1.2,
+      1.3
+     ]
+    },
+    "say": {
+     "sprint": "Your sprint speed {+%}"
+    }
+   },
+   {
+    "id": "oilskin",
+    "cls": "any",
+    "kind": "passive",
+    "tag": "you",
+    "name": "Oilskin Tank",
+    "text": "Your lantern holds more oil, and your ring grows with it.",
+    "L": {
+     "oilmax": [
+      10,
+      20,
+      30
+     ]
+    },
+    "say": {
+     "oilmax": "Your max oil {+n}"
+    }
+   },
+   {
+    "id": "wide_lens",
+    "cls": "any",
+    "kind": "passive",
+    "tag": "you",
+    "name": "Wide Lens",
+    "text": "Your beam is wider, so it is easier to keep Murk in it.",
+    "L": {
+     "cone": [
+      1.15,
+      1.3,
+      1.45
+     ]
+    },
+    "say": {
+     "cone": "Your beam width {+%}"
+    }
+   }
+  ],
+  "hints": {
+   "move": "WASD to walk, mouse to look. Leave the Hearth and push the light out.",
+   "moveTouch": "Left thumb to walk, drag right side to look.",
+   "relight": "Hold E at the dead street lamp to relight it (costs 20 oil). If its light touches the chain, it joins it.",
+   "relightTouch": "Hold USE at the dead street lamp to relight it (costs 20 oil). If its light touches the chain, it joins it.",
+   "beam": "Hold left mouse to burn them with your beam.",
+   "beamTouch": "Hold BEAM to burn them.",
+   "hurt": "Your ring is your oil (the gauge by your lantern). Hits shrink it; the dark drains it. Light only holds it: refill at the Hearth or an anchored house.",
+   "house": "Dark windows: hold E at the door lantern to save the household.",
+   "houseTouch": "Dark windows: hold USE at the door lantern to save them.",
+   "houseSaved": "Saved! +50 oil, +1 lamp. Once your chain reaches it, the house ANCHORS the chain and becomes a refill STATION.",
+   "plant": "Right click plants a lamp. Plant where its ring touches the chain to bridge a gap.",
+   "plantTouch": "LAMP plants a lamp. Plant where its ring touches the chain to bridge a gap.",
+   "blazing": "Where your lantern’s bright core meets a lamp’s (or two lamps’ cores overlap) is BLAZING. Beam Murk there and they burst.",
+   "overheat": "Overheated: let the beam cool for a moment (the ring round the crosshair is its heat).",
+   "lost": "A Snuffer put out a household.",
+   "snuffer": "A Snuffer is cutting your chain! Burn it.",
+   "beaconNear": "The beacon. It only lights while your chain reaches it. Hold E, then hold its ring.",
+   "beaconNearTouch": "The beacon. It only lights while your chain reaches it. Hold USE, then hold its ring.",
+   "stand": "Stay inside the beacon ring and keep it connected. They come from every side. The beacon is a station now: refill at its foot.",
+   "boss": "The Lamp-Eater! It shrugs off most harm outside BLAZING light: fight it inside the lighthouse’s bright light (your lantern there makes Blazing) or plant a lamp beside it.",
+   "noLamps": "No lamps left: save a house, pick up a burned-out lamp’s charge, or fetch the Hearth’s spare",
+   "station": "A STATION: stand in the ring to refill your oil from its reservoir (the ring shows how much it holds). The Hearth’s oil never runs out.",
+   "stationDry": "This station is DRY: its reservoir refills while nobody draws on it. Try another station (rings on the map), come back, or go home to the Hearth: it never runs dry.",
+   "dimOnly": "This lamp came back from embers DIM-ONLY: hold E for a moment (5 oil) to restore its full light.",
+   "dimOnlyTouch": "This lamp came back from embers DIM-ONLY: hold USE for a moment (5 oil) to restore its full light.",
+   "drag": "THE NIGHT DRAGS ON — the Murk grows restless: surges come bigger and more often until you light the beacon.",
+   "watcher": "Eyes at the edge of your light. They wait for your ring to shrink. Burn them, or get back to the light.",
+   "surgeQuiet": "The surge is spent. A short quiet before the dark stirs again.",
+   "trapCold": "That trap is COLD (grey): traps only work in connected Lit light. A Flare arms one out in the dark. Hold E on your own trap to pick it up."
+  },
+  "guide": {
+   "tutorialMaxHold": 120,
+   "tutCut": "Your chain broke — the lights past the break have 20 s. Relight the gap or build a loop. Burned-out street lamps keep embers: they come back dim when the chain touches them.",
+   "captions": {
+    "lit": "LIT — the bright inner part of a light. Your beam does double damage to Murk here and they stop healing. Connected Lit light trickles your oil back, but only to half.",
+    "dim": "DIM — the faint outer edge of a light (past the dashed ring). Connected Dim holds your oil; Murk barely heal here.",
+    "blazing": "BLAZING — your lantern’s bright core overlaps a lamp’s here (or two placed lights’ cores do). Your beam does triple damage and kills burst. Where two placed lights overlap, oil also refills faster (to 3/4).",
+    "murk": "THE MURK’S GROUND — outside your chain of light your oil drains (watch the gauge by your lantern). Light only stops the drain: refill at the Hearth or an anchored house.",
+    "connected": "CONNECTED — this light touches the chain back to the Hearth (gold lines on the ground). It burns steady and holds your oil.",
+    "cutoff": "CUT OFF — a light that no longer touches the chain flickers teal and dies in 20 s. Relight the gap or plant a lamp to reconnect it.",
+    "loop": "LOOPS PROTECT — a light with two ways home can’t be cut off by one break. Solid bright links are looped; thin flickering ones are a single thread.",
+    "anchor": "ANCHOR — a saved house your chain reaches becomes a second Hearth for tonight: everything linked to it stays connected even if the chain behind it breaks. Its doorstep is a refill station.",
+    "station": "STATION — stand in the ring to refill your oil fast. Each anchored house has its own reservoir (the ring around it); it refills when nobody draws on it. The Hearth never runs dry (∞ above its brazier).",
+    "ember": "EMBERS — a cut-off street lamp burned out but keeps embers until dawn. Reconnect the chain to it and it comes back dim; tap E on it to restore it.",
+    "surge": "SURGE — a wave of Murk rolls out of the dark at your furthest lamps (teal marker at the screen edge). Burn them before they snuff the light, or relight what they take.",
+    "reclaimed": "RECLAIMED — ground inside your chain’s light is yours again. Watch the map turn from teal to amber.",
+    "pinned": "PINNED — a Snap Trap holds this Murk: it can’t move, strike or snuff. Burn it now.",
+    "decoy": "DECOY LAMP — a clockwork fake: Snuffers and surges go for it first. Once snuffed, it bursts.",
+    "splice": "SPLICE — a brass wire carries the chain to a cut-off light for a while. It gives no light of its own.",
+    "hearthLow": "THE HEARTH BURNS LOW — it shrinks a little every minute. Waiting won’t bring dawn: only the lit beacon does."
+   },
+   "chip": {
+    "up": "Connected light: trickles back to half",
+    "upFast": "Two lights overlap: refilling faster, to 3/4",
+    "station": "Station: refilling from its reservoir",
+    "hearth": "The Hearth: refilling · it never runs dry",
+    "dry": "Station reservoir is dry: wait or try another",
+    "cap": "Light only refills to half: find a station",
+    "full": "Light holds it · stations refill it",
+    "hold": "Edge of connected light",
+    "down": "Outside your chain",
+    "cut": "Cut-off light: relink it",
+    "boss": "The lighthouse holds your oil"
+   },
+   "tiers": {
+    "dark": "No light. Murk heal. Outside your chain your oil drains.",
+    "dim": "The faint outer edge of a light (past the dashed ring). Connected Dim holds your oil. Murk barely heal, no extra damage.",
+    "lit": "The bright inner part. Your beam does double damage here and Murk stop healing. Connected Lit light trickles your oil back to half.",
+    "blazing": "A lantern’s Lit core over a placed light’s (lamp, street lamp, house, beacon, flare), or two placed lights’ cores. Beam x3, beam kills burst, Murk burn. The beam alone never counts; two lanterns alone don’t. Two placed cores also refill oil faster, to 3/4."
+   },
+   "chainRules": [
+    [
+     "The chain",
+     "A light is CONNECTED when its ring touches a root (the Hearth or an anchored house) or another connected light."
+    ],
+    [
+     "Relighting",
+     "Costs 20 oil, and light only gives oil back to half: spend it where the chain needs it."
+    ],
+    [
+     "Stations",
+     "The Hearth and every anchored house refill your oil fast. The Hearth never runs dry; a house’s reservoir (the ring around it, also on the map) refills from empty in about a minute while nobody draws on it. Saving a house gives +50."
+    ],
+    [
+     "Embers",
+     "A cut-off street lamp that burns out keeps embers until dawn. Reconnect to it and it relights DIM (no Lit core); tap E (5 oil) to restore it."
+    ],
+    [
+     "Loops",
+     "Two ways home: one break can’t cut it off. Solid bright links are looped; thin flickering amber ones are bridges: lose one and all past it is cut off."
+    ],
+    [
+     "Cut off",
+     "Flickers teal and dies in 20 s. Relight or plant across the gap and the section catches again in a wave."
+    ],
+    [
+     "Anchors",
+     "A saved house your chain reaches becomes a second root tonight (warm ring at its door)."
+    ],
+    [
+     "Lamps",
+     "A planted lamp that burns out drops its charge where it stood. Out of lamps? The Hearth kindles a spare every 40 s."
+    ],
+    [
+     "Surges",
+     "Every ~2 min a wave hits one of your furthest lamps (ringed in teal; the chain flickers toward it). Burn it, or relight after. A quiet spell follows. Nights that drag on get bigger surges."
+    ],
+    [
+     "Snuffers",
+     "Go for the lamp whose loss cuts off the most (teal tether). Loops leave them little to cut."
+    ],
+    [
+     "Traps",
+     "Snap Traps (copper rings) only work in connected Lit light; grey = cold. A pinned Murk can’t move, strike or snuff."
+    ],
+    [
+     "The Hearth",
+     "Safe, but burns lower every minute. Only the beacon brings dawn."
+    ]
+   ],
+   "blazingRule": "BLAZING: your lantern’s bright (Lit) core overlapping a placed light’s core — stand in a lamp’s bright light — or two placed lights’ cores overlapping. Your beam alone, or two lanterns without a lamp, never count. Where two PLACED lights overlap, oil also trickles back faster and up to 3/4.",
+   "goal": "Goal: push your chain of light from the Hearth to the beacon (✷ at the top of the map). Hold E/USE to light it: it fills only while connected, and you hold its ring ~30 s. Three nights, then the harbour.",
+   "houses": "Houses (◇ on the map once you have found them): hold E/USE at the door lantern to save one: +50 oil, +1 lamp, and once your chain reaches it the house ANCHORS the chain and becomes a refill station (warm disc on the map). More saved = more cards at dawn. Snuffers can put out a dark house (✕): each one comes back as an extra Murk at the beacon.",
+   "oil": "Oil is your health and the size of your ring. The gauge by your lantern shows it (ticks: one relight, and half).",
+   "enemies": {
+    "wisp": [
+     "Wisp",
+     "Fast, in packs. It freezes and glows, then darts at you: sidestep or beam it first. Some watch from the edge of your light first."
+    ],
+    "gloam": [
+     "Gloam",
+     "Big and slow. Its swipe hits the dashed arc in front of it: step out, then burn it."
+    ],
+    "snuffer": [
+     "Snuffer",
+     "Ignores you and puts out the lamp that would cut off the most of your chain. Burn it first, or build loops."
+    ],
+    "lampEater": [
+     "Lamp-Eater",
+     "Night 3 boss. Drinks your lamps to heal. Takes full damage only in Blazing (a third elsewhere)."
+    ]
+   }
+  },
+  "meta": {
+   "milestones": [
+    {
+     "at": 10,
+     "id": "spare_lamp",
+     "name": "A Spare Lamp",
+     "text": "Carry +1 lamp charge every night.",
+     "ops": {
+      "lamps.maxCharges": [
+       "add",
+       1
+      ]
+     }
+    },
+    {
+     "at": 25,
+     "id": "first_lit",
+     "name": "The Corner Lamp",
+     "text": "The street lamps nearest the Hearth start each night lit.",
+     "flag": "prelitFirst"
+    },
+    {
+     "at": 45,
+     "id": "slow_wick",
+     "name": "A Slow Wick",
+     "text": "Your lantern drains 20% slower in the dark.",
+     "ops": {
+      "player.oilDrainDark": [
+       "mul",
+       0.8
+      ]
+     }
+    },
+    {
+     "at": 70,
+     "id": "generous",
+     "name": "Generous Mornings",
+     "text": "Dawn offers its 3rd and 4th cards at 30% and 70% saved.",
+     "ops": {
+      "dawn.thirdChoiceAtSavedShare": [
+       "set",
+       0.3
+      ],
+      "dawn.fourthChoiceAtSavedShare": [
+       "set",
+       0.7
+      ]
+     }
+    },
+    {
+     "at": 100,
+     "id": "neighbours",
+     "name": "Neighbours’ Hands",
+     "text": "Saving a household takes 20% less time.",
+     "ops": {
+      "houses.holdTime": [
+       "mul",
+       0.8
+      ]
+     }
+    },
+    {
+     "at": 150,
+     "id": "remembered",
+     "name": "The City Remembers",
+     "text": "Rare cards turn up more often at dawn.",
+     "ops": {
+      "dawn.rareWeightBase": [
+       "add",
+       0.3
+      ]
+     }
+    }
+   ]
+  },
+  "pacts": [
+   {
+    "id": "surge_fast",
+    "level": 2,
+    "name": "Surges come sooner",
+    "text": "Surges come 25% more often and bring 2 more Murk.",
+    "ops": {
+     "nights.*.surges.every.*": [
+      "mul",
+      0.75
+     ],
+     "nights.*.surges.size": [
+      "add",
+      2
+     ]
+    }
+   },
+   {
+    "id": "thin_lamps",
+    "level": 2,
+    "name": "Lamps hold 1 fewer charge",
+    "text": "You carry one fewer lamp charge.",
+    "ops": {
+     "lamps.maxCharges": [
+      "add",
+      -1
+     ]
+    }
+   },
+   {
+    "id": "gloam_pairs",
+    "level": 1,
+    "name": "Gloams come in pairs",
+    "text": "Every Gloam arrives with a twin.",
+    "ops": {
+     "enemies.gloam.pack": [
+      "set",
+      [
+       2,
+       2
+      ]
+     ]
+    }
+   },
+   {
+    "id": "no_heal",
+    "level": 2,
+    "name": "Thin oil",
+    "text": "Stations refill at half speed and light trickles at half speed.",
+    "ops": {
+     "stations.refillRate": [
+      "mul",
+      0.5
+     ],
+     "player.oilTrickleLit": [
+      "mul",
+      0.5
+     ],
+     "player.oilTrickleBlazing": [
+      "mul",
+      0.5
+     ]
+    }
+   },
+   {
+    "id": "long_dark",
+    "level": 1,
+    "name": "The long dark",
+    "text": "Your oil drains 20% faster outside your chain.",
+    "ops": {
+     "player.oilDrainDark": [
+      "mul",
+      1.2
+     ]
+    }
+   }
+  ],
+  "palette": {
+   "dark0": "#0c1d20",
+   "dark1": "#13292a",
+   "deep": "#040a0c",
+   "dim": "#5e4527",
+   "lit": "#c07f2c",
+   "blazing": "#ffe6a6",
+   "litStone": "#7a5f42",
+   "dimStone": "#3e3226",
+   "ring": "#ffbf5c",
+   "ringBlaze": "#7a3d0c",
+   "wall": "#0f1c20",
+   "roof": "#16282b",
+   "wallDim": "#2a2419",
+   "wallLit": "#6a4823",
+   "wallBlazing": "#9a7038",
+   "fog": "#132b2d",
+   "fogTide": "#030809",
+   "reclaimed": "#211a12",
+   "cutRing": "#5fd3c4",
+   "fogDark": "#050e10",
+   "windowLit": "#ffc35a"
+  },
+  "fog": {
+   "density": 0.026,
+   "murkDensity": 0.032,
+   "surgeDensity": 0.07,
+   "darkStart": 3.5,
+   "darkDensity": 0.17,
+   "darkMax": 0.97,
+   "dimShare": 0.55
+  }
+ }
+}
