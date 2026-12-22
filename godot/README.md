@@ -39,7 +39,7 @@ I GI, R rule rings, G fly, U hide UI.
 ## Results (2026-12-21, RTX 5070 Ti, 1600×900)
 
 - **Everything on** (8 shadowed lamps, shadowed lantern and moon, SDFGI, SSIL, SSAO, SSR, volumetric fog, glow, TAA):
-  median frame 2.83 ms (about 350 fps), worst 3.5 ms.
+  median frame 2.54 ms (about 390 fps), worst 2.8 ms, with the fog pass and grade included.
 - **GI and fog off:** median 1.73 ms.
 - Startup with the kit decoded in GDScript takes about 2 s. The first import of the 71 textures takes about 9 s.
 - Comparison: `compare.jpg`.

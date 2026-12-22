@@ -59,10 +59,20 @@ var frame_n := 0
 var bench_ms: Array = []
 var bench_gpu: Array = []
 
+# The PTR's TIMES (harbour.js), converted: Godot light energy = three.js intensity / PI (Godot scales lights by PI).
+# fog: the fog and background colour, linear (night = #132b2d). ambient: the PTR's hemisphere + env diffuse; refl: its
+# env map intensity (here the sky, which only shows in reflections: the fog pass covers the background).
 const TIMES := {
-	night = {moon = 0.45, sky = 2.5, ambient = 1.0, lamps = 4.0, carry = 1.2, glass = 0.7, exposure = 1.4},
-	dusk = {moon = 2.2, sky = 6.0, ambient = 2.2, lamps = 1.3, carry = 0.0, glass = 0.8, exposure = 1.0},
+	night = {moon = 0.4, ambient = 14.0, refl = 0.35, lamps = 2.23, carry = 0.8, glass = 0.9,
+		fog = Color(0.0065, 0.0242, 0.0262)},
+	dusk = {moon = 0.7, ambient = 16.0, refl = 1.0, lamps = 1.27, carry = 0.0, glass = 0.6,
+		fog = Color(0.11, 0.15, 0.17)},
 }
+const FOG_DENSITY := 0.026      # DATA.fog.density
+
+var fog_mi: MeshInstance3D
+var fog_mat: ShaderMaterial
+var grade: ColorRect
 
 
 func _ready() -> void:
@@ -205,7 +215,7 @@ func _glow_material() -> StandardMaterial3D:
 	m.albedo_color = Color(1.0, 0.5, 0.17)
 	m.emission_enabled = true
 	m.emission = Color(1.0, 0.5, 0.17)
-	m.emission_energy_multiplier = 4.0
+	m.emission_energy_multiplier = 8.0     # the core burns near-white, as the PTR's (4, 2, 0.7) does after the clip
 	return m
 
 
@@ -381,39 +391,60 @@ func _build_environment() -> void:
 	env = Environment.new()
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_color = Color(0.16, 0.24, 0.27)    # the PTR's hemisphere sky colour
-	env.ambient_light_sky_contribution = 0.5
+	# the PTR's hemisphere light: teal sky over a warm ground, averaged (the sky adds the reflections)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.16, 0.24, 0.27).lerp(Color(0.35, 0.22, 0.12), 0.3)
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.glow_intensity = 0.9
-	env.glow_bloom = 0.03
-	env.glow_hdr_threshold = 1.0
-	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
-	env.set_glow_level(1, 1.0)
-	env.set_glow_level(3, 1.0)
-	env.set_glow_level(5, 1.0)
+	# as the PTR's 'srgb' display: linear scene, bloom in linear, sRGB encode, then the grade (shaders/grade.gdshader)
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	env.tonemap_exposure = 1.0
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
+	env.glow_hdr_threshold = 0.85
+	env.glow_hdr_scale = 2.0
+	env.glow_intensity = 0.3
+	env.glow_strength = 1.0
+	env.glow_bloom = 0.0
+	for i in range(7):                  # levels 1..7 are indices 0..6
+		env.set_glow_level(i, 1.0 if i >= 1 and i <= 5 else 0.0)
 	env.ssao_intensity = 1.5
 	env.ssr_max_steps = 96
 	env.sdfgi_use_occlusion = true
 	env.sdfgi_bounce_feedback = 0.6
 	env.sdfgi_min_cell_size = 0.15
-	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
-	env.fog_light_color = C_FOG
-	env.fog_density = 0.012
-	env.fog_sky_affect = 0.6
-	env.volumetric_fog_density = 0.014
-	env.volumetric_fog_albedo = Color(0.7, 0.75, 0.75)
-	env.volumetric_fog_emission = Color(0.012, 0.026, 0.028)
-	env.volumetric_fog_anisotropy = 0.45
-	env.volumetric_fog_length = 48.0
-	env.volumetric_fog_gi_inject = 0.6
-	env.volumetric_fog_sky_affect = 0.3
-	env.adjustment_contrast = 1.08
-	env.adjustment_saturation = 1.05
+	# distance fog: the fog pass (shaders/fog.gdshader, the PTR's FogExp2). Volumetric fog only catches the lamps.
+	env.fog_enabled = false
+	env.volumetric_fog_density = 0.006
+	env.volumetric_fog_albedo = Color(1, 1, 1)
+	env.volumetric_fog_emission = Color(0, 0, 0)
+	env.volumetric_fog_anisotropy = 0.6
+	env.volumetric_fog_length = 40.0
+	env.volumetric_fog_gi_inject = 0.0
+	env.volumetric_fog_sky_affect = 0.0
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
+	fog_mat = ShaderMaterial.new()
+	fog_mat.shader = load("res://shaders/fog.gdshader")
+	fog_mat.set_shader_parameter("density", FOG_DENSITY)
+	fog_mat.render_priority = 127
+	var quad := QuadMesh.new()
+	quad.size = Vector2(2, 2)
+	fog_mi = MeshInstance3D.new()
+	fog_mi.mesh = quad
+	fog_mi.material_override = fog_mat
+	fog_mi.extra_cull_margin = 16384.0
+	fog_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(fog_mi)
+	var layer := CanvasLayer.new()
+	layer.layer = -1                    # under the HUD
+	add_child(layer)
+	grade = ColorRect.new()
+	grade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	grade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var gm := ShaderMaterial.new()
+	gm.shader = load("res://shaders/grade.gdshader")
+	grade.material = gm
+	layer.add_child(grade)
 
 
 func _build_lights() -> void:
@@ -422,6 +453,7 @@ func _build_lights() -> void:
 	moon.shadow_enabled = true
 	moon.directional_shadow_max_distance = 70.0
 	moon.shadow_blur = 1.5
+	moon.light_volumetric_fog_energy = 0.0   # the haze is the fog pass's flat colour; only lamps light the volume
 	add_child(moon)
 	moon.look_at_from_position(Vector3(HOUSES * PERIOD / 2 - 14, 26, 30), Vector3(HOUSES * PERIOD / 2, 0, 0))
 	for L in lamps:
@@ -433,7 +465,7 @@ func _build_lights() -> void:
 		l.shadow_bias = 0.05
 		l.shadow_normal_bias = 1.5
 		l.light_size = 0.04
-		l.light_volumetric_fog_energy = 5.0
+		l.light_volumetric_fog_energy = 3.0
 		l.position = L.pos
 		add_child(l)
 		L.light = l
@@ -490,7 +522,7 @@ func _set_lamp(L: Dictionary, on: bool) -> void:
 	L.on = on
 	L.light.visible = on
 	for m in L.glow_mats:
-		m.emission_energy_multiplier = (4.0 if m.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED else 0.6) if on else 0.0
+		m.emission_energy_multiplier = (8.0 if m.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED else 0.6) if on else 0.0
 		if m.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED:
 			m.albedo_color = Color(1.0, 0.5, 0.17) if on else Color(0.08, 0.05, 0.03)
 	L.rings.visible = S.rings and on
@@ -501,16 +533,16 @@ func _set_lamp(L: Dictionary, on: bool) -> void:
 func _refresh() -> void:
 	var P: Dictionary = TIMES[S.time]
 	moon.light_energy = P.moon
-	sky_mat.sky_energy_multiplier = P.sky
+	sky_mat.sky_energy_multiplier = P.refl
 	env.ambient_light_energy = P.ambient
+	fog_mat.set_shader_parameter("fog_color", Vector3(P.fog.r, P.fog.g, P.fog.b))
 	carry.light_energy = P.carry
 	carry.visible = P.carry > 0.0
 	lit_glass.emission_energy_multiplier = P.glass
-	env.tonemap_exposure = P.exposure
-	env.fog_enabled = S.fog
+	fog_mi.visible = S.fog
 	env.volumetric_fog_enabled = S.fog
 	env.glow_enabled = S.post
-	env.adjustment_enabled = S.post
+	grade.visible = S.post
 	env.sdfgi_enabled = S.gi
 	env.ssil_enabled = S.gi
 	env.ssao_enabled = true
