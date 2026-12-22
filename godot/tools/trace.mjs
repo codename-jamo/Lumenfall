@@ -27,14 +27,17 @@ const fnv = (arr) => { let h = 2166136261; for (let i = 0; i < arr.length; i++) 
 
 // full runs: the balance bot (probe/tests/bot.js) in the headless web sim (sim.mjs, proven against Chromium by
 // browser_check.mjs); every QA call it makes + a rules-state snapshot every second -> tests/traces/run_<cls>_<seed>.json
-const RUNS = { classes: ['lamplighter', 'keeper', 'arcwright', 'tinkerer'], seeds: [3], maxT: 300, every: 10 };
+// RUNS env: "full" = whole runs (to win / loss, cap 2400 s) on more seeds, a snapshot every 5 s -> run_<cls>_<seed>_full.json
+const FULL = process.env.RUNS === 'full';
+const RUNS = FULL ? { classes: ['lamplighter', 'keeper', 'arcwright', 'tinkerer'], seeds: [11, 27], maxT: 2400, every: 50 }
+  : { classes: ['lamplighter', 'keeper', 'arcwright', 'tinkerer'], seeds: [3], maxT: 300, every: 10 };
 async function runSuite() {
   const { runBot } = await import('./sim.mjs');
   for (const seed of RUNS.seeds) for (const cls of RUNS.classes) {
     const r = await runBot({ seed, cls, maxT: RUNS.maxT, record: { every: RUNS.every } });
-    const file = path.join(outDir, `run_${cls}_${seed}.json`);
+    const file = path.join(outDir, `run_${cls}_${seed}${FULL ? '_full' : ''}.json`);
     writeFileSync(file, JSON.stringify({ seed, cls, maxT: RUNS.maxT, end: r.end, calls: r.calls, snaps: r.snaps }));
-    console.log(`trace run ${cls} seed ${seed}: ${r.calls.length} calls, ${r.snaps.length} snapshots, end ${r.end.end} -> ${path.relative(root, file)}`);
+    console.log(`trace run ${cls} seed ${seed}: ${r.calls.length} calls, ${r.snaps.length} snapshots, end ${r.end.end}${r.end.night ? ' night ' + r.end.night : ''} t ${r.end.t ?? '?'} -> ${path.relative(root, file)}`);
   }
   return [];
 }

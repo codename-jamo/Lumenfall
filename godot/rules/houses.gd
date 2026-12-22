@@ -9,7 +9,7 @@ static func save_house(G: Dictionary, h: Dictionary) -> void:
 	if h.state != "dark": return
 	var D: Dictionary = GameData.DATA
 	h.state = "saved"
-	G.world.glass.setAttr("aState", h.part, [1.0])
+	G.world.glass.setAttr("aState", h.get("part"), [1.0])
 	var P: Dictionary = G.player
 	P.oil = minf(G.stats0.maxOil, P.oil + D.houses.oilRefill)
 	P.lamps = minf(G.stats0.maxLamps + 1 + G.stats0.houseLamps, P.lamps + D.houses.lampCharges + G.stats0.houseLamps)
@@ -30,7 +30,7 @@ static func save_house(G: Dictionary, h: Dictionary) -> void:
 static func lose_house(G: Dictionary, h: Dictionary, why) -> void:
 	if h.state != "dark": return
 	h.state = "lost"
-	G.world.glass.setAttr("aState", h.part, [2.0])
+	G.world.glass.setAttr("aState", h.get("part"), [2.0])
 	G.nightStats.lost += 1; G.stats.lost += 1
 	G.fx.puff(h.lanternX, 2.5, h.lanternZ, 14, 2.2, true, 1.5)
 	var near: bool = pow(G.player.x - h.lanternX, 2) + pow(G.player.z - h.lanternZ, 2) < 60 * 60
