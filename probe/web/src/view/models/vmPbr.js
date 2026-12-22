@@ -4,8 +4,10 @@
 import * as THREE from 'three';
 import { arcGeometry } from '../arcBeacon.js';
 import { VM_LAMPLIGHTER } from './vmLamplighterMesh.js';
+import { VM_KEEPER } from './vmKeeperMesh.js';
 
-const SETS = { lamplighter: { D: VM_LAMPLIGHTER, dir: 'vm-lamplighter' } };
+const SETS = { lamplighter: { D: VM_LAMPLIGHTER, dir: 'vm-lamplighter' }, keeper: { D: VM_KEEPER, dir: 'vm-keeper', halo: 0.25, glow: 0.6, tint: [0.28, 0.2, 0.11] } };
+// halo / glow: per-class scale; tint: the glass shell colour (the Keeper's wide globe sits close round a steady flame, so it is lit hard from inside)
 export const hasPbrViewmodel = (cls) => !!SETS[cls] && !VMK.off;   // VMK.off: A/B against the old set (then G.vm.vmCls = null)
 
 // live tuning (window.__vm): flame light, glass glow
@@ -30,7 +32,7 @@ function geo(part) {
 }
 
 export function pbrViewmodelLantern(cls) {
-  const { D, dir } = SETS[cls];
+  const { D, dir, halo = 1, glow: gk = 1, tint = [1.0, 0.72, 0.4] } = SETS[cls];
   const L = new THREE.Group(), arm = new THREE.Group();
   const mat = (k) => {
     const orm = tex(dir, k + '_orm.webp', false);
@@ -44,7 +46,7 @@ export function pbrViewmodelLantern(cls) {
   L.add(body);
   // the glass: a thin amber shell that glows with the oil level, and an additive inner glow (the lit chimney)
   const glassPbr = new THREE.MeshStandardMaterial({
-    color: new THREE.Color(1.0, 0.72, 0.4), roughness: 0.08, metalness: 0, transparent: true, opacity: VMK.glassOpacity,
+    color: new THREE.Color(...tint), roughness: 0.08, metalness: 0, transparent: true, opacity: VMK.glassOpacity,
     emissive: new THREE.Color(1, 0.6, 0.25), emissiveIntensity: 1, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.2,
   });
   const glass = new THREE.Mesh(geo(D.glass), glassPbr); glass.renderOrder = 2; L.add(glass);
@@ -71,10 +73,10 @@ export function pbrViewmodelLantern(cls) {
     const lum = Math.max(0.02, c.r * 0.5 + c.g * 0.4 + c.b * 0.1);
     light.color.copy(c);
     light.intensity = VMK.flame * lum;
-    glassPbr.emissive.copy(c).multiplyScalar(VMK.glassEmit);
+    glassPbr.emissive.copy(c).multiplyScalar(VMK.glassEmit * gk);
     glassPbr.opacity = VMK.glassOpacity;
-    glowMat.color.copy(c).multiplyScalar(VMK.glassGlow);
+    glowMat.color.copy(c).multiplyScalar(VMK.glassGlow * gk);
   }
   L.rotation.y = D.yaw;
-  return { L, arm, glassMat, flameMat, flame, haloY: D.haloY, yaw: D.yaw, needle, npivot, update, pbr: true };
+  return { L, arm, glassMat, flameMat, flame, haloY: D.haloY, yaw: D.yaw, needle, npivot, update, pbr: true, haloK: halo };
 }

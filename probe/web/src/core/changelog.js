@@ -5,6 +5,14 @@ import { DATA } from './data.js';
 const TK = DATA.classes.tinkerer.name;   // the 4th class's name lives in one place (data.js)
 export const CHANGELOG = [
   {
+    v: 'v8.9.4-ptr.7', date: '2026-12-21', title: 'The Keeper\'s lantern',
+    notes: [
+      'The Keeper holds a new lantern: a grimy copper oil tank with filler caps, a flask emblem and the heat gauge facing you, a clear bulb globe in a bowed brass cage, and a layered vented cap of dark, oily brass.',
+      'The same gloved hand as the Lamplighter, in redder leather, with a ribbed knit cuff under a padded olive waxed-canvas sleeve with a buttoned strap.',
+      'The Keeper\'s steady globe glows softer, so the lantern still reads by the Hearth. The Arc-wright and Tinkerer keep their current lanterns for now.',
+    ],
+  },
+  {
     v: 'v8.9.4-ptr.6', date: '2026-12-21', title: 'The Lamplighter\'s hand',
     notes: [
       'The Lamplighter holds a new lantern: blackened riveted iron, an amber glass chimney, weathered brass and a printed heat gauge facing you. It is lit by the moon, the street lamps and its own flame, and its roof shades your hand.',
