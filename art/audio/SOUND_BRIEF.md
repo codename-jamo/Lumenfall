@@ -124,6 +124,18 @@ bright chime), `barFull` (2.7 s, rising warm chime), `cardTaken` (1.9 s, paper c
 `cutTone` (2.1 s, a low falling tone, something broke), `phase` (1 take, 8 s, the boss changing phase: a rising roar
 and storm).
 
+## 7. Footsteps (added 2026-12-23)
+
+The game plays one of these per stride, so each take is a single step (or one paw-pair), dry, with no room echo and
+no silence before the sound starts. Give 6 takes of each so steps never sound repeated. Mono.
+
+| File | Length | Prompt |
+| --- | --- | --- |
+| `step_player` | 0.25 s | One footstep of a heavy leather boot on wet Victorian cobblestones at night: heel strike, a little grit, a faint wet slap. |
+| `step_hound` | 0.2 s | One pair of a large hound's paws landing at a run on wet stone: soft pads and a click of claws. Slightly unnatural, heavy. |
+| `step_snuffer` | 0.4 s | One dragging, shuffling step of a tall hooded figure wrapped in wet rags, a cloth-on-stone scrape. Creepy, soft. |
+| `step_lampEater` | 0.7 s | One heavy stomp of a huge beast on cobbles, a deep thud with the iron lamps on its back rattling and clinking. |
+
 ## Where to start
 
 Do section 1 first: the creatures are where real recordings beat the current synth sounds most. Then the beam and lamp

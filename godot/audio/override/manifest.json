@@ -492,6 +492,18 @@
   },
   "relinkChime_14": {
    "takes": 1
+  },
+  "step_player": {
+   "takes": 6
+  },
+  "step_hound": {
+   "takes": 6
+  },
+  "step_snuffer": {
+   "takes": 4
+  },
+  "step_lampEater": {
+   "takes": 4
   }
  }
 }

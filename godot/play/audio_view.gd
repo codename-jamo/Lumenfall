@@ -45,6 +45,22 @@ var ember_step := 0
 var amb_k := 1.0                # the Amb bus level (the surge hush)
 var wind_k := 1.0               # the wind bus level (gusts)
 var loaded := false
+## Godot only (not in the web): footsteps and Murk voices. MURK_K lifts every creature sound over the web's level
+## (playtest: you could hardly hear the Murk); STEP gives each walker its stride (m per step sound), take key,
+## gain and how far it carries (spatial ref, m). Wisps float: no steps.
+const MURK_K := 2.0
+const MURK_KEYS := ["skitter", "growl", "enemyDie", "snufferHiss", "telegraph_", "slam", "gulp", "roar", "watcher", "step_hound", "step_snuffer", "step_lampEater"]
+const STEP := {
+	player = {key = "step_player", stride = 1.65, g = 0.5, ref = 7.0},
+	gloam = {key = "step_hound", stride = 1.1, g = 0.8, ref = 7.0},
+	snuffer = {key = "step_snuffer", stride = 0.95, g = 0.8, ref = 6.0},
+	lampEater = {key = "step_lampEater", stride = 1.9, g = 1.0, ref = 14.0},
+}
+## a Murk you are near now and then makes itself heard: [key, gain, every s (min, max)]
+const VOICE := {gloam = ["growl_0", 0.45, 4.0, 9.0], snuffer = ["snufferHiss", 0.35, 6.0, 12.0], lampEater = ["growl_1", 0.5, 5.0, 10.0], wisp = ["skitter_wisp", 0.5, 3.0, 7.0]}
+var walkers := {}               # walker id -> {p: last Vector2, d: distance since its last step, v: next voice time}
+var pool_steps: Array[AudioStreamPlayer3D] = []
+var _ps := 0
 
 
 func now() -> float:
@@ -77,6 +93,9 @@ func setup(g: Dictionary) -> void:
 		var p := AudioStreamPlayer.new(); p.bus = "SFX"; add_child(p); pool.append(p)
 	for i in 24:
 		var p := AudioStreamPlayer3D.new(); p.bus = "SFX"; add_child(p); pool3.append(p)
+		p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED; p.max_distance = 0.0; p.panning_strength = 1.0
+	for i in 16:   # footsteps get their own players, so a crowd's steps never cut off a growl or a death
+		var p := AudioStreamPlayer3D.new(); p.bus = "SFX"; add_child(p); pool_steps.append(p)
 		p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED; p.max_distance = 0.0; p.panning_strength = 1.0
 		p.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_DISABLED
 	# the beds (audio.js _build loops); every one starts silent
@@ -155,12 +174,73 @@ func _play(key: String, g := 1.0, pos = null, delay := 0.0) -> void:
 		queue.append([now() + delay, key, g, pos]); return
 	var takes: Array = sfx[key]
 	var s: AudioStream = takes[randi() % takes.size()]
+	if key == "snuff": g *= MURK_K
+	else:
+		for m in MURK_KEYS:
+			if key.begins_with(m): g *= MURK_K; break
+	if key.begins_with("step_") and pos != null:
+		var q := pool_steps[_ps]; _ps = (_ps + 1) % pool_steps.size()
+		q.stream = s; q.volume_db = linear_to_db(g); q.position = pos; q.pitch_scale = randf_range(0.92, 1.08); q.play()
+		return
 	if pos == null:
 		var p := pool[_pi]; _pi = (_pi + 1) % pool.size()
 		p.stream = s; p.volume_db = linear_to_db(g); p.play()
 	else:
 		var p := pool3[_pi3]; _pi3 = (_pi3 + 1) % pool3.size()
 		p.stream = s; p.volume_db = linear_to_db(g); p.position = pos; p.play()
+
+
+## Footsteps (every player and walking Murk, one sound per stride of ground covered) and the Murk's voices.
+func _steps(playing: bool, hush: bool, t: float) -> void:
+	if not playing:
+		walkers.clear(); return
+	var me = G.get("local") if JS.truthy(G.get("local")) else G.player
+	var seen := {}
+	var Ps: Array = G.players if G.get("players") is Array and not G.players.is_empty() else [G.player]
+	for P in Ps:
+		if P == null or not JS.truthy(P.get("alive")): continue
+		var id := "p%s" % str(P.get("id", 0))
+		seen[id] = true
+		if _walk(id, Vector2(P.x, P.z), STEP.player.stride) and JS.num(P, "y") <= 0.02:
+			if P == me: _play("step_player", STEP.player.g * randf_range(0.85, 1.0))
+			else:
+				var g := spatial(P.x, P.z, STEP.player.ref) * STEP.player.g
+				if g > 0.03: _play("step_player", g, Vector3(P.x, 0.1, P.z))
+	if G.get("enemies") != null:
+		var voiced := false
+		for e in G.enemies:
+			if JS.truthy(e.get("dead")) or JS.num(e, "rise") < 1: continue
+			var id := "e%d" % hash(e.get("id", e.get("seed", 0)))
+			seen[id] = true
+			var S = STEP.get(e.type)
+			var stepped := _walk(id, Vector2(e.x, e.z), S.stride if S != null else 1e9)
+			if S != null and stepped:
+				var g: float = spatial(e.x, e.z, S.ref) * S.g
+				if g > 0.03: _play(S.key, g, Vector3(e.x, 0.1, e.z))
+			var V = VOICE.get(e.type)
+			if V != null and not hush and not voiced:
+				var w: Dictionary = walkers[id]
+				if w.v < 0: w.v = t + randf_range(1.0, V[3])
+				elif t >= w.v:
+					w.v = t + randf_range(V[2], V[3])
+					var g: float = spatial(e.x, e.z, 8.0) * V[1]
+					if g > 0.05 and gate("murkVoice", 1.2): _play(V[0], g, _pos(e.x, e.z)); voiced = true
+	for id in walkers.keys():
+		if not seen.has(id): walkers.erase(id)
+
+
+## true when walker `id` has covered another `stride` metres since its last step
+func _walk(id: String, p: Vector2, stride: float) -> bool:
+	var w = walkers.get(id)
+	if w == null:
+		walkers[id] = {p = p, d = randf() * stride, v = -1.0}; return false
+	var moved: float = w.p.distance_to(p)
+	w.p = p
+	if moved > 3.0: return false   # a respawn or a teleport, not a step
+	w.d += moved
+	if w.d < stride: return false
+	w.d = fmod(w.d, stride)
+	return true
 
 
 func _pos(x, z):
@@ -247,6 +327,7 @@ func update(dt: float) -> void:
 	if loops.has("whistle"): loops.whistle.pitch = (1700 + warn * 900) / 1700.0
 
 	_heartbeat(t)
+	_steps(playing, hush, t)
 
 	# the Murk choir: a low murmur on the Murk's ground, swelling as a surge closes in
 	var tide := 0.0
