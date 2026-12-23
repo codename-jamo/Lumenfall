@@ -4,7 +4,7 @@
 import { DATA } from '../../core/data.js';
 import { sample, beamsReaching, BLAZING, DARK, DIM, LIT } from '../light.js';
 import { clampWalkable, walkableAt } from '../world.js';
-import { fieldTo, stepAlong, clearLine, nearestWalkable, cellX, cellZ } from '../nav.js';
+import { fieldTo, stepAlong, lookAhead, clearLine, clearPath, nearestWalkable, cellX, cellZ } from '../nav.js';
 import { angleWrap } from '../../core/math.js';
 import { removeLamp, snuffStreetLamp, lampNum } from '../lamps.js';
 import { lampLv, tlv, tnum, lvIn, snuffSlow } from '../cards.js';
@@ -144,7 +144,7 @@ function snuffGoal(G, l) {
   G.ui.toast('The surge snuffed a lamp', 'bad');
 }
 
-// ---- WATCHERS (v8): unaggroed Murk that hang just outside your light ring (mostly glowing eyes), creep in as your ring
+// ---- WATCHERS (v8; Wisps only since v8.11): unaggroed Murk that hang just outside your light ring (mostly glowing eyes), creep in as your ring
 // shrinks, scatter when beamed, and commit to an attack after a while (sooner when you're low). Real enemies.
 export function watcherCount(G) { let n = 0; for (const e of G.enemies) if (!e.dead && (e.state === 'watch' || e.state === 'scatter')) n++; return n; }
 export function startWatch(G, e, P) {
@@ -158,45 +158,88 @@ function inConnectedLight(G, x, z) {
   for (const s of G.lights) { if (s.player || !s.connected) continue; if ((x - s.x) ** 2 + (z - s.z) ** 2 <= s.dim * s.dim) return true; }
   return false;
 }
-// behaviour while watching / scattering: sets the steering target. Returns { tx, tz, speed, want }.
+// v8.11 the nearest dark, walkable spot on the ring of radius R around P, searching out from bearing ang (15 degree
+// steps both ways, then a ring further out). A spot counts when its orbit centre (R + orbit) is dark too.
+// Returns { a, R } or null when your chain's light covers the whole ring.
+function darkSpot(G, P, ang, R, orbit) {
+  for (const rr of [R, R + 2.5]) {
+    for (let k = 0; k <= 12; k++) {
+      for (const sg of k ? [1, -1] : [1]) {
+        const a = ang + sg * k * 0.2618, sx = Math.sin(a), cz = Math.cos(a);
+        const x = P.x + sx * rr, z = P.z + cz * rr, ox = P.x + sx * (rr + orbit), oz = P.z + cz * (rr + orbit);
+        if (!walkableAt(G.world, ox, oz, 0.4) || inConnectedLight(G, x, z) || inConnectedLight(G, ox, oz)) continue;
+        return { a, R: rr };
+      }
+    }
+  }
+  return null;
+}
+// behaviour while watching / scattering: sets the steering target. Returns { tx, tz, speed, want }, or null when it
+// commits to an attack (it is an ordinary hunter from then on).
+// v8.11 WATCHERS NEVER FREEZE: v8 parked a watcher on the spot when its spot was inside your chain's light (it could stand
+// still 15 m away for over a minute, and its patience ran at 30% while you stood in light). Now it prowls a slow loop in
+// the dark just outside your ring, moves along the edge to the nearest dark spot when its own spot is lit, commits when
+// your light leaves it nowhere to stand, and never waits longer than watchers.maxWait.
 function watchStep(G, e, P, dt, dpx, dpz, dP) {
   const Wt = DATA.watchers, D = e.D, st = P.stats0 || G.stats0;
   const oilF = Math.max(0, Math.min(1, P.oil / st.maxOil));
+  e.watchAll = (e.watchAll || 0) + dt;
   if (e.beamed && e.state === 'watch') {
     e.state = 'scatter'; e.scatterEnd = e.t + Wt.scatterTime;
     // a scattered watcher comes back sooner, and nearer to its attack
     e.commitAt = Math.min(e.commitAt, e.watchT + 3 + 5 * e.seed);
     G.audio.playAt('watcherScatter', e.x, e.z, e.x, e.z);
   }
+  if (e.state === 'scatter' && e.t > e.scatterEnd) e.state = 'watch';
   if (e.state === 'scatter') {
-    if (e.t > e.scatterEnd) e.state = 'watch';
-    return { tx: e.x + dpx * -2, tz: e.z + dpz * -2, speed: D.speed * 1.15, want: true };
+    // v8.11: flee to a walkable dark spot a few metres further out (v8 aimed at a point twice as far away, often inside a
+    // building: it ran to the nearest wall and jittered there for the rest of the scatter)
+    if (!(e.fleeT > e.t)) {
+      e.fleeT = e.t + 0.5;
+      const sp = darkSpot(G, P, Math.atan2(-dpx, -dpz), Math.max(dP, 4) + 5, 0);
+      e.fleeX = sp ? P.x + Math.sin(sp.a) * sp.R : e.x - dpx / (dP || 1) * 4; e.fleeZ = sp ? P.z + Math.cos(sp.a) * sp.R : e.z - dpz / (dP || 1) * 4;
+    }
+    if (Math.hypot(e.fleeX - e.x, e.fleeZ - e.z) > 0.8) return { tx: e.fleeX, tz: e.fleeZ, speed: D.speed * 1.15, want: true };
+    e.state = 'watch';   // got there: back to prowling
   }
-  e.watchT += dt * (P.inMurk ? 1 : 0.3);
-  if (!P.alive || e.watchT > e.commitAt * (0.35 + 0.65 * oilF)) {
+  e.watchT += dt * (P.inMurk ? 1 : Wt.lightPatience);
+  if (!P.alive || e.watchT > e.commitAt * (0.35 + 0.65 * oilF) || e.watchAll > Wt.maxWait || (e.noSpotT || 0) > Wt.noSpotCommit) {
     e.state = 'approach';
     G.stats.watcherCommits = (G.stats.watcherCommits || 0) + 1;
     G.audio.playAt('watcherCommit', e.x, e.z, e.x, e.z);
     return null;
   }
-  // hang just outside the ring, keeping roughly its bearing from you (it follows as you walk) with a slow drift
-  const gap = Wt.gap[0] + (Wt.gap[1] - Wt.gap[0]) * (1 - oilF), R = Math.max(2.5, (P.glowR || 0) + gap);
+  // its bearing from you follows it as you walk (slowly), so it keeps to its side of you
+  const gap = Wt.gap[0] + (Wt.gap[1] - Wt.gap[0]) * (1 - oilF), R = Math.max(2.5, (P.glowR || 0) + gap), orb = Wt.orbit;
   const cur = Math.atan2(e.x - P.x, e.z - P.z);
   let da = cur - e.watchAng; da = Math.atan2(Math.sin(da), Math.cos(da));
-  e.watchAng += da * Math.min(1, dt * 0.8) + dt * 0.22 * Math.sin(e.t * 0.37 + e.seed * 9);
-  let tx = P.x + Math.sin(e.watchAng) * R, tz = P.z + Math.cos(e.watchAng) * R;
-  let want = true;
-  if (inConnectedLight(G, tx, tz)) {
-    // the spot is inside your chain's light: wait where it is if that is still dark, else back off
-    if (inConnectedLight(G, e.x, e.z)) { tx = e.x + (e.x - P.x); tz = e.z + (e.z - P.z); } else want = false;
+  e.watchAng += da * Math.min(1, dt * 0.8);
+  // the nearest dark spot on the edge of your light (looked up a few times a second)
+  if (!(e.spotT > G.time)) {
+    e.spotT = G.time + 0.3;
+    const sp = darkSpot(G, P, e.watchAng, R, orb);
+    if (sp) { e.spotA = sp.a; e.spotR = sp.R; e.noSpot = false; } else e.noSpot = true;
   }
-  const dT = Math.hypot(tx - e.x, tz - e.z);
-  if (dT < 0.5) want = false;
-  if (!e.posed && dT < 1.6 && dP < R + 3) {
+  e.noSpotT = e.noSpot ? (e.noSpotT || 0) + dt : 0;
+  const a = e.spotA ?? e.watchAng, rr = e.noSpot || e.spotR === undefined ? R : Math.max(R, e.spotR);
+  // prowl: a slow loop around a point just beyond the ring, chasing a point a little ahead of itself on the loop
+  const cx = P.x + Math.sin(a) * (rr + orb), cz = P.z + Math.cos(a) * (rr + orb);
+  const dC = Math.hypot(e.x - cx, e.z - cz);
+  if (!e.orbDir) e.orbDir = e.seed < 0.5 ? 1 : -1;
+  let tx = cx, tz = cz, speed = D.speed * Wt.speed;
+  if (dC > orb + 2) speed *= 1.6;   // on its way to the edge
+  else {
+    const q = Math.atan2(e.x - cx, e.z - cz) + e.orbDir * 0.9;
+    tx = cx + Math.sin(q) * orb; tz = cz + Math.cos(q) * orb;
+    speed *= Wt.prowl;
+    // the loop runs into a wall or your light: turn back (it paces along the edge instead)
+    if ((!walkableAt(G.world, tx, tz, D.radius) || inConnectedLight(G, tx, tz)) && !(e.orbFlip > e.t)) { e.orbDir = -e.orbDir; e.orbFlip = e.t + 1; }
+  }
+  if (!e.posed && dC < orb + 1.5 && dP < rr + orb + 3) {
     e.posed = true;
     if (dP < 16) { G.audio.playAt('watcherCue', e.x, e.z, e.x, e.z); if (!G.tut) G.ui.caption(DATA.hints.watcher, 'cap:watcher'); }
   }
-  return { tx, tz, speed: D.speed * Wt.speed * (dT > 4 ? 1.6 : 1), want };
+  return { tx, tz, speed, want: true };
 }
 
 // Who an enemy goes for: the nearest lamplighter still standing (co-op); solo: you.
@@ -353,23 +396,44 @@ export function updateEnemies(G, dt) {
     if (surging && e.type === 'wisp') wispSurgeY(e);
 
     // ---- move: straight at the target when the way is clear, else along the nav field (around the blocks)
-    if (want && e.state !== 'retreat' && e.rise >= 1) {
-      const nav = G.world.nav, dT = Math.hypot(tx - e.x, tz - e.z);
-      // (v8.8: or when the straight line looked clear on the 1 m grid but a building corner is stopping it: e.stallT)
-      if (dT > 1.2 && (dT > 16 || e.stallT > 0.3 || !clearLine(nav, e.x, e.z, tx, tz))) {
+    // v8.11: the clear-way test uses the Murk's own width against the real buildings (the 1 m grid let a Gloam clip
+    // corners), and along the field it aims at the furthest point it can walk to in a straight line (string-pulling),
+    // so it rounds a corner in one smooth line instead of zig-zagging cell to cell.
+    e.navOn = false;
+    if (want && e.state !== 'retreat' && e.rise >= 0.6) {
+      const nav = G.world.nav, dT = Math.hypot(tx - e.x, tz - e.z), rw = D.radius * Math.min(e.scale, 1.2) * 0.85;
+      // (v8.8: or when the straight line looked clear but a building corner is stopping it: e.stallT)
+      if (dT > 1.2 && (dT > 16 || e.stallT > 0.3 || !clearLine(nav, e.x, e.z, tx, tz) || (e.type !== 'lampEater' && !clearPath(G.world, e.x, e.z, tx, tz, rw)))) {
         const nearP = Math.hypot(tx - P.x, tz - P.z) < 4;
         const ax = nearP ? P.x : tx, az = nearP ? P.z : tz;
         const field = fieldTo(nav, ax, az, G.time, nearP ? 0.4 : 1.0);
-        [tx, tz] = stepAlong(nav, field, e.x, e.z);
+        [tx, tz] = e.type === 'lampEater' ? stepAlong(nav, field, e.x, e.z) : lookAhead(G.world, nav, field, e.x, e.z, rw, 8);
+        e.navOn = true;
       }
     }
     let ddx = tx - e.x, ddz = tz - e.z; const dl = Math.hypot(ddx, ddz) || 1;
     ddx /= dl; ddz /= dl;
-    // separation
+    // separation. v8.11: a neighbour in the way is slid round (sideways, on the side we are already heading) instead of
+    // pushed straight back, and one behind doesn't hold us up, so a pack flows through a doorway rather than jamming in it.
+    let sepX = 0, sepZ = 0;
     for (const o of list) {
       if (o === e || o.dead) continue;
       const sx = e.x - o.x, sz = e.z - o.z, s2 = sx * sx + sz * sz, rr = (D.radius + o.D.radius) * 1.1;
-      if (s2 < rr * rr && s2 > 1e-6) { const s = Math.sqrt(s2); ddx += sx / s * 0.8; ddz += sz / s * 0.8; }
+      if (s2 >= rr * rr || s2 < 1e-6) continue;
+      const s = Math.sqrt(s2), ax = sx / s, az = sz / s, over = 1 - s / rr;
+      const ahead = -(ddx * ax + ddz * az);   // > 0: it is in front of us
+      if (ahead > 0) {
+        let txn = -az, tzn = ax;
+        const side = txn * ddx + tzn * ddz;
+        if (side < 0 || (Math.abs(side) < 0.1 && e.id > o.id)) { txn = -txn; tzn = -tzn; }
+        sepX += txn * ahead * 1.2 + ax * over * 0.6; sepZ += tzn * ahead * 1.2 + az * over * 0.6;
+      } else { sepX += ax * (0.25 + over * 0.6); sepZ += az * (0.25 + over * 0.6); }
+    }
+    if (sepX || sepZ) {
+      ddx += sepX; ddz += sepZ;
+      const l3 = Math.hypot(ddx, ddz);
+      // never let the push-apart cancel the step (that was the dead stop behind a neighbour): keep moving at least sideways
+      if (l3 > 1e-3) { ddx /= l3; ddz /= l3; }
     }
     // steer around round obstacles (the lighthouse / beacon) instead of pinning against them
     for (const o of G.world.obstacles) {
@@ -386,7 +450,9 @@ export function updateEnemies(G, dt) {
       ddx = ddx * (1 - w) + txn * w + rx / d * w * 0.3; ddz = ddz * (1 - w) + tzn * w + rz / d * w * 0.3;
       const l2 = Math.hypot(ddx, ddz) || 1; ddx /= l2; ddz /= l2;
     }
-    if (e.rise < 1) want = false;
+    // (v8.11: it starts walking over the last part of its rise instead of standing up and only then setting off)
+    if (e.rise < 0.6) want = false; else if (e.rise < 1) speed *= e.rise;
+    e.steerX = tx; e.steerZ = tz; e.wantMove = want;   // (read by the aidebug view only)
     if (G.lamps.length && inSlowBell(G, e)) speed *= 0.5;   // Bell Lamp III: Murk in its ring move at half speed
     const sp = want ? speed * slow * (guttering ? DATA.enemies.gutterSlow : 1) : 0;
     const k = Math.min(1, dt * 6);

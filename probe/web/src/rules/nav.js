@@ -104,6 +104,47 @@ function lineWalkable(nav, i0, j0, i1, j1) {
   return true;
 }
 
+// v8.11 STRING-PULLING: follow the field downhill from (x, z) for up to maxCells cells and return the furthest of those
+// cells that a circle of radius r can walk to in a straight line (tested against the real buildings, not the 1 m grid).
+// Murk aim at that point, so they cut corners in one smooth line instead of stepping cell to cell. Falls back to
+// stepAlong when even the first cell isn't clear.
+export function lookAhead(world, nav, dist, x, z, r = 0.45, maxCells = 8) {
+  const n = nav.n;
+  let c = cellOf(nav, x, z);
+  if (dist[c] === 65535) return stepAlong(nav, dist, x, z);
+  let bx = null, bz = null;
+  for (let k = 0; k < maxCells; k++) {
+    const cur = dist[c];
+    if (cur === 0) break;
+    const i = c % n, j = Math.floor(c / n);
+    let best = -1, bd = cur;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      if (!di && !dj) continue;
+      const ii = i + di, jj = j + dj;
+      if (ii < 0 || jj < 0 || ii >= n || jj >= n) continue;
+      const q = jj * n + ii, d = dist[q];
+      if (d >= bd) continue;
+      if (di && dj && (!nav.walk[j * n + ii] || !nav.walk[jj * n + i])) continue;   // no squeezing past a corner diagonally
+      bd = d; best = q;
+    }
+    if (best < 0) break;
+    c = best;
+    const cx = cellX(nav, c), cz = cellZ(nav, c);
+    if (!clearPath(world, x, z, cx, cz, r)) break;
+    bx = cx; bz = cz;
+  }
+  return bx === null ? stepAlong(nav, dist, x, z) : [bx, bz];
+}
+// v8.11: a straight walk for a circle of radius r between two points, sampled every 0.4 m against the real buildings
+export function clearPath(world, x0, z0, x1, z1, r = 0.45) {
+  const L = Math.hypot(x1 - x0, z1 - z0), steps = Math.ceil(L / 0.4);
+  for (let s = 1; s <= steps; s++) {
+    const t = s / steps;
+    if (!walkableAt(world, x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, r)) return false;
+  }
+  return true;
+}
+
 // Path distance in metres from a field at (x, z) (Infinity if unreachable)
 export function pathDist(nav, dist, x, z) { const d = dist[nearestWalkable(nav, x, z)]; return d === 65535 ? Infinity : d * CELL; }
 
