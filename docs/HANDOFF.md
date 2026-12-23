@@ -6,6 +6,13 @@ Read this after `CLAUDE.md` when starting a new session. Update it when you stop
 - **Live**: https://codename-jamo.github.io/Lumenfall/ (gh-pages; check `core/data.js` VERSION on `lamplighters` for what is built). The model gallery preview is at `/models/gallery.html` there.
 - Working branch is `lamplighters`. `main` is the dormant Unity project.
 
+## v8.10: live (deployed 2026-12-23, gh-pages and the claude.ai copy): First Round tutorial preview
+- Scripted 11-step tutorial level behind flag `firstRound` (off): `rules/firstRound.js`, `ui/firstRound.js`,
+  `authoredDistrict` in `rules/world.js`; `#test-firstround`; bot `tests/firstround.js` (in `npm test`).
+- Next: playtest it (`#flags=firstRound`), then make it the default and delete the old 15-step `rules/tutorial.js` path.
+- Rough edges: tutorial relight costs 8 and oil floors at 10 (easier than a real night); leftover HUD chips (burst zone,
+  refilling) still show; a toast can overlap the marker label; touch captions untested on a device.
+
 ## v8.9.5: live (deployed 2026-12-23, gh-pages and the claude.ai copy; sound, from feedback #22 and #23)
 - Low-oil heartbeat was 40–58 Hz only (inaudible on laptops/headsets): added a 110–175 Hz triangle body and a 500–900 Hz
   knock per beat; under 10 oil a guttering crackle, ambience down to 60 %, and a `lowOil` music duck cue (music.js DUCK).
