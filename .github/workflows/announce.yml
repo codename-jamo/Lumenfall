@@ -1,0 +1,27 @@
+# Posts each new deploy to the Lamplighters Discord (#announcements). Lives on the gh-pages branch at
+# .github/workflows/announce.yml; source of truth is probe/tools/announce/ on lamplighters (install: see README.md there).
+# Needs the repository secret DISCORD_WEBHOOK_URL. The deploy script keeps top-level folders it doesn't build, so .github
+# survives deploys.
+name: Announce deploy on Discord
+on:
+  push:
+    branches: [gh-pages]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  announce:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Post to Discord
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+          EVENT: ${{ github.event_name }}
+        run: node .github/announce.mjs
