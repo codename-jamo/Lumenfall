@@ -7,6 +7,8 @@ class_name AudioView extends Node
 ## Random detail (Math.random in audio.js) comes from the few recorded takes and randf(): sound only, never the sim.
 
 const BANK := "res://audio/bank/"
+## replacement sounds (committed, unlike the generated bank): same key_take.wav names, loaded over the bank's
+const OVERRIDE := "res://audio/override/"
 const PLAY_PHASES := ["walk", "stand", "boss", "bossIntro", "intro"]
 const SPATIAL_REF := {
 	relight = 9, plant = 8, snuff = 9, zap = 10, mirror = 8, bellLamp = 10, steamHiss = 12, tripZap = 10, ratchet = 10,
@@ -63,6 +65,14 @@ func setup(g: Dictionary) -> void:
 			var s = load(BANK + "sfx/%s_%d.wav" % [k, v])
 			if s: takes.append(s)
 		if takes.size(): sfx[k] = takes
+	var ov = JSON.parse_string(FileAccess.get_file_as_string(OVERRIDE + "manifest.json")) if FileAccess.file_exists(OVERRIDE + "manifest.json") else null
+	if ov != null:
+		for k in ov.sfx:
+			var takes: Array = []
+			for v in int(ov.sfx[k].takes):
+				var s = load(OVERRIDE + "%s_%d.wav" % [k, v])
+				if s: takes.append(s)
+			if takes.size(): sfx[k] = takes
 	for i in 40:
 		var p := AudioStreamPlayer.new(); p.bus = "SFX"; add_child(p); pool.append(p)
 	for i in 24:
@@ -355,7 +365,8 @@ func telegraph(kind = "gloam", dur = null, ..._a: Array) -> void:
 func mirror(..._a: Array) -> void: if gate("mirror", 0.15): _play("mirror")
 func phase(..._a: Array) -> void:
 	if not gate("phase", 1): return
-	_play("phase")
+	_play("roar")                     # the Lamp-Eater's own roar over the phase storm
+	_play("phase", 0.6)
 	if loops.has("choir"): loops.choir.t = 0.5; loops.choir.tc = 0.3
 func ledger(..._a: Array) -> void: if gate("ledger", 0.3): _play("ledger")
 func slam(a = 1.0, ..._a: Array) -> void:

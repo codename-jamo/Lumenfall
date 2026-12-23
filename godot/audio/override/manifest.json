@@ -1,0 +1,80 @@
+{
+ "note": "Hand-picked replacements for sounds in the generated audio/bank/ (loaded after it, same key_take.wav names). Source: art/audio/README.md",
+ "sfx": {
+  "slam_hi": {
+   "takes": 3
+  },
+  "slam_lo": {
+   "takes": 3
+  },
+  "gulp": {
+   "takes": 3
+  },
+  "enemyDie_lampEater": {
+   "takes": 1
+  },
+  "roar": {
+   "takes": 1
+  },
+  "telegraph_lampEater_1": {
+   "takes": 1
+  },
+  "telegraph_lampEater_2": {
+   "takes": 1
+  },
+  "telegraph_lampEater_3": {
+   "takes": 1
+  },
+  "telegraph_lampEater_4": {
+   "takes": 1
+  },
+  "telegraph_lampEater_5": {
+   "takes": 1
+  },
+  "telegraph_lampEater_6": {
+   "takes": 1
+  },
+  "telegraph_lampEater_7": {
+   "takes": 1
+  },
+  "telegraph_lampEater_8": {
+   "takes": 1
+  },
+  "telegraph_lampEater_9": {
+   "takes": 1
+  },
+  "telegraph_lampEater_10": {
+   "takes": 1
+  },
+  "telegraph_lampEater_11": {
+   "takes": 1
+  },
+  "telegraph_lampEater_12": {
+   "takes": 1
+  },
+  "telegraph_lampEater_13": {
+   "takes": 1
+  },
+  "telegraph_lampEater_14": {
+   "takes": 1
+  },
+  "telegraph_lampEater_15": {
+   "takes": 1
+  },
+  "telegraph_lampEater_16": {
+   "takes": 1
+  },
+  "telegraph_lampEater_17": {
+   "takes": 1
+  },
+  "telegraph_lampEater_18": {
+   "takes": 1
+  },
+  "telegraph_lampEater_19": {
+   "takes": 1
+  },
+  "telegraph_lampEater_20": {
+   "takes": 1
+  }
+ }
+}
