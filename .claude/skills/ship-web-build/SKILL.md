@@ -27,6 +27,9 @@ The deploy is a script: `probe/tools/deploy.js`. Don't hand-type gh-pages git ch
   exists upstream.
 - To ship an older commit: `--commit <sha>`.
 
+The push also posts the version and the changelog entry to Discord `#announcements` (GitHub Action on gh-pages,
+source `probe/tools/announce/`). The changelog title and notes are what testers read there.
+
 ## 4. Update the claude.ai artifact copy
 The game is also on claude.ai as an artifact (slug `4eac7240-afab-420f-bc59-8c85c5e1687f`).
 - `list_files` on it first, then `publish_files` with `mode: "patch"`, `slug`, `base_version` from `list_files`/

@@ -13,6 +13,11 @@ Read this after `CLAUDE.md` when starting a new session. Update it when you stop
 - `hurt()` is now bright and rising (slap, hissed breath, glass chink; centroid about 140 -> 1260 Hz); every kill ends on a
   short falling metal ping. Golden unchanged (sound only). Needs a human listen.
 
+## Discord announcements (2026-12-23)
+Every push to gh-pages runs `.github/workflows/announce.yml` there (source `probe/tools/announce/`): main deploys and
+PTR deploys post the newest changelog entry to Discord `#announcements` via the repo secret `DISCORD_WEBHOOK_URL`.
+The PC session's PTR deploys are covered too, as long as their commit message starts `Deploy PTR v...`.
+
 ## Playtest notes for the PTR (realistic look, `ptr` branch, owned by the PC session)
 - #23 (v8.9.4-ptr.7): liked the new graphics and music. Asked for **darker / spookier** (much brighter than the old look)
   and **cobblestone roads**.
