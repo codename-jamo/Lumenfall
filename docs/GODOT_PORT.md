@@ -75,6 +75,18 @@ its file with a trace. M3 onward needs the lead.
   needs `godot --headless --import` before scripts run with `-s` see it.
 - Next: M2, the rest of `rules/` and `simStep`, with a full-run trace (bot inputs, state fingerprint every second).
 
+- **M3 playable (2026-12-23), not yet played by hand.** `play/play.tscn` is the main scene: the title, a run, dawn
+  drafts, the end screen. `play/district_view.gd` builds the night's district from the Drowned Coast kit (one
+  MultiMesh per kit part; window glass and lamp flames switch state through `world.glass`, as on the web);
+  `enemy_view.gd` the Murk silhouettes; `fx_view.gd` the real `G.fx` (same rng draws as `Sinks.Fx`) and
+  `chain_view.gd` the links, called through `G.viewStep`; `hud.gd` + `ui/` the HUD and screens; `viewmodel.gd`
+  the first-person lantern, fist and sleeve in its own SubViewport (Lamplighter and Keeper: the PTR's baked PBR sets;
+  Arc-wright and Tinkerer: the older vertex-coloured set, as on the web), heat needle, oil gauge, beam cone.
+  Converters: `tools/kit_to_json.mjs`, `tools/vm_to_json.mjs`. `tools/web_shot.mjs` shoots the web game from the
+  same spot for comparisons. Shot options on play.gd: `--seed --class --view=yaw,pitch --replay=<trace> --at=<s>
+  --skip=<phase> --house=i [--saved] --pos=x,z --beam --screen=<title|pause|dawn|end|tray|pickpause>`.
+  Still to do in M3: hand-play a night; the web district's own street-lamp and house-front models (the Godot town
+  uses the kit's wall lantern on an iron post); co-op screens are M5.
 ## M2: how the simulation port is proven
 
 - `godot/tools/sim.mjs`: the web rules plus `main.js`'s `G` and `simStep` glue, headless in Node, with the QA hooks

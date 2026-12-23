@@ -26,6 +26,7 @@ var district: DistrictView
 var enemies: EnemyView
 var hud: Hud
 var fx: FxView
+var vm: Viewmodel
 
 
 func _ready() -> void:
@@ -47,6 +48,7 @@ func _ready() -> void:
 	camera.far = 300.0
 	add_child(camera)
 	camera.make_current()
+	vm = Viewmodel.new(); add_child(vm); vm.setup(G, camera, self)
 	hud = Hud.new(); add_child(hud); hud.setup(self)
 	G.cls = args.get("class", "lamplighter")
 	G.testMode = args.has("shot")
@@ -58,6 +60,7 @@ func _ready() -> void:
 		var xz: PackedStringArray = String(args.pos).split(",")
 		G.player.x = float(xz[0]); G.player.z = float(xz[1]); G.paused = true
 	hud.boot()   # the title screen, unless a shot / skip / replay asked for the game (or --screen=...)
+	if args.has("beam"): G.forceInput = {beam = true}   # --beam (for shots): hold the beam on
 	if args.has("shot"):
 		get_window().unfocusable = true
 
@@ -166,6 +169,7 @@ func _sync(dt: float) -> void:
 	enemies.sync()
 	district.sync_lamps()
 	fx.draw(camera.global_position)
+	vm.update(dt)
 
 
 ## --replay=<trace> --at=<s>: play a recorded bot run (tests/traces) up to that moment, then hand over (for shots and
