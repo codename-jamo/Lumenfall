@@ -5,9 +5,10 @@ extends Node3D
 ## lights, stand-in enemies, the first-person camera and a text HUD. Art, effects, HUD and screens come in later passes.
 ##
 ## Keys as in the web game: click to capture the mouse, WASD, Shift sprint, left mouse = beam, E use, right mouse plant,
-## Q / F abilities, Space jump, 1-3 pick a card, X later, Esc frees the mouse.
+## Q / F abilities, Space jump, 1-3 pick a card, X later, Esc pause menu. Starts on the title screen (hud.gd).
 ## Command line (after --): --seed=N --class=keeper --shot=path.png --warm=N (frames before the shot)
 ##   --view=yaw,pitch (point the camera; for shots)  --skip=stand|boss|dawn|night2|night3
+##   --screen=title|pause|dawn|end|tray|pickpause (--won=0: a lost end screen): open a screen (for shots)
 
 const STEP := 1.0 / 60.0
 const TRACE := preload("res://tests/test_run.gd")   # its _f64 decodes the bit-exact recorded numbers
@@ -48,6 +49,7 @@ func _ready() -> void:
 	new_run(G.cls, float(args.get("seed", randi() % 100000)))
 	if args.has("skip"): game.qa_skip_to(args.skip)
 	if args.has("replay"): _fast_forward(args.replay, float(args.get("at", 60)))
+	hud.boot()   # the title screen, unless a shot / skip / replay asked for the game (or --screen=...)
 	if args.has("shot"):
 		get_window().unfocusable = true
 
@@ -64,6 +66,20 @@ func new_run(cls: String, seed: float) -> void:
 func take_dawn_card(i: int) -> void:
 	if G.phase == "dawn" and G.get("draft") != null and i < G.draft.size():
 		game._pick_card(G.draft[i])
+
+
+## main.js titleBackdrop: the title screen over this seed's first street, the lamps near the Hearth relit.
+func title_backdrop(seed: float) -> void:
+	input.enabled = false
+	game.qa_class(G.cls)
+	game.start_run(seed)
+	G.phase = "title"; G.phaseT = 0.0
+	var H: Dictionary = G.world.hearth
+	for l in G.world.streetLamps:
+		if GMath.hypot(l.x - H.x, l.z - H.z) < 30: Lamps.relight_street_lamp(G, l)
+	Chain.update_chain(G, 0.016)
+	var P: Dictionary = G.player
+	P.x = H.x - 3; P.z = H.z + 8; P.yaw = PI; P.pitch = 0.08
 
 
 # ---------------------------------------------------------------- the frame (main.js frame())
@@ -120,9 +136,7 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT: input.focus_lost()
 
 func _on_key(code: String) -> void:
-	if code == "Escape": Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	if code == "Enter" and G.phase == "dawn": take_dawn_card(0)   # stand-in until the dawn screen
-	if code == "Enter" and G.phase in ["win", "lose"]: new_run(G.cls, float(randi() % 100000))
+	hud.on_key(code)   # Esc pause menu, H, M, dawn keys (hud.gd)
 
 
 # ---------------------------------------------------------------- per frame: camera, then each view (syncVisuals)
