@@ -6,6 +6,8 @@ Read this after `CLAUDE.md` when starting a new session. Update it when you stop
 - **Live**: https://codename-jamo.github.io/Lumenfall/ (gh-pages; check `core/data.js` VERSION on `lamplighters` for what is built). The model gallery preview is at `/models/gallery.html` there.
 - Working branch is `lamplighters`. `main` is the dormant Unity project.
 
+## v8.10.1: live (2026-12-23): LEVEL UP callout + card hand footer, hints move aside while the hand is up
+
 ## v8.10: live (deployed 2026-12-23, gh-pages and the claude.ai copy): First Round tutorial preview
 - Scripted 11-step tutorial level behind flag `firstRound` (off): `rules/firstRound.js`, `ui/firstRound.js`,
   `authoredDistrict` in `rules/world.js`; `#test-firstround`; bot `tests/firstround.js` (in `npm test`).
