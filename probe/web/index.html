@@ -46,6 +46,9 @@
 <div id="lowoil"></div>
 <div id="surgewarn"></div>
 <div id="surgemark" class="hidden"><div class="arr">&#9650;</div><div class="lbl caps">SURGE</div></div>
+<div id="frbar" class="hidden"><span id="frstep" class="caps">Tutorial</span><span id="frkey" class="caps">Esc &middot; skip</span><button id="frskip" class="btn ghost mini hidden" type="button">Skip tutorial</button></div>
+<div id="frmark" class="hidden"><div class="arr">&#9650;</div><div class="lbl caps"></div></div>
+<div id="frgauge" class="hidden caps">your oil &#9654;</div>
 <div id="vignette"></div>
 <div id="flash"></div>
 <div id="fade"></div>
@@ -77,6 +80,7 @@
   </div>
   <div class="classpick" id="cp-title"></div>
   <button class="btn" id="start">Play solo</button>
+  <button class="btn ghost hidden" id="play-tut" type="button">Tutorial <small>First Round, about 5 minutes</small></button>
   <div class="meta-row coop-row">
     <button class="btn ghost" id="host-coop">Host co-op <small>get a code</small></button>
     <button class="btn ghost" id="join-coop">Join co-op <small>enter a code</small></button>
@@ -117,12 +121,20 @@
   <div class="row"><button class="btn" id="resume">Resume</button>
   <button class="btn ghost" id="open-codex2" type="button">All cards</button>
   <button class="btn ghost" id="restart">Restart run</button>
+  <button class="btn ghost hidden" id="skip-tut" type="button">Skip tutorial</button>
   <button class="btn ghost" id="leave">Main menu</button>
   <a class="btn ghost feedback" id="fb-pause" href="https://github.com/codename-jamo/Lumenfall/issues/new?labels=feedback" target="_blank" rel="noopener">Send feedback</a></div>
   <div class="row hidden" id="leave-confirm"><span id="leave-q" class="caps">Leave this run?</span>
     <button class="btn" id="leave-yes" type="button">Leave</button> <button class="btn ghost" id="leave-no" type="button">Stay</button></div>
   <p id="pause-note" class="small"></p>
   <div class="version" id="version-pause"></div>
+</div>
+
+<div id="frdone" class="screen hidden">
+  <h1>YOU&rsquo;RE READY</h1>
+  <div class="sub caps">First Round complete</div>
+  <p>Relight, link, loop, save, refill, hold the beacon. Three nights are waiting.</p>
+  <div><button class="btn" id="fr-go" type="button">Start night 1</button> <button class="btn ghost" id="fr-title" type="button">Title</button> <button class="btn ghost" id="fr-again" type="button">Play the tutorial again</button></div>
 </div>
 
 <div id="dawn" class="screen hidden">
