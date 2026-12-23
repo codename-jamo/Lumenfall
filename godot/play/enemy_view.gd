@@ -14,11 +14,11 @@ const BLAZING := 3
 ## type -> glb (one mesh, +Z forward, origin where the flat silhouette's is, sized for the game)
 const MODELS := {wisp = "res://assets/murk/wisp.glb"}
 ## type -> rigged glb (skinned mesh + AnimationPlayer, +Z forward), its game scale, and the lift (model units) that puts
-## its feet on the ground
+## its feet on the ground; optional: glass (lamp-glass glow gain) and light (height of a lamp light it carries)
 const RIGGED := {
 	gloam = {path = "res://assets/murk/gloam.glb", scale = 1.35, lift = 0.61},
 	snuffer = {path = "res://assets/murk/snuffer.glb", scale = 1.26, lift = 0.02},
-	lampEater = {path = "res://assets/murk/lampEater.glb", scale = 1.8, lift = 1.1},
+	lampEater = {path = "res://assets/murk/lampEater.glb", scale = 1.8, lift = 1.1, glass = 2.0, light = 3.4},
 }
 const LOOPS := ["run", "idle", "walk", "snuff", "beamed", "roar", "drink", "tell"]
 
@@ -60,6 +60,8 @@ func sync() -> void:
 			g.set_instance_shader_parameter("flash", maxf(0.0, a) * 0.8)
 			if anims.has(id):
 				if anims[id].assigned_animation != "death": anims[id].play("death", 0.15)
+				var lamps: OmniLight3D = n.get_node_or_null("Lamps")
+				if lamps: lamps.light_energy = 1.2 * maxf(0.0, a)
 			else:
 				n.position.y = JS.num(e, "y") + JS.num(e, "deadT") * 0.6
 			continue
@@ -88,6 +90,14 @@ func _spawn(id: int, type: String, at: Vector3) -> Node3D:
 		for a in LOOPS:
 			if ap.has_animation(a): ap.get_animation(a).loop_mode = Animation.LOOP_LINEAR
 		anims[id] = ap
+		if R.has("light"):
+			var l := OmniLight3D.new()
+			l.name = "Lamps"
+			l.position.y = R.light
+			l.omni_range = 6.0
+			l.light_energy = 1.2
+			l.shadow_enabled = false
+			n.add_child(l)
 	else:
 		var mi := MeshInstance3D.new()
 		mi.mesh = _mesh(type)
@@ -162,6 +172,7 @@ func _rig_mat(type: String, mi: MeshInstance3D) -> ShaderMaterial:
 		sm.set_shader_parameter("albedo_tex", src.albedo_texture)
 		sm.set_shader_parameter("orm_tex", src.roughness_texture)
 		sm.set_shader_parameter("normal_tex", src.normal_texture)
+	sm.set_shader_parameter("glass_gain", RIGGED[type].get("glass", 0.0))
 	rig_mats[type] = sm
 	return sm
 
@@ -212,7 +223,12 @@ func _pose(id: int, n: Node3D, g: GeometryInstance3D, e: Dictionary) -> void:
 			tilt = 0.3; hot = 1
 		elif st == "drink":
 			hot = 1.5 if JS.truthy(e.get("phase2")) else 0.8
-		g.set_instance_shader_parameter("glow_col", Color("ffd27a") if int(JS.num(e, "lvl")) == BLAZING else GLOW.lampEater)
+		var lc: Color = Color("ffd27a") if int(JS.num(e, "lvl")) == BLAZING else GLOW.lampEater
+		g.set_instance_shader_parameter("glow_col", lc)
+		var lamps: OmniLight3D = n.get_node_or_null("Lamps")
+		if lamps:
+			lamps.light_color = lc
+			lamps.light_energy = 1.2 * (1.0 + 0.3 * maxf(hot, 0.0))
 	if anims.has(id):
 		_animate(id, e)
 		sy = 1.0; sxz = 1.0; tilt = 0.0

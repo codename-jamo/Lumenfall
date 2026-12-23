@@ -2,13 +2,15 @@ shader_type spatial;
 // The Murk with a real model (Meshy-made, art/concepts): the textured soot body is lit by the lamps and lanterns like
 // the world, and keeps enemy.gdshader's readability tricks on top: the light-level rim (cold teal in Dark / Dim, amber
 // in Lit / Blazing), the glowing eyes (bright warm texels of the albedo), the wind-up / roar glow, the hit / tell
-// flash on the silhouette, and the dithered dissolve on death. Same instance uniforms as enemy.gdshader.
+// flash on the silhouette, and the dithered dissolve on death. Same instance uniforms as enemy.gdshader. glass_gain > 0
+// (the Lamp-Eater) lights the pale teal lamp glass in glow_col: teal in the dark, amber once it stands in Blazing.
 render_mode cull_disabled;
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D orm_tex : hint_default_white, filter_linear_mipmap_anisotropic;   // glTF: G roughness, B metallic
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic;
 uniform float eye_gain = 6.0;
+uniform float glass_gain = 0.0;   // lamp glass glow (pale teal texels); 0 = none
 uniform float soot = 0.45;      // the Murk drinks light: the body stays darker than the street around it
 
 instance uniform vec3 glow_col = vec3(0.56, 0.97, 0.89);
@@ -46,5 +48,9 @@ void fragment() {
 	vec3 eye_col = a * eye_gain * (1.0 + hot + eye * 1.5) * eyes;
 	vec3 hot_col = pow(glow_col, vec3(2.2)) * max(hot, 0.0) * 0.25 * smoothstep(0.3, 0.9, rim);
 	vec3 fl = vec3(2.2, 2.0, 1.6) * flash * max(smoothstep(0.6, 0.9, rim) * 0.6, eyes);
-	EMISSION = rim_col + eye_col + hot_col + fl;
+	// lamp glass: pale teal texels (green and blue over red, not dark)
+	float rr = max(a.r, 0.01);
+	float glass = smoothstep(1.06, 1.2, a.g / rr) * smoothstep(0.98, 1.06, a.b / rr) * smoothstep(0.1, 0.2, lum);
+	vec3 glass_col = mix(a * 3.0, pow(glow_col, vec3(2.2)), 0.6) * glass * glass_gain * (1.0 + 0.4 * max(hot, 0.0));
+	EMISSION = rim_col + eye_col + hot_col + fl + glass_col;
 }
