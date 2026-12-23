@@ -89,6 +89,8 @@ func _build_environment() -> void:
 	env.glow_hdr_threshold = 0.85
 	env.glow_intensity = 0.4
 	env.ssao_enabled = true
+	env.ssr_enabled = true
+	env.ssr_max_steps = 96
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 	env.fog_light_color = Color(0.0065, 0.0242, 0.0262)

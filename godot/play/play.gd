@@ -49,6 +49,9 @@ func _ready() -> void:
 	if args.has("skip"): game.qa_skip_to(args.skip)
 	if args.has("replay"): _fast_forward(args.replay, float(args.get("at", 60)))
 	if args.has("house"): _face_house(int(args.house))
+	if args.has("pos"):   # --pos=x,z (for shots): stand there, paused
+		var xz: PackedStringArray = String(args.pos).split(",")
+		G.player.x = float(xz[0]); G.player.z = float(xz[1]); G.paused = true
 	if args.has("shot"):
 		get_window().unfocusable = true
 

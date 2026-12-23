@@ -207,7 +207,7 @@ func _lamp_state(l: Dictionary) -> float:
 
 func _hearth(H: Dictionary) -> void:
 	var at := Vector3(H.x, 0, H.z)
-	var stone := kit.material("DC_Stone_SaltLimestone")
+	var stone := _tri("DC_Stone", 0.55)
 	_cyl(at + Vector3(0, 0.25, 0), 2.0, 2.2, 0.5, stone, 40)
 	_cyl(at + Vector3(0, 0.7, 0), 1.4, 1.6, 0.4, stone, 40)
 	_cyl(at + Vector3(0, 1.6, 0), 0.25, 0.35, 1.4, _iron(), 10)
@@ -219,7 +219,7 @@ func _hearth(H: Dictionary) -> void:
 func _beacon(W: Dictionary) -> void:
 	var B: Dictionary = W.beacon
 	var at := Vector3(B.x, 0, B.z)
-	var stone := kit.material("DC_Stone_SaltLimestone")
+	var stone := _tri("DC_Stone", 0.55)
 	if W.isHarbour:
 		# the lighthouse: a tapered stone tower with the lamp room on top
 		_cyl(at + Vector3(0, 7, 0), 1.6, 2.4, 14.0, stone, 20)
@@ -236,7 +236,7 @@ func _beacon(W: Dictionary) -> void:
 
 func _fountain(F: Dictionary) -> void:
 	var at := Vector3(F.x, 0, F.z)
-	var stone := kit.material("DC_Stone_SaltLimestone")
+	var stone := _tri("DC_Stone", 0.55)
 	_cyl(at + Vector3(0, 0.3, 0), 2.1, 2.2, 0.6, stone, 20)
 	_cyl(at + Vector3(0, 0.55, 0), 1.9, 1.9, 0.05, _water(), 20)
 	_cyl(at + Vector3(0, 1.4, 0), 0.3, 0.45, 2.2, stone, 10)
@@ -263,9 +263,12 @@ func _ground(W: Dictionary) -> void:
 	var E: float = W.E
 	var ground := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
-	pm.size = Vector2(E + 120, E + 120)
+	# on the harbour night the paving stops at the quay (z = E), where the sea begins
+	var south := 60.0
+	var north := 0.6 if W.isHarbour else 60.0
+	pm.size = Vector2(E + 120, E + south + north)
 	ground.mesh = pm
-	ground.position = Vector3(E / 2, 0, E / 2)
+	ground.position = Vector3(E / 2, 0, (E + north - south) / 2)
 	ground.material_override = _tri("DC_Cobble", 0.33)
 	add_child(ground)
 	var P: Dictionary = W.plaza
@@ -281,6 +284,18 @@ func _ground(W: Dictionary) -> void:
 		add_child(sea)
 		for i in int(ceil(E / MOD_W)) + 1:
 			_put("DC_Quay_Wall", Transform3D(Basis(), Vector3(i * MOD_W, 0, E + 0.6)))
+		# the sea wall along the quay (worldView.js): low stone blocks with gaps
+		var x := 1.3
+		var stone := _tri("DC_Stone", 0.55)
+		while x < E:
+			var bl := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(2.6, 0.9, 0.6)
+			bl.mesh = bm
+			bl.material_override = stone
+			bl.position = Vector3(x, 0.45, E + 0.3)
+			add_child(bl)
+			x += 2.8
 
 
 # ---------------------------------------------------------------- batching
@@ -397,7 +412,7 @@ func _fire() -> Material:
 
 
 func _water() -> Material:
-	return _flat("water", Color(0.01, 0.025, 0.03), 0.04, 0.2)
+	return _flat("water", Color(0.012, 0.03, 0.035), 0.02, 0.5)
 
 
 func _flat(key: String, col: Color, rough: float, metal := 0.0) -> Material:
