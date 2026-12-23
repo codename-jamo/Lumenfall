@@ -420,6 +420,78 @@
   },
   "emberGrab_4": {
    "takes": 1
+  },
+  "abilityDenied": {
+   "takes": 3
+  },
+  "abilityReady": {
+   "takes": 3
+  },
+  "barFull": {
+   "takes": 3
+  },
+  "cardTaken": {
+   "takes": 3
+  },
+  "click": {
+   "takes": 3
+  },
+  "cutTone": {
+   "takes": 3
+  },
+  "denied": {
+   "takes": 3
+  },
+  "ledger": {
+   "takes": 3
+  },
+  "phase": {
+   "takes": 1
+  },
+  "relinkChime_0": {
+   "takes": 1
+  },
+  "relinkChime_1": {
+   "takes": 1
+  },
+  "relinkChime_2": {
+   "takes": 1
+  },
+  "relinkChime_3": {
+   "takes": 1
+  },
+  "relinkChime_4": {
+   "takes": 1
+  },
+  "relinkChime_5": {
+   "takes": 1
+  },
+  "relinkChime_6": {
+   "takes": 1
+  },
+  "relinkChime_7": {
+   "takes": 1
+  },
+  "relinkChime_8": {
+   "takes": 1
+  },
+  "relinkChime_9": {
+   "takes": 1
+  },
+  "relinkChime_10": {
+   "takes": 1
+  },
+  "relinkChime_11": {
+   "takes": 1
+  },
+  "relinkChime_12": {
+   "takes": 1
+  },
+  "relinkChime_13": {
+   "takes": 1
+  },
+  "relinkChime_14": {
+   "takes": 1
   }
  }
 }
