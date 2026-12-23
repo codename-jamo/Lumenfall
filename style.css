@@ -446,3 +446,23 @@ body.touch #plantlbl { top: 52%; }
 body.touch #tray.big .mcard { width: min(29vw, 220px); font-size: 12px; }
 body.touch #tray.big .mcard .tx { font-size: 12px; -webkit-line-clamp: unset; display: block; overflow: visible; }
 body.touch #tray.big .mcard .delta { display: block; }
+
+/* v8.10 First Round tutorial (flag firstRound): step + skip (top left), the target marker, the oil-gauge callout */
+#frbar { position: fixed; top: 14px; left: 14px; z-index: 3; display: flex; align-items: center; gap: 10px; pointer-events: none;
+  padding: 5px 10px; background: rgba(5, 12, 14, 0.6); border-left: 2px solid var(--amber); border-radius: 0 4px 4px 0; text-shadow: 0 1px 3px #000; }
+#frstep { font-size: 13px; letter-spacing: 0.16em; color: var(--gold); }
+#frkey { font-size: 11px; letter-spacing: 0.12em; color: var(--amber2); opacity: 0.8; }
+#frskip { pointer-events: auto; margin: 0; padding: 4px 10px; font-size: 12px; }
+#frmark { position: fixed; left: 0; top: 0; pointer-events: none; width: 0; height: 0; z-index: 2; }
+#frmark .arr { position: absolute; left: -12px; top: -30px; width: 24px; height: 24px; text-align: center; font-size: 20px; line-height: 24px; color: #ffd98a;
+  text-shadow: 0 0 8px #a8661c, 0 0 2px #000; animation: frbob 0.9s ease-in-out infinite alternate; }
+#frmark .lbl { position: absolute; left: -110px; top: -58px; width: 220px; white-space: nowrap; text-align: center; font-size: 13px; letter-spacing: 0.14em; color: #ffe6b0; text-shadow: 0 1px 3px #000, 0 0 6px #000; }
+#frmark.edge .arr { top: -12px; animation: none; }
+#frmark.edge .lbl { top: 14px; }
+@keyframes frbob { from { margin-top: -4px; } to { margin-top: 4px; } }
+#frgauge { position: fixed; z-index: 2; pointer-events: none; font-size: 14px; letter-spacing: 0.16em; color: #ffd98a; text-shadow: 0 1px 3px #000, 0 0 8px #000;
+  right: 39%; bottom: 30%; animation: pulse2 0.8s ease-in-out infinite alternate; }
+@keyframes pulse2 { from { opacity: 0.55; } to { opacity: 1; } }
+body.fr-on #ctlstrip { display: none; }
+#play-tut { display: block; margin: 8px auto 0; }
+#play-tut.hidden { display: none; }
