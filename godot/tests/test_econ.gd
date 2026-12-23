@@ -23,6 +23,7 @@ class LogUI extends Sinks.UI:
 
 
 func _init() -> void:
+	GameData.web_parity()   # these traces come from the web build: no GODOT_TUNING
 	D = GameData.DATA
 	var path := "res://tests/traces/econ.json"
 	if not FileAccess.file_exists(path):

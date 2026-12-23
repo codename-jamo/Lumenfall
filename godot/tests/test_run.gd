@@ -9,6 +9,7 @@ var keep_going := false  # --keep-going: print every differing checkpoint (first
 
 
 func _init() -> void:
+	GameData.web_parity()   # these traces come from the web build: no GODOT_TUNING
 	var names: Array = []
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--tol="): tol = float(a.substr(6))

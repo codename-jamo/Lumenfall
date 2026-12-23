@@ -8,6 +8,11 @@ about 2.5 ms a frame.
 The web game stays live while the port is built. It is the **reference**: the Godot rules must behave exactly like
 `probe/web/src/rules` until the port ships, and only then may the two diverge.
 
+**Exception: `GODOT_TUNING`** in `godot/core/game_data.gd` lists the few values the user has OK'd to differ (applied on
+top of `data.json`, which stays a pure export of the web data). The parity tests call `GameData.web_parity()` first,
+so they still compare against the web values. So far: the Gloam runs at 3.2 m/s (web 2.2), decided 2026-12-23
+because its rigged hound looked like slow motion.
+
 ## Where things live
 
 - Branch `godot` (from `ptr`). The Godot project is `godot/`. `probe/web` stays as the reference and keeps its tests.

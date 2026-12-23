@@ -20,7 +20,13 @@ const RIGGED := {
 	snuffer = {path = "res://assets/murk/snuffer.glb", scale = 1.26, lift = 0.02},
 	lampEater = {path = "res://assets/murk/lampEater.glb", scale = 1.8, lift = 1.1, glass = 2.0, light = 3.4},
 }
-const LOOPS := ["run", "idle", "walk", "snuff", "beamed", "roar", "drink", "tell"]
+const LOOPS := ["run", "trot", "idle", "walk", "snuff", "beamed", "roar", "drink", "tell"]
+## The Gloam's gallop: at play rate 1 the run clip's planted rear paws slide back at ~GALLOP m/s (toes 4.4, foot
+## bones 5.0, at RIGGED scale 1.35). Below TROT_UNDER m/s it plays "trot" (made from the run in _make_trot), whose stride is TROT_STRIDE of the
+## gallop's, so the legs keep a brisk beat at the hound's 3.2 m/s instead of a slow-motion gallop.
+const GALLOP := 4.6
+const TROT_STRIDE := 0.72
+const TROT_UNDER := 4.0
 
 var G: Dictionary
 var nodes := {}                  # enemy (instance id) -> Node3D (the MeshInstance3D itself, or a rigged model's holder)
@@ -87,6 +93,7 @@ func _spawn(id: int, type: String, at: Vector3) -> Node3D:
 		mi.material_override = _rig_mat(type, mi)
 		g = mi
 		var ap: AnimationPlayer = model.find_children("*", "AnimationPlayer", true, false)[0]
+		if type == "gloam" and not ap.has_animation("trot"): _make_trot(ap)
 		for a in LOOPS:
 			if ap.has_animation(a): ap.get_animation(a).loop_mode = Animation.LOOP_LINEAR
 		anims[id] = ap
@@ -111,6 +118,30 @@ func _spawn(id: int, type: String, at: Vector3) -> Node3D:
 	nodes[id] = n
 	geos[id] = g
 	return n
+
+
+## A trot made from the gallop: every bone's run key pulled toward its idle pose by (1 - TROT_STRIDE), so the paws
+## travel TROT_STRIDE as far per beat. The clip goes into the model's (shared, imported) library once.
+static func _make_trot(ap: AnimationPlayer) -> void:
+	var run := ap.get_animation("run")
+	var idle := ap.get_animation("idle")
+	var trot := run.duplicate(true) as Animation
+	var k := TROT_STRIDE
+	for t in trot.get_track_count():
+		var path := trot.track_get_path(t)
+		var ty := trot.track_get_type(t)
+		var it := idle.find_track(path, ty)
+		if it < 0: continue
+		for i in trot.track_get_key_count(t):
+			match ty:
+				Animation.TYPE_ROTATION_3D:
+					var q: Quaternion = trot.track_get_key_value(t, i)
+					trot.track_set_key_value(t, i, idle.rotation_track_interpolate(it, 0.0).slerp(q, k))
+				Animation.TYPE_POSITION_3D:
+					var pv: Vector3 = trot.track_get_key_value(t, i)
+					trot.track_set_key_value(t, i, idle.position_track_interpolate(it, 0.0).lerp(pv, k))
+	var lib := ap.get_animation_library(ap.find_animation_library(run))
+	lib.add_animation("trot", trot)
 
 
 ## Pick a rigged model's clip from the rules state. Wind-ups and strikes are scrubbed by their progress so the clip
@@ -139,7 +170,12 @@ func _animate(id: int, e: Dictionary) -> void:
 				clip = "attack"
 				seek = 0.83 + (1.0 - JS.num(e, "strikeT") / 0.22) * 0.83
 			elif v > 0.3:
-				clip = "run"; rate = clampf(v / 5.0, 0.35, 1.4)
+				# hysteresis so a hound hovering near TROT_UNDER doesn't flicker between gaits
+				var galloping := ap.assigned_animation == "run"
+				if v < TROT_UNDER - (0.3 if galloping else 0.0):
+					clip = "trot"; rate = clampf(v / (GALLOP * TROT_STRIDE), 0.35, 1.5)
+				else:
+					clip = "run"; rate = clampf(v / GALLOP, 0.35, 1.4)
 			else:
 				clip = "idle"
 		"snuffer":
