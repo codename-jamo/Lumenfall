@@ -333,6 +333,93 @@
   },
   "ratchet_4": {
    "takes": 2
+  },
+  "beaconStart": {
+   "takes": 1
+  },
+  "dawn": {
+   "takes": 1
+  },
+  "emberSpawn": {
+   "takes": 1
+  },
+  "heart_dub": {
+   "takes": 3
+  },
+  "heart_lub": {
+   "takes": 3
+  },
+  "houseLost": {
+   "takes": 2
+  },
+  "houseSaved": {
+   "takes": 2
+  },
+  "nightStart": {
+   "takes": 1
+  },
+  "snuffedOut": {
+   "takes": 1
+  },
+  "stand_bell": {
+   "takes": 3
+  },
+  "stand_metal": {
+   "takes": 3
+  },
+  "stand_piston": {
+   "takes": 3
+  },
+  "stand_steam": {
+   "takes": 3
+  },
+  "stand_tick": {
+   "takes": 3
+  },
+  "surgeSpent": {
+   "takes": 1
+  },
+  "surgeWarn": {
+   "takes": 1
+  },
+  "win": {
+   "takes": 1
+  },
+  "beaconBell_0": {
+   "takes": 1
+  },
+  "beaconBell_1": {
+   "takes": 1
+  },
+  "beaconBell_2": {
+   "takes": 1
+  },
+  "beaconBell_3": {
+   "takes": 1
+  },
+  "beaconBell_4": {
+   "takes": 1
+  },
+  "beaconBell_5": {
+   "takes": 1
+  },
+  "beaconBell_6": {
+   "takes": 1
+  },
+  "emberGrab_0": {
+   "takes": 1
+  },
+  "emberGrab_1": {
+   "takes": 1
+  },
+  "emberGrab_2": {
+   "takes": 1
+  },
+  "emberGrab_3": {
+   "takes": 1
+  },
+  "emberGrab_4": {
+   "takes": 1
   }
  }
 }
