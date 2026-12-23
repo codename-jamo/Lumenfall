@@ -142,9 +142,9 @@ func update(dt: float, playing_screen: bool) -> void:
 	plantlbl.visible = not hide and pv is Dictionary and JS.truthy(pv.get("blocked")) and not (P.interact.target != null)
 
 
+## a click on a tray card (mouse free): the same queued pick as 1 / 2 / 3 (the solo pause takes it in play.gd's frame)
 func _pick(i: int) -> void:
 	G.input.pick_q = i
-	if G.get("pickPause") != null: G.hudPick.call(i)
 
 
 func _place_tray(big: bool, read: bool) -> void:

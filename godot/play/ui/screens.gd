@@ -48,7 +48,6 @@ func setup(h: Node) -> void:
 		pages[n] = {root = root, box = v, scroll = sc}
 		# keep the page as tall as the screen so short pages centre (the dawn page starts at the top)
 		sc.resized.connect(func(): cc.custom_minimum_size = Vector2(sc.size.x, sc.size.y if n != "dawn" else 0))
-	pass
 
 
 func show_screen(name) -> void:

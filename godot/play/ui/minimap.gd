@@ -12,6 +12,7 @@ var big := false
 var _img: Image
 var _tex: ImageTexture
 var _world = null
+var _key := ""
 
 
 func setup(g: Dictionary, is_big: bool) -> void:
@@ -28,10 +29,13 @@ func redraw() -> void: queue_redraw()
 func _ground(W: Dictionary) -> void:
 	var nav: Dictionary = W.nav
 	var n: int = nav.n
-	if _img == null or _world != W or _img.get_width() != n:
+	if _img == null or not is_same(_world, W) or _img.get_width() != n:
 		_world = W
 		_img = Image.create(n, n, false, Image.FORMAT_RGBA8)
 		_tex = null
+	var key := JS.str(G.chain.reclaimed)
+	if _tex != null and key == _key: return
+	_key = key
 	var R = G.chain.reclaimedCells
 	var walk: PackedByteArray = nav.walk
 	var data := PackedByteArray()

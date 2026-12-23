@@ -186,5 +186,18 @@ static func center_x(c: Control, y: float, from_bottom := false) -> void:
 	c.offset_left = 0; c.offset_right = 0
 
 
+## break text into lines no wider than width (word wrap by hand: wrapped Labels in shrinking containers misreport height)
+static func wrap(f: Font, size: int, text: String, width: float) -> String:
+	var lines := PackedStringArray()
+	var cur := ""
+	for w in text.split(" "):
+		var t := w if cur == "" else cur + " " + w
+		if cur != "" and f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > width:
+			lines.append(cur); cur = w
+		else: cur = t
+	lines.append(cur)
+	return "\n".join(lines)
+
+
 static func hex(s: String) -> Color:
 	return Color(s) if s.begins_with("#") else Color.WHITE

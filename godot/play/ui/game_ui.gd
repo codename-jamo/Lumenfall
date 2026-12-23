@@ -280,12 +280,10 @@ func update(dt: float) -> void:
 		if k != chipKey:
 			chipKey = k
 			var col: Color = {up = Color("#ffd98a"), full = Color("#fff0c8"), hold = Color("#d8c49a"), down = Color("#8ff7e4"), cut = Color("#5fd3c4")}.get(ci.cls, S.GOLD)
-			chip_arrow.text = ci.arrow; chip_word.text = ci.word; chip_line.text = ci.line
+			chip_arrow.text = ci.arrow; chip_word.text = ci.word
 			# max-width min(320px, 44vw): long lines wrap
-			var avail := minf(320, get_viewport_rect().size.x * 0.44) - 16 - 20 - 16 - chip_word.get_combined_minimum_size().x
-			var lw := S.SERIF.get_string_size(str(ci.line), HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
-			chip_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if lw > avail else TextServer.AUTOWRAP_OFF
-			chip_line.custom_minimum_size.x = avail if lw > avail else 0.0
+			var avail := minf(320, get_viewport_rect().size.x * 0.44) - 16 - 20 - 16 - S.font(S.CINZEL_B, 12, 0.18).get_string_size(str(ci.word).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+			chip_line.text = S.wrap(S.SERIF, 13, str(ci.line), avail)
 			chip.reset_size()
 			chip_arrow.add_theme_color_override("font_color", col)
 			chip_word.add_theme_color_override("font_color", col)
@@ -395,7 +393,7 @@ func update(dt: float) -> void:
 
 
 func _hint_style(text: String, kind: String) -> void:
-	hint_lbl.text = text
+	hint_lbl.text = S.wrap(S.SERIF, 18, text, get_viewport_rect().size.x * 0.86 - 28)   # max-width 86vw
 	var border := Color("#fff0c8") if kind == "cap" else S.AMBER if kind == "sticky" else Color(0.9, 0.65, 0.29, 0.5)
 	var sb := S.box(Color(0.02, 0.047, 0.055, 0.75 if kind == "cap" else 0.6), Color(0, 0, 0, 0), 0, 4, Vector4(14, 6, 14, 6))
 	sb.corner_radius_bottom_left = 0; sb.corner_radius_bottom_right = 0
@@ -508,7 +506,6 @@ func _build() -> void:
 	hint_lbl.add_theme_constant_override("shadow_outline_size", 2)
 	hint_box.add_child(hint_lbl)
 	hint_box.modulate.a = 0.0
-	hint_box.resized.connect(_fit_hint)
 	hud_root.add_child(hint_box)
 	_hint_style("", "")
 	# toasts
@@ -637,17 +634,6 @@ func _rule() -> ColorRect:
 	r.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return r
-
-
-func _fit_hint() -> void:
-	# max-width 86vw: wrap long hints
-	var maxw := get_viewport_rect().size.x * 0.86
-	if hint_lbl.autowrap_mode == TextServer.AUTOWRAP_OFF and hint_box.size.x > maxw:
-		hint_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		hint_lbl.custom_minimum_size.x = maxw - 28
-	elif hint_lbl.autowrap_mode != TextServer.AUTOWRAP_OFF and hint_lbl.get_theme_font("font").get_string_size(hint_lbl.text, 0, -1, 18).x < maxw - 28:
-		hint_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
-		hint_lbl.custom_minimum_size.x = 0
 
 
 static func _bottom_left(c: Control, left: float, bottom: float) -> void:
