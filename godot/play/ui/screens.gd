@@ -45,7 +45,17 @@ func setup(h: Node) -> void:
 		pad.add_child(v)
 		root.visible = false
 		add_child(root)
-		pages[n] = {root = root, box = v, scroll = sc}
+		pages[n] = {root = root, box = v, scroll = sc, footer = null}
+		if n == "pause":
+			# the menu buttons stay on screen under the (long) field guide, which scrolls above them
+			sc.offset_bottom = -104
+			var ft := VBoxContainer.new()
+			ft.add_theme_constant_override("separation", 0)
+			ft.anchor_top = 1; ft.anchor_bottom = 1; ft.anchor_right = 1
+			ft.offset_top = -104; ft.offset_bottom = 0
+			ft.alignment = BoxContainer.ALIGNMENT_CENTER
+			root.add_child(ft)
+			pages[n].footer = ft
 		# keep the page as tall as the screen so short pages centre (the dawn page starts at the top)
 		sc.resized.connect(func(): cc.custom_minimum_size = Vector2(sc.size.x, sc.size.y if n != "dawn" else 0))
 
@@ -487,15 +497,19 @@ func _build_pause() -> void:
 	sl.value_changed.connect(func(x): hud.input.sens = x)
 	opts.add_child(sl)
 	v.add_child(_margin(opts, 6, 6))
+	var ft: VBoxContainer = pages.pause.footer
+	for c in ft.get_children():
+		ft.remove_child(c); c.queue_free()
+	v = ft
 	var row := _row()
 	row.add_child(_btn("Resume", false, func(): hud.enter_play(), 15, Vector2(20, 9)))
 	row.add_child(_btn("Restart run", true, func(): hud.start_run(G.cls, float(G.seed)), 15, Vector2(20, 9)))
-	row.add_child(_btn("Main menu", true, func(): leave_row.visible = true, 15, Vector2(20, 9)))
+	row.add_child(_btn("Main menu", true, func(): leave_row.visible = true; row.visible = false, 15, Vector2(20, 9)))
 	v.add_child(row)
 	leave_row = _row(6)
 	leave_row.add_child(S.label("Leave this run?", 14, S.AMBER2, S.SERIF, 0.18, false))
 	leave_row.add_child(_btn("Leave", false, func(): hud.to_title(), 15, Vector2(20, 9)))
-	leave_row.add_child(_btn("Stay", true, func(): leave_row.visible = false, 15, Vector2(20, 9)))
+	leave_row.add_child(_btn("Stay", true, func(): leave_row.visible = false; row.visible = true, 15, Vector2(20, 9)))
 	leave_row.visible = false
 	v.add_child(leave_row)
 	var note := _p("Left/right arrows also turn.", S.GOLD, 13)
