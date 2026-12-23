@@ -44,7 +44,7 @@ URL hash options (only `#name` hashes pass through the claude.ai artifact host):
 | --- | --- |
 | `#seed-123` | Pre-fills the seed (or type it on the title screen) |
 | `#test` | QA mode: skips the title, seed 1, deterministic, no saved hint state, **no night 1 tutorial** (so bots play the normal night). `#test-seed-7` for another seed |
-| `#test-tutorial` | QA mode with the night 1 taught street switched on |
+| `#test-tutorial` | QA mode with the old night 1 taught street switched on (only with `#flags=-firstRound`) |
 | `#test-firstround` | QA mode that turns the `firstRound` flag on and starts the **First Round** tutorial at once (Skip goes to the title). QA hooks: `__game.firstRound()`, `startFirstRound()`, `skipFirstRound()` |
 | `#flags=firstRound` | Preview of the First Round tutorial (flag `firstRound`, off by default). It is a short, hand-made solo level that plays by itself on your first Play (until you finish or skip it), can be skipped at any time (the Skip button, or Esc and then Skip tutorial), and is replayed from the **Tutorial** button on the title screen. While the flag is on, the old night 1 taught street is not shown |
 | `#join-ABCDE` | Invite link: opens straight into joining co-op game `ABCDE` |
