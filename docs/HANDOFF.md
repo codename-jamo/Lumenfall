@@ -6,6 +6,10 @@ Read this after `CLAUDE.md` when starting a new session. Update it when you stop
 - **Live**: https://codename-jamo.github.io/Lumenfall/ (gh-pages; check `core/data.js` VERSION on `lamplighters` for what is built). The model gallery preview is at `/models/gallery.html` there.
 - Working branch is `lamplighters`. `main` is the dormant Unity project.
 
+## v8.10.2: live (2026-12-23): First Round tutorial ON by default
+- New players get it on first Play solo; Tutorial button on the title. Old night 1 lesson only with `#flags=-firstRound`.
+- Next release: delete the `firstRound` flag, the old 15-step path in `rules/tutorial.js` and `#test-tutorial`.
+
 ## v8.10.1: live (2026-12-23): LEVEL UP callout + card hand footer, hints move aside while the hand is up
 
 ## v8.10: live (deployed 2026-12-23, gh-pages and the claude.ai copy): First Round tutorial preview
