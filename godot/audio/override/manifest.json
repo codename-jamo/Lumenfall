@@ -75,6 +75,159 @@
   },
   "telegraph_lampEater_20": {
    "takes": 1
+  },
+  "skitter_gloam": {
+   "takes": 3
+  },
+  "skitter_wisp": {
+   "takes": 3
+  },
+  "enemyDie_wisp": {
+   "takes": 3
+  },
+  "enemyDie_other": {
+   "takes": 3
+  },
+  "snuff": {
+   "takes": 2
+  },
+  "snufferHiss": {
+   "takes": 3
+  },
+  "watcherCue": {
+   "takes": 3
+  },
+  "watcherScatter": {
+   "takes": 3
+  },
+  "watcherCommit": {
+   "takes": 3
+  },
+  "growl_0": {
+   "takes": 3
+  },
+  "growl_1": {
+   "takes": 3
+  },
+  "telegraph_gloam_1": {
+   "takes": 1
+  },
+  "telegraph_gloam_2": {
+   "takes": 1
+  },
+  "telegraph_gloam_3": {
+   "takes": 1
+  },
+  "telegraph_gloam_4": {
+   "takes": 1
+  },
+  "telegraph_gloam_5": {
+   "takes": 1
+  },
+  "telegraph_gloam_6": {
+   "takes": 1
+  },
+  "telegraph_gloam_7": {
+   "takes": 1
+  },
+  "telegraph_gloam_8": {
+   "takes": 1
+  },
+  "telegraph_gloam_9": {
+   "takes": 1
+  },
+  "telegraph_gloam_10": {
+   "takes": 1
+  },
+  "telegraph_gloam_11": {
+   "takes": 1
+  },
+  "telegraph_gloam_12": {
+   "takes": 1
+  },
+  "telegraph_gloam_13": {
+   "takes": 1
+  },
+  "telegraph_gloam_14": {
+   "takes": 1
+  },
+  "telegraph_gloam_15": {
+   "takes": 1
+  },
+  "telegraph_gloam_16": {
+   "takes": 1
+  },
+  "telegraph_gloam_17": {
+   "takes": 1
+  },
+  "telegraph_gloam_18": {
+   "takes": 1
+  },
+  "telegraph_gloam_19": {
+   "takes": 1
+  },
+  "telegraph_gloam_20": {
+   "takes": 1
+  },
+  "telegraph_snuffer_1": {
+   "takes": 1
+  },
+  "telegraph_snuffer_2": {
+   "takes": 1
+  },
+  "telegraph_snuffer_3": {
+   "takes": 1
+  },
+  "telegraph_snuffer_4": {
+   "takes": 1
+  },
+  "telegraph_snuffer_5": {
+   "takes": 1
+  },
+  "telegraph_snuffer_6": {
+   "takes": 1
+  },
+  "telegraph_snuffer_7": {
+   "takes": 1
+  },
+  "telegraph_snuffer_8": {
+   "takes": 1
+  },
+  "telegraph_snuffer_9": {
+   "takes": 1
+  },
+  "telegraph_snuffer_10": {
+   "takes": 1
+  },
+  "telegraph_snuffer_11": {
+   "takes": 1
+  },
+  "telegraph_snuffer_12": {
+   "takes": 1
+  },
+  "telegraph_snuffer_13": {
+   "takes": 1
+  },
+  "telegraph_snuffer_14": {
+   "takes": 1
+  },
+  "telegraph_snuffer_15": {
+   "takes": 1
+  },
+  "telegraph_snuffer_16": {
+   "takes": 1
+  },
+  "telegraph_snuffer_17": {
+   "takes": 1
+  },
+  "telegraph_snuffer_18": {
+   "takes": 1
+  },
+  "telegraph_snuffer_19": {
+   "takes": 1
+  },
+  "telegraph_snuffer_20": {
+   "takes": 1
   }
  }
 }

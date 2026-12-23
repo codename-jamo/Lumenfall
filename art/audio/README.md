@@ -9,4 +9,6 @@ git-ignored `godot/audio/bank/`, so re-rendering the bank never drops them.
 | `slam_hi`, `slam_lo`, `gulp` (3 takes each), `enemyDie_lampEater`, `telegraph_lampEater_1..20` | ChatGPT, 2026-12-23 (`Lumenfall_Lamp_Eater_SFX.zip`); the 1 s wind-up stretched to each wind-up length |
 | `roar` (new: the Lamp-Eater's phase-2 roar, played over `phase`) | ChatGPT, 2026-12-23 (`Lamp_Eater_Roar_v2.wav`) |
 
+| `growl_0` (3 takes), `growl_1` (the same takes slowed to 0.8: the big growl), `skitter_gloam`, `skitter_wisp`, `enemyDie_wisp`, `enemyDie_other`, `snufferHiss`, `watcherCue`, `watcherScatter`, `watcherCommit` (3 takes each), `snuff` (2), `telegraph_gloam_1..20`, `telegraph_snuffer_1..20` | ChatGPT, 2026-12-23 (`Lumenfall_Murk_Part_2.zip`; `Lumenfall_Murk_All_Cues.zip` is the same files plus the Lamp-Eater set above) |
+
 All levelled to the RMS of the bank sound they replace (the roar to about a big growl's), mono, 44.1 kHz.
