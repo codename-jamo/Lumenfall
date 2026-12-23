@@ -43,6 +43,7 @@ var hb_k := -1.0
 var hb_n := 0
 var ember_step := 0
 var amb_k := 1.0                # the Amb bus level (the surge hush)
+const HISS_K := 0.25            # Godot only: the lantern hiss, scaled down from the web level
 var wind_k := 1.0               # the wind bus level (gusts)
 var loaded := false
 
@@ -212,7 +213,8 @@ func update(dt: float) -> void:
 		gust_t = t + (2.5 if big else 4.0) + randf() * 6
 	if loops.has("_gust"): wind_k = _toward(wind_k, loops._gust.t, dt, loops._gust.tc)
 	AudioServer.set_bus_volume_db(bus.Wind, linear_to_db(maxf(0.0001, wind_k)))
-	_target("hiss", 0.006 + 0.01 * oil_f if live else 0.0, 0.2)
+	# your lantern's gas hiss: a quarter of the web's level (the PTR's playtest: at the web's level it drowned the street)
+	_target("hiss", (0.006 + 0.01 * oil_f) * HISS_K if live else 0.0, 0.2)
 
 	# nearest lit lamps: gas hiss + flame, panned toward them
 	var lamp_l := 0.0
