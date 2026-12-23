@@ -6,6 +6,7 @@ Every push to `gh-pages` runs a GitHub Action that posts the new version and its
 - Main deploys (`Deploy v… (sha)`, from `npm run deploy -- --push`): notes from `src/core/changelog.js`, link to the game.
 - PTR deploys (`Deploy PTR v…-ptr.N (sha)`): notes from `ptr/src/core/changelog.js`, marked "test build", link to `/ptr/`.
 - Other gh-pages commits post nothing (a message containing "announcer" posts a short test line).
+- A gh-pages commit whose message contains "announce backlog" posts every changelog entry so far (main, then PTR).
 
 The workflow has to live on `gh-pages` (a push runs the workflow file in the pushed commit). The files there are
 `.github/workflows/announce.yml` and `.github/announce.mjs`, copied from this folder. `deploy.js` keeps top-level folders
