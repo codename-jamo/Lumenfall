@@ -256,6 +256,7 @@ func _class_button(k: String) -> Control:
 	v.minimum_size_changed.connect(func(): b.custom_minimum_size.y = v.get_combined_minimum_size().y + 18)
 	b.pressed.connect(func():
 		G.cls = k
+		G.audio.click()
 		_build_title())
 	return b
 
@@ -302,7 +303,7 @@ func show_dawn(choices) -> void:
 	for i in list.size():
 		var cf := CardFace.new().build(G, list[i], G.player, "dawn")
 		cf.set_clickable(true)
-		cf.picked.connect(func(): hud.pick_dawn(i))
+		cf.picked.connect(func(): G.audio.click(); hud.pick_dawn(i))
 		cards.add_child(cf)
 	v.add_child(_margin(cards, 18, 18))
 	var pct := func(x): return int(GMath.js_round(x * 100))

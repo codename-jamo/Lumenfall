@@ -57,6 +57,7 @@ func _hook_flow() -> void:
 		var was: String = G.phase
 		on_snuffed.call(P)
 		if was != "snuffed" and G.phase == "snuffed":
+			G.audio.snuffedOut()
 			ui.banner("SNUFFED", "The Murk closes in", 1e9)
 			_fade_at = Time.get_ticks_msec() / 1000.0 + 0.9
 	var on_taken: Callable = G.onCardTaken

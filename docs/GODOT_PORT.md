@@ -87,6 +87,19 @@ its file with a trace. M3 onward needs the lead.
   --skip=<phase> --house=i [--saved] --pos=x,z --beam --screen=<title|pause|dawn|end|tray|pickpause>`.
   Still to do in M3: hand-play a night; the web district's own street-lamp and house-front models (the Godot town
   uses the kit's wall lantern on an iron post); co-op screens are M5.
+- **M4 sound (2026-12-23).** Godot's scripting is too slow to synthesise the web's WebAudio graph live and there is no
+  native toolchain here, so `tools/render_audio.mjs` runs the web's own `audio.js` / `music.js` in headless Chromium
+  (OfflineAudioContext) and records every one-shot (a few takes of the random ones), the ambience and beam beds as
+  seamless loops, and the score's instrument notes into `audio/bank/` (git-ignored like the kit: run it, then
+  `godot --headless --import`). `play/audio_view.gd` is G.audio: the web's method names, rate gates and gains,
+  positional sounds as 3D players at the web's distance gain, the beds driven per frame as `update()` drives them
+  (wind and gusts, the surge hush, nearest lamps panned, beam heat, the low-oil heartbeat, the stand's machine, the Murk
+  choir). `play/music_view.gd` is `music.js`'s conductor line for line (seeded mulberry32, moods, chords, phrases,
+  grids, stingers, ducking, the Ambient bed, default Ambient); held notes, drone and dread cluster are oscillator
+  loops shaped per frame, layers are buses with the street echo and room as bus effects. Checked by ear-free
+  measurement: `play.gd --rec=x.wav` records Godot's mix, `tools/web_audio_rec.mjs` the web's live mix; title (both
+  music modes) and the start of a night match the web within about 1 dB overall and per band. Not yet: a music
+  style / volume setting in the menus (`--music=full|ambient|off` for now), co-op's partnerDown.
 ## M2: how the simulation port is proven
 
 - `godot/tools/sim.mjs`: the web rules plus `main.js`'s `G` and `simStep` glue, headless in Node, with the QA hooks

@@ -5,3 +5,5 @@ assets/drowned-coast/*.webp
 tests/traces/run_*.json
 viewmodel/vm.json
 assets/vm-*/*.webp
+
+audio/bank/

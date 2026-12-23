@@ -8,6 +8,7 @@ extends Node3D
 ## Q / F abilities, Space jump, 1-3 pick a card, X later, Esc pause menu. Starts on the title screen (hud.gd).
 ## Command line (after --): --seed=N --class=keeper --shot=path.png --warm=N (frames before the shot)
 ##   --view=yaw,pitch (point the camera; for shots)  --skip=stand|boss|dawn|night2|night3
+##   --music=full|ambient|off  --rec=path.wav (with --shot: record the mix until the shot)
 ##   --screen=title|pause|dawn|end|tray|pickpause (--won=0: a lost end screen): open a screen (for shots)
 
 const STEP := 1.0 / 60.0
@@ -27,6 +28,9 @@ var enemies: EnemyView
 var hud: Hud
 var fx: FxView
 var vm: Viewmodel
+var audio: AudioView
+var music: MusicView
+var rec: AudioEffectRecord
 
 
 func _ready() -> void:
@@ -36,6 +40,10 @@ func _ready() -> void:
 	fx = FxView.new(); add_child(fx)
 	G.fx = fx
 	G.viewStep = func(): ChainView.draw_links(G)
+	audio = AudioView.new(); add_child(audio); audio.setup(G)
+	G.audio = audio; G.audioOut = audio
+	music = MusicView.new(); add_child(music); music.setup(G, audio)
+	if args.has("music"): music.setMusicMode(args.music)   # --music=full|ambient|off (the web's music setting)
 	input = PlayInput.new()
 	input.on_key = _on_key
 	G.input = input
@@ -63,6 +71,10 @@ func _ready() -> void:
 	if args.has("beam"): G.forceInput = {beam = true}   # --beam (for shots): hold the beam on
 	if args.has("shot"):
 		get_window().unfocusable = true
+	if args.has("rec"):
+		rec = AudioEffectRecord.new()
+		AudioServer.add_bus_effect(0, rec)
+		rec.set_recording_active(true)
 
 
 # ---------------------------------------------------------------- flow calls (the HUD's screens use these)
@@ -134,6 +146,9 @@ func _process(delta: float) -> void:
 	if args.has("shot") and frame_n == int(args.get("warm", 90)):
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png(args.shot)
+		if rec != null:   # --rec=<path.wav>: the game's own mix since boot (to check the sound without ears)
+			var w := rec.get_recording(); rec.set_recording_active(false)
+			if w: w.save_to_wav(args.rec)
 		get_tree().quit()
 
 
@@ -170,6 +185,8 @@ func _sync(dt: float) -> void:
 	district.sync_lamps()
 	fx.draw(camera.global_position)
 	vm.update(dt)
+	audio.update(get_process_delta_time())   # every frame, paused or not (main.js realAudio.update, updateMusic)
+	music.update(get_process_delta_time())
 
 
 ## --replay=<trace> --at=<s>: play a recorded bot run (tests/traces) up to that moment, then hand over (for shots and
