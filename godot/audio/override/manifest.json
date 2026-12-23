@@ -228,6 +228,51 @@
   },
   "telegraph_snuffer_20": {
    "takes": 1
+  },
+  "beamOff": {
+   "takes": 3
+  },
+  "beamOn": {
+   "takes": 3
+  },
+  "burst": {
+   "takes": 3
+  },
+  "crit": {
+   "takes": 3
+  },
+  "hurt": {
+   "takes": 3
+  },
+  "jump": {
+   "takes": 3
+  },
+  "lampPickup": {
+   "takes": 3
+  },
+  "land": {
+   "takes": 3
+  },
+  "oilFlask": {
+   "takes": 3
+  },
+  "overheat": {
+   "takes": 3
+  },
+  "partnerDown": {
+   "takes": 1
+  },
+  "plant": {
+   "takes": 3
+  },
+  "relight": {
+   "takes": 3
+  },
+  "sizzle_0": {
+   "takes": 4
+  },
+  "sizzle_1": {
+   "takes": 4
   }
  }
 }
