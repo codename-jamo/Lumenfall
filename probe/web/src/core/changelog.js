@@ -5,6 +5,14 @@ import { DATA } from './data.js';
 const TK = DATA.classes.tinkerer.name;   // the 4th class's name lives in one place (data.js)
 export const CHANGELOG = [
   {
+    v: 'v8.10.1', date: '2026-12-23', title: 'Level up',
+    notes: [
+      'Filling the ember bar is now a proper LEVEL UP: a big gold callout tells you which level you reached and to pick a card, which lasts the whole run (or to step into the light first if you are in the dark).',
+      'The card hand explains itself: a line under the cards shows your level and the cards you hold, how the ◆ pips work (take a card again to upgrade it) and that the lines under each card show the stat now and after.',
+      'Hints no longer cover the card hand: while it is up they move to the right of the screen.',
+    ],
+  },
+  {
     v: 'v8.10', date: '2026-12-23', title: 'First Round',
     notes: [
       'Preview: a new hands-on tutorial. First Round is a short street of its own, about five minutes, that shows you one thing at a time: walk out into the dark, relight lamps, burn a Wisp, plant a lamp across a gap, watch a Snuffer cut your chain and mend it, close a loop, save a house, take a card, refill your oil, see off a small surge and hold the beacon. You cannot die in it.',

@@ -339,8 +339,15 @@ body.touch .classpick .cp .bl { display: none; }
 #tray .mcard .ico { font-size: 18px; margin: 2px 0; }
 #tray .mcard .nm { font-size: 13px; }
 #tray .mcard .delta { font-size: 10px; margin-top: 3px; }
+/* v8.10.1 footer under the hand: level, cards held, how to read pips and stat lines */
+#tray .tr-f { margin-top: 6px; max-width: 506px; padding: 5px 8px; font-size: 11px; line-height: 1.5; color: #e6d8b4; background: rgba(5, 12, 14, 0.82); border-left: 2px solid var(--amber); border-radius: 3px; }
+#tray .tr-f b { color: var(--gold); font-weight: 700; letter-spacing: 0.06em; }
+#tray.big .tr-f { max-width: none; font-size: 12px; text-align: center; }
+body.touch #tray .tr-f { display: none; }
 #tray .mcard .kind { font-size: 8.5px; padding-right: 12px; }
 body.tray-on #hint { bottom: 310px; }
+/* v8.10.1: with the hand up (left side, taller with its footer), hints move to the right half so they never cover it */
+body.tray-on:not(.touch) #hint { left: auto; right: 24px; transform: none; max-width: calc(100vw - 660px); font-size: 16px; }
 body.touch.tray-on #hint { bottom: auto; top: 330px; }
 .card .pips { display: flex; gap: 3px; justify-content: center; margin: 2px 0; }
 .card .pips i { width: 7px; height: 7px; transform: rotate(45deg); border: 1px solid rgba(255,214,140,0.7); display: inline-block; }
@@ -440,6 +447,16 @@ body.touch #plantlbl { top: 52%; }
 #cardglow { position: fixed; inset: 0; pointer-events: none; opacity: 0; box-shadow: inset 0 0 140px 40px rgba(255, 190, 90, 0.7); z-index: 5; }
 #cardglow.on { animation: cardglow 1.6s ease-out; }
 @keyframes cardglow { 0% { opacity: 0; } 15% { opacity: 1; } 100% { opacity: 0; } }
+/* v8.10.1 level up: the ember bar filled. Big gold title in the upper middle, clear of the hand (bottom) and the bar */
+#levelup { position: fixed; left: 50%; top: 24vh; transform: translateX(-50%); text-align: center; pointer-events: none; opacity: 0; z-index: 6; }
+#levelup .lu-t { font-family: "Cinzel", Georgia, serif; font-weight: 700; font-size: 46px; letter-spacing: 0.22em; color: #ffd98a;
+  text-shadow: 0 0 18px rgba(255, 170, 60, 0.85), 0 2px 6px #000; }
+#levelup .lu-n { font-size: 14px; color: #e8dcc0; margin-top: 8px; text-shadow: 0 1px 4px #000, 0 0 10px #000; }
+#levelup .lu-s { font-family: "Cinzel", Georgia, serif; font-size: 16px; letter-spacing: 0.08em; color: var(--amber2); margin-top: 6px; text-shadow: 0 1px 4px #000; }
+#levelup.on { animation: levelup 3.2s ease-out; }
+@keyframes levelup { 0% { opacity: 0; transform: translateX(-50%) scale(0.85); } 10% { opacity: 1; transform: translateX(-50%) scale(1.06); }
+  18% { transform: translateX(-50%) scale(1); } 75% { opacity: 1; } 100% { opacity: 0; } }
+body.touch #levelup .lu-t { font-size: 32px; }
 /* v8.9 hold C (touch: tap the heading): the hand large in the middle while the night runs on, on a dark scrim */
 #tray.reading { padding: 12px 14px 14px; background: rgba(5, 12, 14, 0.72); border: 1px solid rgba(255, 207, 122, 0.35); border-radius: 8px; z-index: 4; }
 #tray .tr-h { pointer-events: auto; }
