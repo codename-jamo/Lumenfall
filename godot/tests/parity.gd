@@ -6,6 +6,7 @@ extends RefCounted
 
 var errors: Array = []
 var max_errors := 12
+var rel := 1e-6   # relative tolerance for numbers
 
 
 func compare(exp: Variant, act: Variant, path := "") -> bool:
@@ -81,7 +82,7 @@ func _is_num(v: Variant) -> bool:
 func _num_eq(a: float, b: float) -> bool:
 	if a == b:
 		return true
-	return absf(a - b) <= 1e-9 + 1e-6 * maxf(absf(a), absf(b))
+	return absf(a - b) <= rel * 1e-3 + rel * maxf(absf(a), absf(b))
 
 
 func _short(v: Variant) -> String:

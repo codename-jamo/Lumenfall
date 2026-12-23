@@ -287,7 +287,7 @@ export async function runBot({ seed = 1, cls = 'lamplighter', policy = 'careful'
       calls.push(['step', dt]);
       const r = fstep.call(this, dt);
       steps++;
-      if (steps % record.every === 0) snaps.push({ call: calls.length, step: steps, state: snapshot(G) });
+      if (steps % record.every === 0 && steps >= (record.from || 0)) snaps.push({ call: calls.length, step: steps, state: snapshot(G) });
       return r;
     };
   }
