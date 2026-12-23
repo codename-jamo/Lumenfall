@@ -1,9 +1,9 @@
-; Lumenfall Godot spike: the PTR harbour test rebuilt in Godot 4 (Forward+), to compare the look with three.js.
+; The Lamplighters PTR: the realistic version of the web game, in Godot 4 (Forward+). Release: tools/release.mjs.
 config_version=5
 
 [application]
 
-config/name="Lumenfall Harbour Spike"
+config/name="The Lamplighters PTR"
 run/main_scene="res://play/play.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")
 

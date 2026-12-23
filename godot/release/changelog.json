@@ -1,0 +1,18 @@
+{
+  "note": "The Godot PTR's own versions, newest first. tools/release.mjs builds the top entry; its notes become the GitHub release text and the Discord post. Add a new entry above the last before each release.",
+  "releases": [
+    {
+      "v": "0.1.0",
+      "date": "2026-12-23",
+      "title": "First realistic test build",
+      "notes": [
+        "The whole game rebuilt in Godot with the realistic look: harbour district, real lights driven by the light rules, fog and shadows.",
+        "New Murk models: the Soot Wisp, the Gloam hound, the Snuffer and the Lamp-Eater, rigged and animated. The Lamp-Eater's back lamps glow and light the street.",
+        "New creature sounds: growls, skitters, deaths, the Snuffer's hiss, the Wisp watcher cues and the Lamp-Eater's roar, slams and gulps.",
+        "The Gloam hound is quicker (3.2 m/s) and trots to match.",
+        "Co-op over direct connection: one player hosts, the others join by IP address.",
+        "First-person lantern and arm for the Keeper and the Lamplighter."
+      ]
+    }
+  ]
+}

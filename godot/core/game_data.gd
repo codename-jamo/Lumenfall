@@ -14,6 +14,9 @@ static var DATA: Dictionary
 static var VERSION: String
 static var CHANNEL: String
 static var _web := {}   # path -> the web value GODOT_TUNING replaced
+## The Godot PTR's own version (release/changelog.json, top entry), shown on the title and pause screens.
+## VERSION above stays the web rules version the port follows.
+static var PTR_VERSION := "dev"
 
 
 static func _static_init() -> void:
@@ -21,6 +24,8 @@ static func _static_init() -> void:
 	VERSION = j.VERSION
 	CHANNEL = j.CHANNEL
 	DATA = _fix(j.DATA)
+	var cl = JSON.parse_string(FileAccess.get_file_as_string("res://release/changelog.json")) if FileAccess.file_exists("res://release/changelog.json") else null
+	if cl is Dictionary and not cl.releases.is_empty(): PTR_VERSION = cl.releases[0].v
 	for path in GODOT_TUNING:
 		var keys: PackedStringArray = path.split("/")
 		var d: Dictionary = DATA

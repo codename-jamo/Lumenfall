@@ -123,6 +123,20 @@ its file with a trace. M3 onward needs the lead.
   ENet: lobby, class pick, start, moves both ways, Murk and lamps, GUTTERING and revive, the dawn draft, leaving;
   26 checks) and two windows on one machine (`--host --autostart` and `--join=127.0.0.1`). Not yet: Steam,
   relay / NAT traversal, a hand-played session between two machines.
+## Releasing the PTR (M7)
+
+- Versions are the Godot PTR's own (`PTR 0.1.0`), in `godot/release/changelog.json`, newest first. The title and pause
+  screens show `PTR <v> · rules <web version>`. Send feedback (title, pause) opens a GitHub issue labelled `ptr`.
+- `node godot/tools/release.mjs` exports the `Windows PTR` preset (`godot/export_presets.cfg`, one exe with the pack
+  embedded) and zips it with a README to `Builds/godot-ptr/LumenfallPTR-v<v>-win64.zip`. Needs Godot 4.8's export
+  templates. `--publish` also tags `ptr-v<v>` (from a clean tree), pushes the tag and creates a GitHub pre-release
+  with the zip.
+- The release fires `.github/workflows/ptr-release.yml` (on this branch, since a release runs the tagged commit's
+  workflow), which posts the changelog entry and the download link to Discord with `.github/ptr-announce.mjs`, through
+  the same `DISCORD_WEBHOOK_URL` secret as the web game's announcer. Check the text with
+  `RELEASE_TAG=ptr-v<v> DRY_RUN=1 node .github/ptr-announce.mjs`.
+- Export filters: JSON data files are included by name (`include_filter`); the traces and `tools/` are left out.
+
 ## M2: how the simulation port is proven
 
 - `godot/tools/sim.mjs`: the web rules plus `main.js`'s `G` and `simStep` glue, headless in Node, with the QA hooks

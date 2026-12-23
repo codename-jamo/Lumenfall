@@ -3,7 +3,7 @@ extends Control
 ## The web game's screens (index.html #title, #pause, #dawn, #end; ui.js showDawn / showEnd; main.js title class pick,
 ## pause() and leaveToTitle()): the title with the class pick and seed, the Esc pause menu with the field guide and
 ## your cards, the dawn draft, and the end screen with the run summary (Meta.finish_run's result). Co-op, the Ledger,
-## the card list, patch notes and the feedback link are left out. Volume, Music and Music style sit on the title and
+## the card list and patch notes are left out; Send feedback (title, pause) opens a GitHub issue labelled ptr. Volume, Music and Music style sit on the title and
 ## the pause menu, as on the web (remembered: settings.gd).
 
 const S = preload("res://play/ui/ui_style.gd")
@@ -214,12 +214,28 @@ func _wrap(c: Control) -> MarginContainer:
 	return m
 
 
+## "PTR 0.1.0 · rules v8.9.4-ptr.7": the Godot test build's version, then the web rules it follows.
+static func version_text() -> String:
+	return "PTR %s  ·  rules %s" % [GameData.PTR_VERSION, GameData.VERSION]
+
+
+const ISSUES := "https://github.com/codename-jamo/Lumenfall/issues/new"
+
+## The web game's Send feedback: this repo's GitHub "new issue" page, pre-filled and labelled ptr (no token ships).
+func _send_feedback() -> void:
+	var body := "**What happened / what you thought:**\n\n\n---\nVersion: PTR %s (rules %s)\nOS: %s\nClass: %s · seed %s · night %s" % [
+		GameData.PTR_VERSION, GameData.VERSION, OS.get_name() + " " + OS.get_version(),
+		JS.str(G.get("cls", "-")), JS.str(G.get("seed", "-")), JS.str(G.get("night", "-"))]
+	var title := "PTR %s feedback" % GameData.PTR_VERSION
+	OS.shell_open("%s?labels=ptr,feedback&title=%s&body=%s" % [ISSUES, title.uri_encode(), body.uri_encode()])
+
+
 # ---------------------------------------------------------------- title + class pick (index.html #title, main.js)
 func _build_title() -> void:
 	var D: Dictionary = GameData.DATA
 	var v := _clear("title")
 	v.add_child(_h1("THE LAMPLIGHTERS"))
-	var ver := S.label(GameData.VERSION, 12, S.GOLD, S.SERIF, 0.18, false)
+	var ver := S.label(version_text(), 12, S.GOLD, S.SERIF, 0.18, false)
 	ver.uppercase = false
 	ver.modulate.a = 0.55
 	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -269,6 +285,12 @@ func _build_title() -> void:
 	for kk in ["left", "right", "top", "bottom"]: m.add_theme_constant_override("margin_" + kk, 4)
 	m.add_child(rt)
 	mini.add_child(m)
+	var fb := S.button("Send feedback", true, 12, Vector2(10, 5))
+	fb.pressed.connect(_send_feedback)
+	var fm := MarginContainer.new()
+	for kk in ["left", "right", "top", "bottom"]: fm.add_theme_constant_override("margin_" + kk, 4)
+	fm.add_child(fb)
+	mini.add_child(fm)
 	v.add_child(mini)
 	if not Meta.pacts_unlocked():
 		var pl := _p("Light the harbour once to unlock the Murk Pacts.", S.GOLD, 13)
@@ -708,10 +730,13 @@ func _build_pause() -> void:
 	leave_row.add_child(_btn("Stay", true, func(): leave_row.visible = false; row.visible = true, 15, Vector2(20, 9)))
 	leave_row.visible = false
 	v.add_child(leave_row)
+	var fbr := _row()
+	fbr.add_child(_btn("Send feedback", true, _send_feedback, 13, Vector2(14, 7)))
+	v.add_child(fbr)
 	var note := _p("Left/right arrows also turn.", S.GOLD, 13)
 	note.modulate.a = 0.8
 	v.add_child(note)
-	var ver := S.label(GameData.VERSION, 12, S.GOLD, S.SERIF, 0.18, false)
+	var ver := S.label(version_text(), 12, S.GOLD, S.SERIF, 0.18, false)
 	ver.uppercase = false; ver.modulate.a = 0.55
 	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(ver)

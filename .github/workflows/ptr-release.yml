@@ -1,0 +1,27 @@
+# Posts each Godot PTR release (a GitHub release tagged ptr-v*, made by godot/tools/release.mjs) to the Lamplighters
+# Discord, the same channel and webhook secret (DISCORD_WEBHOOK_URL) as the web game's deploy announcer on gh-pages.
+# A release event runs the workflow file in the tagged commit, so this file lives on the godot branch.
+name: Announce PTR release on Discord
+on:
+  release:
+    types: [published]
+permissions:
+  contents: read
+jobs:
+  announce:
+    if: startsWith(github.event.release.tag_name, 'ptr-v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          lfs: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Post to Discord
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_URL: ${{ github.event.release.html_url }}
+        run: node .github/ptr-announce.mjs
