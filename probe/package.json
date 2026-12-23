@@ -10,6 +10,7 @@
     "test:full": "node tests/run.js --full",
     "test:coop": "node tests/run.js coop",
     "test:firstround": "node tests/run.js firstround",
+    "test:murk": "node tests/run.js murk",
     "golden:record": "node tests/run.js golden --record && node tests/run.js golden --full --record",
     "wt": "node tools/worktree.mjs",
     "prepare": "git config core.hooksPath .githooks"
