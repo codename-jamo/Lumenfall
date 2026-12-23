@@ -10,6 +10,7 @@ extends Node3D
 ##   --view=yaw,pitch (point the camera; for shots)  --skip=stand|boss|dawn|night2|night3
 ##   --music=full|ambient|off  --rec=path.wav (with --shot: record the mix until the shot)
 ##   --host[=port] / --join=address: straight to the co-op lobby (two windows on one machine: --join=127.0.0.1)
+##   --murk=wisp[,n] (for shots): n Murk of that type rise just in front of you
 ##   --stay=s (with --shot): keep running s seconds after the shot (so a co-op partner can still see you)
 ##   --autostart (with --host): start the night as soon as a friend has joined and everyone has a class
 ##   --screen=title|pause|dawn|end|tray|pickpause (--won=0: a lost end screen): open a screen (for shots)
@@ -88,6 +89,14 @@ func _ready() -> void:
 	if args.has("pos"):   # --pos=x,z (for shots): stand there, paused
 		var xz: PackedStringArray = String(args.pos).split(",")
 		G.player.x = float(xz[0]); G.player.z = float(xz[1]); G.paused = true
+	if args.has("murk"):   # --murk=type[,n] (for shots): n Murk of that type rise 4-7 m in front of you
+		var mk: PackedStringArray = String(args.murk).split(",")
+		var fwd := Vector3(-sin(G.player.yaw), 0, -cos(G.player.yaw))
+		var side := Vector3(fwd.z, 0, -fwd.x)
+		var cnt := int(mk[1]) if mk.size() > 1 else 3
+		for i in cnt:
+			var at := Vector3(G.player.x, 0, G.player.z) + fwd * (7.0 + 1.5 * i) + side * (i - (cnt - 1) / 2.0) * 1.6
+			Enemies.spawn_enemy(G, mk[0], at.x, at.z)
 	if args.has("host"):   # --host[=port]: open a co-op game at once (for testing two windows)
 		hud.screens.show_coop("host"); coop.host_lobby(int(args.host) if str(args.host).is_valid_int() else Net.PORT)
 	elif args.has("join"):   # --join=address

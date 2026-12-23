@@ -3,16 +3,21 @@ extends Node3D
 ## The Murk, drawn from G.enemies each frame (enemyView.js): flat soot-dark silhouettes with glowing weak points, one
 ## merged mesh per type built on first use, posed from the rules state (rise out of the ground, wind-up rear and
 ## strike lurch, the Wisp's swell and lunge, the Lamp-Eater's roar and lamp tells), the hit flash, and a dithered
-## dissolve on death. Uses shaders/enemy.gdshader with per-instance uniforms.
+## dissolve on death. Uses shaders/enemy.gdshader with per-instance uniforms. A type with a real model in MODELS (made
+## with Meshy from the concept sheets in art/concepts) draws that instead, with shaders/enemy_pbr.gdshader (the same
+## instance uniforms); the rest keep the flat silhouettes until their models land.
 
 const BODY := Color(0.07, 0.11, 0.12)
 const GLOW := {wisp = Color("8ff7e4"), gloam = Color("ffb347"), snuffer = Color("9be9ff"), lampEater = Color("7fffe0")}
 const BLAZING := 3
+## type -> glb (one mesh, +Z forward, origin where the flat silhouette's is, sized for the game)
+const MODELS := {wisp = "res://assets/murk/wisp.glb"}
 
 var G: Dictionary
 var nodes := {}                  # enemy (instance id) -> MeshInstance3D
 var meshes := {}                 # type -> ArrayMesh
 var mat: ShaderMaterial
+var model_mats := {}             # type -> ShaderMaterial (enemy_pbr with that model's textures)
 
 
 func setup(g: Dictionary) -> void:
@@ -37,7 +42,7 @@ func sync() -> void:
 		if n == null:
 			n = MeshInstance3D.new()
 			n.mesh = _mesh(e.type)
-			n.material_override = mat
+			n.material_override = model_mats.get(e.type, mat)
 			n.rotation_order = EULER_ORDER_YXZ
 			n.position = Vector3(e.x, -3, e.z)
 			n.set_instance_shader_parameter("glow_col", GLOW.get(e.type, Color.WHITE))
@@ -123,8 +128,11 @@ func _pose(n: MeshInstance3D, e: Dictionary) -> void:
 
 
 # ---------------------------------------------------------------- geometry (enemyView.js buildGeo)
-func _mesh(type: String) -> ArrayMesh:
+func _mesh(type: String) -> Mesh:
 	if meshes.has(type): return meshes[type]
+	if MODELS.has(type) and ResourceLoader.exists(MODELS[type]):
+		var m := _model(type)
+		if m: return m
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var B := BODY
@@ -172,6 +180,28 @@ func _mesh(type: String) -> ArrayMesh:
 			_add(st, _sph(0.5, 8, 6), B, false, 0, 1, 0)
 	var m := st.commit()
 	meshes[type] = m
+	return m
+
+
+## A real model: its first mesh, and an enemy_pbr material carrying the glTF material's textures.
+func _model(type: String) -> Mesh:
+	var scene: Node = (load(MODELS[type]) as PackedScene).instantiate()
+	var found := scene.find_children("*", "MeshInstance3D", true, false)
+	if found.is_empty():
+		scene.free()
+		return null
+	var mi: MeshInstance3D = found[0]
+	var m: Mesh = mi.mesh
+	var src = mi.get_active_material(0)
+	var sm := ShaderMaterial.new()
+	sm.shader = load("res://shaders/enemy_pbr.gdshader")
+	if src is BaseMaterial3D:
+		sm.set_shader_parameter("albedo_tex", src.albedo_texture)
+		sm.set_shader_parameter("orm_tex", src.roughness_texture)
+		sm.set_shader_parameter("normal_tex", src.normal_texture)
+	scene.free()
+	meshes[type] = m
+	model_mats[type] = sm
 	return m
 
 
