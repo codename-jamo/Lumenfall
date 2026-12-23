@@ -5,16 +5,29 @@ extends Node3D
 ## strike lurch, the Wisp's swell and lunge, the Lamp-Eater's roar and lamp tells), the hit flash, and a dithered
 ## dissolve on death. Uses shaders/enemy.gdshader with per-instance uniforms. A type with a real model in MODELS (made
 ## with Meshy from the concept sheets in art/concepts) draws that instead, with shaders/enemy_pbr.gdshader (the same
-## instance uniforms); the rest keep the flat silhouettes until their models land.
+## instance uniforms). The Gloam, Snuffer and Lamp-Eater are rigged (RIGGED: Meshy rig and clips merged in Blender into
+## one glb each); their clip follows the rules state (_animate) and the procedural squash and tilt are left off.
 
 const BODY := Color(0.07, 0.11, 0.12)
 const GLOW := {wisp = Color("8ff7e4"), gloam = Color("ffb347"), snuffer = Color("9be9ff"), lampEater = Color("7fffe0")}
 const BLAZING := 3
 ## type -> glb (one mesh, +Z forward, origin where the flat silhouette's is, sized for the game)
 const MODELS := {wisp = "res://assets/murk/wisp.glb"}
+## type -> rigged glb (skinned mesh + AnimationPlayer, +Z forward), its game scale, and the lift (model units) that puts
+## its feet on the ground
+const RIGGED := {
+	gloam = {path = "res://assets/murk/gloam.glb", scale = 1.35, lift = 0.61},
+	snuffer = {path = "res://assets/murk/snuffer.glb", scale = 1.26, lift = 0.02},
+	lampEater = {path = "res://assets/murk/lampEater.glb", scale = 1.8, lift = 1.1},
+}
+const LOOPS := ["run", "idle", "walk", "snuff", "beamed", "roar", "drink", "tell"]
 
 var G: Dictionary
-var nodes := {}                  # enemy (instance id) -> MeshInstance3D
+var nodes := {}                  # enemy (instance id) -> Node3D (the MeshInstance3D itself, or a rigged model's holder)
+var geos := {}                   # enemy -> the GeometryInstance3D carrying the instance uniforms
+var anims := {}                  # enemy -> AnimationPlayer (rigged types)
+var speeds := {}                 # enemy -> [last position, smoothed ground speed]
+var rig_mats := {}               # type -> ShaderMaterial for a rigged model
 var meshes := {}                 # type -> ArrayMesh
 var mat: ShaderMaterial
 var model_mats := {}             # type -> ShaderMaterial (enemy_pbr with that model's textures)
@@ -29,7 +42,7 @@ func setup(g: Dictionary) -> void:
 ## A new night: drop every enemy node.
 func reset() -> void:
 	for n in nodes.values(): n.queue_free()
-	nodes.clear()
+	nodes.clear(); geos.clear(); anims.clear(); speeds.clear()
 
 
 func sync() -> void:
@@ -38,28 +51,119 @@ func sync() -> void:
 	for e in G.enemies:
 		var id := _id(e)
 		seen[id] = true
-		var n: MeshInstance3D = nodes.get(id)
-		if n == null:
-			n = MeshInstance3D.new()
-			n.mesh = _mesh(e.type)
-			n.material_override = model_mats.get(e.type, mat)
-			n.rotation_order = EULER_ORDER_YXZ
-			n.position = Vector3(e.x, -3, e.z)
-			n.set_instance_shader_parameter("glow_col", GLOW.get(e.type, Color.WHITE))
-			add_child(n)
-			nodes[id] = n
+		var n: Node3D = nodes.get(id)
+		if n == null: n = _spawn(id, e.type, Vector3(e.x, -3, e.z))
+		var g: GeometryInstance3D = geos[id]
 		if JS.truthy(e.get("dead")):
 			var a := 1.0 - JS.num(e, "deadT") / dissolve
-			n.set_instance_shader_parameter("alpha", maxf(0.0, a))
-			n.set_instance_shader_parameter("flash", maxf(0.0, a) * 0.8)
-			n.position.y = JS.num(e, "y") + JS.num(e, "deadT") * 0.6
+			g.set_instance_shader_parameter("alpha", maxf(0.0, a))
+			g.set_instance_shader_parameter("flash", maxf(0.0, a) * 0.8)
+			if anims.has(id):
+				if anims[id].assigned_animation != "death": anims[id].play("death", 0.15)
+			else:
+				n.position.y = JS.num(e, "y") + JS.num(e, "deadT") * 0.6
 			continue
 		if e.get("guttering") == null: continue      # not simulated yet: stays below ground
-		_pose(n, e)
+		_pose(id, n, g, e)
 	for id in nodes.keys():
 		if not seen.has(id):
 			nodes[id].queue_free()
-			nodes.erase(id)
+			for d in [nodes, geos, anims, speeds]: d.erase(id)
+
+
+func _spawn(id: int, type: String, at: Vector3) -> Node3D:
+	var n: Node3D
+	var g: GeometryInstance3D
+	if RIGGED.has(type) and ResourceLoader.exists(RIGGED[type].path):
+		var R: Dictionary = RIGGED[type]
+		n = Node3D.new()
+		var model: Node3D = (load(R.path) as PackedScene).instantiate()
+		model.scale = Vector3.ONE * R.scale
+		model.position.y = R.lift * R.scale
+		n.add_child(model)
+		var mi: MeshInstance3D = model.find_children("*", "MeshInstance3D", true, false)[0]
+		mi.material_override = _rig_mat(type, mi)
+		g = mi
+		var ap: AnimationPlayer = model.find_children("*", "AnimationPlayer", true, false)[0]
+		for a in LOOPS:
+			if ap.has_animation(a): ap.get_animation(a).loop_mode = Animation.LOOP_LINEAR
+		anims[id] = ap
+	else:
+		var mi := MeshInstance3D.new()
+		mi.mesh = _mesh(type)
+		mi.material_override = model_mats.get(type, mat)
+		n = mi
+		g = mi
+	n.rotation_order = EULER_ORDER_YXZ
+	n.position = at
+	g.set_instance_shader_parameter("glow_col", GLOW.get(type, Color.WHITE))
+	add_child(n)
+	nodes[id] = n
+	geos[id] = g
+	return n
+
+
+## Pick a rigged model's clip from the rules state. Wind-ups and strikes are scrubbed by their progress so the clip
+## lands with the hit; the loops run at a rate that follows the enemy's ground speed.
+func _animate(id: int, e: Dictionary) -> void:
+	var ap: AnimationPlayer = anims[id]
+	var D: Dictionary = e.D
+	var t := JS.num(e, "t")
+	var st: String = e.state
+	var p := Vector3(e.x, 0, e.z)
+	var dt := get_process_delta_time()
+	var sp: Array = speeds.get(id, [p, 0.0])
+	if dt > 0: sp[1] = lerpf(sp[1], minf(sp[0].distance_to(p) / dt, 12.0), 0.15)
+	sp[0] = p
+	speeds[id] = sp
+	var v: float = sp[1]
+	var clip := ""
+	var seek := -1.0
+	var rate := 1.0
+	match e.type:
+		"gloam":
+			if st == "windup":
+				clip = "attack"
+				seek = clampf(1.0 - (JS.num(e, "windEnd") - t) / float(D.windup), 0.0, 1.0) * 0.83
+			elif JS.num(e, "strikeT") > 0:
+				clip = "attack"
+				seek = 0.83 + (1.0 - JS.num(e, "strikeT") / 0.22) * 0.83
+			elif v > 0.3:
+				clip = "run"; rate = clampf(v / 5.0, 0.35, 1.4)
+			else:
+				clip = "idle"
+		"snuffer":
+			if JS.truthy(e.get("beamed")): clip = "beamed"
+			elif JS.num(e, "snuffT") > 0: clip = "snuff"
+			else:
+				clip = "walk"; rate = clampf(v / 2.0, 0.4, 1.8)
+		"lampEater":
+			match st:
+				"roar": clip = "roar"
+				"drink": clip = "drink"
+				"lampTell": clip = "tell"
+				"lampLunge": clip = "lunge"
+				"windup":
+					clip = "lunge"
+					seek = clampf(1.0 - (JS.num(e, "windEnd") - t) / float(D.windup), 0.0, 1.0) * 0.5
+				_:
+					clip = "walk"; rate = clampf(v / 1.5, 0.4, 1.6)
+	if ap.assigned_animation != clip: ap.play(clip, 0.2)
+	ap.speed_scale = rate
+	if seek >= 0: ap.seek(seek, true)
+
+
+func _rig_mat(type: String, mi: MeshInstance3D) -> ShaderMaterial:
+	if rig_mats.has(type): return rig_mats[type]
+	var src = mi.get_active_material(0)
+	var sm := ShaderMaterial.new()
+	sm.shader = load("res://shaders/enemy_pbr.gdshader")
+	if src is BaseMaterial3D:
+		sm.set_shader_parameter("albedo_tex", src.albedo_texture)
+		sm.set_shader_parameter("orm_tex", src.roughness_texture)
+		sm.set_shader_parameter("normal_tex", src.normal_texture)
+	rig_mats[type] = sm
+	return sm
 
 
 func _id(e) -> int:
@@ -67,7 +171,7 @@ func _id(e) -> int:
 
 
 ## enemyView.js poseEnemy.
-func _pose(n: MeshInstance3D, e: Dictionary) -> void:
+func _pose(id: int, n: Node3D, g: GeometryInstance3D, e: Dictionary) -> void:
 	var D: Dictionary = e.D
 	var t := JS.num(e, "t")
 	var gt: float = G.time
@@ -108,7 +212,10 @@ func _pose(n: MeshInstance3D, e: Dictionary) -> void:
 			tilt = 0.3; hot = 1
 		elif st == "drink":
 			hot = 1.5 if JS.truthy(e.get("phase2")) else 0.8
-		n.set_instance_shader_parameter("glow_col", Color("ffd27a") if int(JS.num(e, "lvl")) == BLAZING else GLOW.lampEater)
+		g.set_instance_shader_parameter("glow_col", Color("ffd27a") if int(JS.num(e, "lvl")) == BLAZING else GLOW.lampEater)
+	if anims.has(id):
+		_animate(id, e)
+		sy = 1.0; sxz = 1.0; tilt = 0.0
 	var sc := JS.num(e, "scale")
 	if sc <= 0: sc = 1.0
 	var base_y := JS.num(e, "y") if e.type == "wisp" else 0.0
@@ -120,11 +227,11 @@ func _pose(n: MeshInstance3D, e: Dictionary) -> void:
 	var beamed := JS.truthy(e.get("beamed")) or JS.truthy(e.get("mirrored"))
 	var gut := JS.truthy(e.get("guttering"))
 	var fl := 0.0 if rise < 1 else minf(0.9, JS.num(e, "flash") + tell + (0.08 + 0.06 * sin(gt * 40) if beamed else 0.0) + (0.2 * maxf(0.0, sin(gt * 18)) if gut else 0.0))
-	n.set_instance_shader_parameter("lvl", JS.num(e, "lvl"))
-	n.set_instance_shader_parameter("eye", eye)
-	n.set_instance_shader_parameter("hot", hot)
-	n.set_instance_shader_parameter("flash", fl)
-	n.set_instance_shader_parameter("alpha", 1.0)
+	g.set_instance_shader_parameter("lvl", JS.num(e, "lvl"))
+	g.set_instance_shader_parameter("eye", eye)
+	g.set_instance_shader_parameter("hot", hot)
+	g.set_instance_shader_parameter("flash", fl)
+	g.set_instance_shader_parameter("alpha", 1.0)
 
 
 # ---------------------------------------------------------------- geometry (enemyView.js buildGeo)
