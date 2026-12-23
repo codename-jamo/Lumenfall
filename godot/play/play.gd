@@ -48,6 +48,7 @@ func _ready() -> void:
 	new_run(G.cls, float(args.get("seed", randi() % 100000)))
 	if args.has("skip"): game.qa_skip_to(args.skip)
 	if args.has("replay"): _fast_forward(args.replay, float(args.get("at", 60)))
+	if args.has("house"): _face_house(int(args.house))
 	if args.has("shot"):
 		get_window().unfocusable = true
 
@@ -159,6 +160,24 @@ func _fast_forward(trace: String, at_s: float) -> void:
 	G.testMode = true
 	G.paused = false
 	G.manualStep = false
+
+
+## --house=i: stand in the street 7 m in front of household i, looking at its door (for shots). --saved: save it first.
+func _face_house(i: int) -> void:
+	var h: Dictionary = G.world.houses[i]
+	var b: Dictionary = h.b if h.b is Dictionary else G.world.buildings[h.b]
+	var fx := sin(b.rot)
+	var fz := cos(b.rot)
+	var dx: float = b.x + fx * (b.d / 2 + 7.0)
+	var dz: float = b.z + fz * (b.d / 2 + 7.0)
+	G.player.x = dx; G.player.z = dz
+	G.player.yaw = atan2(-(b.x - dx), -(b.z - dz))
+	G.player.pitch = 0.12
+	G.paused = true
+	if args.has("saved"):
+		district.build(G.world)
+		Houses.save_house(G, h)
+	Lamps.build_lights(G)
 
 
 func _parse_args() -> void:

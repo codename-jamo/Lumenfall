@@ -62,7 +62,7 @@ func _sync_lights(P: Dictionary) -> void:
 		var s: Dictionary = others[i][1]
 		var kind: String = s.get("kind", "")
 		l.visible = true
-		l.position = Vector3(s.x, 4.2 if kind == "street" else 3.2 if kind == "hearth" else 2.6, s.z)
+		l.position = Vector3(s.x, 3.45 if kind == "street" else 3.4 if kind == "hearth" else 2.6, s.z)
 		l.omni_range = maxf(0.5, s.dim * 1.8)
 		l.light_energy = (3.0 + 5.0 * clampf(s.lit / maxf(0.01, s.dim), 0.0, 1.0)) * (2.0 if kind == "hearth" or kind == "beacon" else 1.0)
 		l.light_color = Color(1.0, 0.62, 0.32) if kind != "beacon" else Color(1.0, 0.85, 0.6)
