@@ -43,7 +43,6 @@ var hb_k := -1.0
 var hb_n := 0
 var ember_step := 0
 var amb_k := 1.0                # the Amb bus level (the surge hush)
-const HISS_K := 0.25            # Godot only: the lantern hiss, scaled down from the web level
 var wind_k := 1.0               # the wind bus level (gusts)
 var loaded := false
 
@@ -81,7 +80,7 @@ func setup(g: Dictionary) -> void:
 		p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED; p.max_distance = 0.0; p.panning_strength = 1.0
 		p.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_DISABLED
 	# the beds (audio.js _build loops); every one starts silent
-	_loop("wind", "Wind"); _loop("howl", "Wind"); _loop("hiss", "Amb"); _loop("lamp", "Lamp"); _loop("pour", "SFX")
+	_loop("wind", "Wind"); _loop("howl", "Wind"); _loop("lamp", "Lamp"); _loop("pour", "SFX")
 	_loop("choir", "SFX"); _loop("whisper", "SFX"); _loop("beam_0", "SFX"); _loop("beam_50", "SFX"); _loop("beam_100", "SFX")
 	_loop("hum", "SFX"); _loop("whistle", "SFX")
 	loaded = true
@@ -194,8 +193,6 @@ func update(dt: float) -> void:
 	var P: Dictionary = G.player
 	var playing: bool = G.phase in PLAY_PHASES and not JS.truthy(G.get("paused"))
 	var t := now()
-	var max_oil := JS.num(G.stats0, "maxOil") if G.get("stats0") is Dictionary and JS.num(G.stats0, "maxOil") > 0 else 100.0
-	var oil_f := clampf(JS.num(P, "oil") / max_oil, 0, 1)
 	var live: bool = playing and JS.truthy(P.alive)
 	var S = G.get("surge")
 	var hush: bool = playing and S != null and JS.truthy(S.get("hush"))
@@ -213,8 +210,8 @@ func update(dt: float) -> void:
 		gust_t = t + (2.5 if big else 4.0) + randf() * 6
 	if loops.has("_gust"): wind_k = _toward(wind_k, loops._gust.t, dt, loops._gust.tc)
 	AudioServer.set_bus_volume_db(bus.Wind, linear_to_db(maxf(0.0001, wind_k)))
-	# your lantern's gas hiss: a quarter of the web's level (the PTR's playtest: at the web's level it drowned the street)
-	_target("hiss", (0.006 + 0.01 * oil_f) * HISS_K if live else 0.0, 0.2)
+	# the web's lantern gas hiss (audio.js this.hiss) is left out of the PTR: playtest, it drowned the street and
+	# only echoed the oil gauge
 
 	# nearest lit lamps: gas hiss + flame, panned toward them
 	var lamp_l := 0.0
