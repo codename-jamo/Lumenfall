@@ -24,12 +24,13 @@ From `probe/` (Node 18+; Playwright with Chromium, preinstalled in Claude's clou
 
 | Command | Does |
 | --- | --- |
-| `npm test` | version/syntax check (`npm run check`), smoke (boots on 4 URLs, 30 s of play, no errors), minimap orientation, golden (quick), firstround (a bot plays the whole First Round tutorial and tests Skip) |
+| `npm test` | version/syntax check (`npm run check`), smoke (boots on 4 URLs, 30 s of play, no errors), minimap orientation, golden (quick), firstround (a bot plays the whole First Round tutorial and tests Skip), murk (the bot plays 2 seeds x 6 min: fails if Gloams stand still for no reason, a watcher stands still over 1.5 s or waits over 25 s, or a Murk is stalled against a wall over 2 s; ~25 s) |
 | `npm run check` | only the fast check: `VERSION` = newest changelog entry, every JS file parses |
 | `npm run test:full` | the above + 2-browser co-op over a local signaling server + the full golden set (~30 min) |
 | `npm run test:coop` | co-op only |
 | `npm run test:firstround` | First Round only. `node tests/run.js firstround --shots[=DIR]` also saves a screenshot of every beat |
-| `node tests/run.js <names...>` | any of `smoke`, `mapcheck`, `snuffer`, `golden`, `coop`, `firstround` |
+| `npm run test:murk` | Murk movement only (tests/murk.js) |
+| `node tests/run.js <names...>` | any of `smoke`, `mapcheck`, `snuffer`, `golden`, `coop`, `firstround`, `murk` |
 | `npm run serve` | serve the game locally and print the URL |
 | `npm run deploy [-- --push]` | build, cache-bust and boot-check the GitHub Pages build; dry run unless `--push` (see Releasing) |
 
@@ -46,6 +47,7 @@ URL hash options (only `#name` hashes pass through the claude.ai artifact host):
 | `#test` | QA mode: skips the title, seed 1, deterministic, no saved hint state, **no night 1 tutorial** (so bots play the normal night). `#test-seed-7` for another seed |
 | `#test-tutorial` | QA mode with the old night 1 taught street switched on (only with `#flags=-firstRound`) |
 | `#test-firstround` | QA mode that turns the `firstRound` flag on and starts the **First Round** tutorial at once (Skip goes to the title). QA hooks: `__game.firstRound()`, `startFirstRound()`, `skipFirstRound()` |
+| `#flags=aidebug` | AI debug view (flag `aidebug`, off by default; view only): a label over each Murk with its type and what it is doing (`gloam · hunt`, `gloam · between swings`, `wisp · watch`, `snuffer · → lamp 12`, `· path` when it follows the nav field, `· stalled` in red) and a thin line to the point it steers at (amber: straight, teal: along the nav field) |
 | `#flags=firstRound` | Preview of the First Round tutorial (flag `firstRound`, off by default). It is a short, hand-made solo level that plays by itself on your first Play (until you finish or skip it), can be skipped at any time (the Skip button, or Esc and then Skip tutorial), and is replayed from the **Tutorial** button on the title screen. While the flag is on, the old night 1 taught street is not shown |
 | `#join-ABCDE` | Invite link: opens straight into joining co-op game `ABCDE` |
 | `#signal=host:port[/path][,secure]` | Co-op: use your own PeerJS signaling server instead of the public one (e.g. `#signal=127.0.0.1:9000`); combine with a join code as `#join-ABCDE&signal=...` |
@@ -342,9 +344,11 @@ everywhere. v8 fixes those. Every number is in `src/data.js`.
   Dark ground (not reclaimed) the fog starts 3.5 m out and closes in fast (most things are gone by ~12 m) in a cooler,
   darker tone (`palette.fogDark`); Dim ground gets 55% of that; reclaimed / connected ground gets only the old thin fog.
   Telegraph ribbons (Gloam / Lamp-Eater wind-ups, surge marks) draw over the fog; enemy glows are fogged lightly and
-  their bodies stay as silhouettes. **Watchers** (`DATA.watchers`): up to 3 roaming Wisps/Gloams that spawn while you
-  are in the Murk (50%) hang just outside your light ring as glowing eyes instead of charging, creep in as your ring
-  shrinks, scatter when beamed, and commit to an attack after 11-24 s (sooner when your oil is low). They are real
+  their bodies stay as silhouettes. **Watchers** (`DATA.watchers`): up to 3 roaming Wisps (v8.11: Wisps only, Gloams
+  always hunt) that spawn while you are in the Murk (50%) prowl a slow loop just outside your light ring as glowing
+  eyes instead of charging, move along the edge to the nearest dark spot when theirs is lit, creep in as your ring
+  shrinks, scatter when beamed, and commit to an attack after 11-24 s (sooner when your oil is low; never later than
+  `maxWait` 22 s, or at once when your chain's light leaves them nowhere dark to stand). They are real
   enemies. Unseen Murk in the dark make positional skitters and breaths (`DATA.ambience`, rate-limited).
 - **Surge staging** (`src/surge.js`): 3.5 s before the horn the ambience cuts out (`hush`); during the 5 s warning the
   lights flicker in a wave along the chain toward the target (the target ring stays); after a surge is spent there is

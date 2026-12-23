@@ -5,6 +5,15 @@ import { DATA } from './data.js';
 const TK = DATA.classes.tinkerer.name;   // the 4th class's name lives in one place (data.js)
 export const CHANGELOG = [
   {
+    v: 'v8.11', date: '2026-12-23', title: 'The Murk moves better',
+    notes: [
+      'Gloams no longer stand around in the dark waiting: every Gloam comes for you. Only Wisps hang back as glowing eyes at the edge of your light.',
+      'Those watching Wisps never freeze any more: they prowl the edge of your light, slip round to a dark spot when yours is lit, and attack within about 20 seconds (sooner when your oil is low).',
+      'Smoother movement for all the Murk: they cut corners in one line instead of zig-zagging, slide past each other instead of jamming in doorways, and set off as soon as they rise.',
+      'Between swings a Gloam now shuffles restlessly around you instead of standing still or shoving into you. Its wind-up and the time you have to step out of the swipe are unchanged.',
+    ],
+  },
+  {
     v: 'v8.10.2', date: '2026-12-23', title: 'First Round for everyone',
     notes: [
       'The new tutorial, First Round, is now on for everyone: a short scripted street that shows you the game one step at a time. New players get it the first time they press Play.',
