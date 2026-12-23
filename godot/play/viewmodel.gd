@@ -309,7 +309,6 @@ func update(dt: float) -> void:
 	var st: Dictionary = G.stats0
 	t += dt
 	set_class(String(JS.or_(P.get("cls"), JS.or_(G.get("cls"), "lamplighter"))))
-	vp.size = get_viewport().get_visible_rect().size
 	var alive := JS.truthy(P.alive)
 	var oil_f := clampf(JS.num(P, "oil") / float(D.player.maxOil), 0, 1.3)
 	var spk := (0.5 - oil_f) / 0.5 if alive and G.phase != "title" and oil_f < 0.5 else 0.0
