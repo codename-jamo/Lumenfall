@@ -79,7 +79,7 @@ export class UI {
 
   show(id, on = true) { $(id).classList.toggle('hidden', !on); }
   screen(name) {
-    for (const s of ['title', 'pause', 'dawn', 'end', 'ledger', 'coop', 'news', 'codex']) this.show(s, s === name);
+    for (const s of ['title', 'pause', 'dawn', 'end', 'ledger', 'coop', 'news', 'codex', 'frdone']) this.show(s, s === name);
     if (name === 'title') { this.renderTitleMeta(); this.maybeShowNews(); }
     if (name === 'news') this.renderNews();
     if (name === 'pause') { renderFieldGuide(this.G); this.setMapRotate(this.mapRotate); this.setMapSize(this.mapLarge); }
@@ -94,7 +94,7 @@ export class UI {
   // one hint at a time; key = shown once per player (first-run hints).
   // valid(): optional check run again when the hint reaches the front of the queue; stale hints are dropped.
   hint(text, key, force = false, valid = null) {
-    if (!text) return;
+    if (!text || this.G.fr) return;   // the First Round tutorial speaks alone (its caption is G.ui.sticky)
     const touchText = this.G.input.isTouch && key && DATA.hints[key + 'Touch'];
     if (touchText) text = touchText;
     if (key && this.hintShown.has(key) && !force) return;
@@ -106,7 +106,7 @@ export class UI {
   }
   // a once-per-player explanation that jumps the queue and stays up a little longer (tier captions, oil, heat)
   caption(text, key) {
-    if (!text || (key && this.hintShown.has(key))) return;
+    if (!text || this.G.fr || (key && this.hintShown.has(key))) return;
     if (key) { this.hintShown.add(key); this.persist(); }
     // after any other captions already waiting, ahead of ordinary hints
     const i = this.hintQ.findIndex((q) => !q.cap);

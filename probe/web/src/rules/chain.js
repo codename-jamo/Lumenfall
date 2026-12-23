@@ -121,7 +121,7 @@ export function updateChain(G, dt, view = false) {
   if (!W) return;
   // the Hearth burns lower each minute after hearth.lowStart (so waiting there never brings dawn)
   const Hd = DATA.hearth, t = G.nightStats.time;
-  if (!view) ch.hearthScale = Math.max(Hd.minScale, 1 - Hd.shrinkPerMin * Math.max(0, t - Hd.lowStart) / 60);
+  if (!view) ch.hearthScale = W.steadyHearth ? 1 : Math.max(Hd.minScale, 1 - Hd.shrinkPerMin * Math.max(0, t - Hd.lowStart) / 60);   // steadyHearth: the First Round
   if (ch.hearthScale < 1 && !ch.lowNoted && ['walk', 'stand'].includes(G.phase)) { ch.lowNoted = true; G.ui.caption(DATA.guide.captions.hearthLow, 'cap:hearthLow'); }
 
   const nodes = collect(G);

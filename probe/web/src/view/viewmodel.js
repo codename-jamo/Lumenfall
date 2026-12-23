@@ -197,7 +197,8 @@ export class Viewmodel {
     const max = (P.stats0 || G.stats0).maxOil, f = clamp(P.oil / max, 0, 1), r = P.oilRate || 0;
     const playing = ['walk', 'stand', 'boss', 'bossIntro'].includes(G.phase) && P.alive;
     const mode = P.oil < DATA.player.lowOil ? 'low' : r > 0.05 ? 'refill' : r < -0.05 ? 'drain' : 'steady';
-    const want = playing && (mode !== 'steady' || f < 0.6);
+    const flash = playing && !!(G.fr && G.fr.gauge);   // v8.10 the First Round's oil beat: the gauge pulses to be noticed
+    const want = playing && (mode !== 'steady' || f < 0.6 || flash);
     this.steadyT = want ? 0 : this.steadyT + dt;
     // testers wanted the gauge on screen all the time: when full and steady it dims instead of fading out
     const rest = playing ? DATA.player.gaugeRestAlpha : 0;
@@ -208,6 +209,7 @@ export class Viewmodel {
     U2.uTick.value.set(clamp(DATA.streetLamps.relightCost / max, 0, 1), DATA.player.oilTrickleCap);
     U2.uMode.value = mode === 'low' ? 3 : mode === 'drain' ? 2 : mode === 'refill' ? 1 : 0;
     this.gauge.visible = a > 0.01;
+    this.gauge.scale.setScalar(flash ? 1 + 0.12 * (0.5 + 0.5 * Math.sin(G.time * 9)) : 1);
     Object.assign(this.gaugeState, { alpha: +a.toFixed(3), fill: +f.toFixed(3), mode, visible: a > 0.05, ticks: [+U2.uTick.value.x.toFixed(3), +U2.uTick.value.y.toFixed(3)] });
   }
 }

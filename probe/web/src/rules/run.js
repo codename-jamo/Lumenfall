@@ -15,8 +15,12 @@ import { makePlayer, glowRadii, KEEP } from './player.js';
 import { initBar, nightBar, spawnBarEmbers } from './bar.js';
 import { baseStats, computeStats, CARD, lv, lampTypes, startCards, dealCards, applyCard, classOf } from './cards.js';
 import { startTutorial, updateTutorial, tutorialHolds, endTutorial } from './tutorial.js';
+import { makeFirstRound, setupFirstRound, updateFirstRound, finishFirstRound, firstRoundWorld, NIGHT as FR_NIGHT } from './firstRound.js';
 
 export { baseStats, computeStats };
+
+// this night's DATA.nights entry (the First Round tutorial has its own: firstRound.js NIGHT)
+export const nightData = (G, idx = G.night) => (G.fr ? FR_NIGHT : DATA.nights[idx]);
 
 // Each player's stats: their class + their own cards + every TEAM card anyone holds (folded into everyone's stats).
 export function computeAllStats(G) {
@@ -69,14 +73,16 @@ export function teamScales(G) {
   }
 }
 
-export function newRun(G, seed) {
+// fr: the First Round tutorial's state (newFirstRound), else null
+export function newRun(G, seed, fr = null) {
+  G.fr = fr;
   G.seed = seed;
   // every run starts its clock at 0 (G.time drives timers and some light flicker the rules read, so how long the title
   // screen was up must not matter) and with no ability effects left over from the last run
   if (G.netRole !== 'client') G.time = 0;
   G.flares = []; G.sanct = []; G.bells = [];
   // Ledger perks + Murk Pacts: DATA overrides, restored and re-applied every run (none in #test mode or co-op)
-  G.meta = applyMeta(G);
+  G.meta = applyMeta(fr ? { testMode: true } : G);   // (none in the First Round either)
   G.daily = seed === dailySeed();
   G.runLog = { saved: [], lost: [] }; G.metaRecorded = false;
   G.rng = makeRng(hashSeed(seed, 'run'));
@@ -89,16 +95,21 @@ export function newRun(G, seed) {
   startNight(G, 0);
 }
 
+// v8.10 FIRST ROUND (flag firstRound): the scripted tutorial street, solo. then: 'run' or 'title' (main.js decides).
+export function newFirstRound(G, then = 'run') {
+  newRun(G, 1, makeFirstRound(then));
+}
+
 export function startNight(G, idx) {
   G.night = idx;
-  const N = DATA.nights[idx];
+  const N = nightData(G, idx);
   G.rng = makeRng(hashSeed(G.seed, 'nightplay', idx));
   if (G.world) G.worldView.hide(G.world);
   for (const l of G.lamps.slice()) removeLamp(G, l, 'quiet');
   clearEnemies(G, false);
   G.pendingBursts.length = 0;
   G.fx.reset();
-  G.world = generateNight(G.seed, idx, N);
+  G.world = G.fr ? firstRoundWorld() : generateNight(G.seed, idx, N);
   buildNav(G.world);
   G.world.reach = checkReachable(G.world);
   if (!G.world.reach.ok) console.warn('district reachability check failed', G.world.reach.unreachable);
@@ -131,6 +142,7 @@ export function startNight(G, idx) {
   G.ui.banner(N.name.toUpperCase(), N.title, 5);
   G.ui.fade(false);
   G.audio.nightStart();
+  if (G.fr) setupFirstRound(G);
   startTutorial(G);
   if (!G.tut) G.ui.hint(DATA.hints.move, 'move');
   // co-op: night 1 is never the taught street; a few short captions instead
@@ -149,7 +161,7 @@ export function startStand(G) {
   G.audio.beaconStart();
   G.audio.surgeWarn && G.audio.surgeWarn();
   G.ui.clearHints();
-  G.ui.banner('HOLD THE BEACON', G.world.isHarbour ? 'The harbour lighthouse' : DATA.nights[G.night].title, 1e9);
+  G.ui.banner('HOLD THE BEACON', G.world.isHarbour ? 'The harbour lighthouse' : nightData(G).title, 1e9);
   G.ui.hint(DATA.hints.stand, 'stand', true);
   if (G.murkDebt > 0) G.ui.toast(`The lost come back as Murk: +${G.murkDebt}`, 'bad');
 }
@@ -163,6 +175,7 @@ function finishStand(G) {
   G.audio.burst(); G.audio.houseSaved();
   clearEnemies(G, true);
   G.ui.clearHints();
+  if (G.fr) { finishFirstRound(G); return; }
   if (W.isHarbour) {
     b.lighthouse = true;
     G.phase = 'bossIntro'; G.phaseT = 0;
@@ -214,7 +227,7 @@ function spawnAnchor(G) {
 }
 
 export function updateRun(G, dt) {
-  const W = G.world, N = DATA.nights[G.night], K = G.coopScale || 1;
+  const W = G.world, N = nightData(G), K = G.coopScale || 1;
   let P = G.player;
   G.phaseT += dt;
   if (['walk', 'stand', 'boss', 'bossIntro'].includes(G.phase)) { G.stats.time += dt; G.nightStats.time += dt; }
@@ -222,7 +235,7 @@ export function updateRun(G, dt) {
 
   if (G.phase === 'walk') {
     // roaming Murk: more often, more at once and tougher the deeper you are; slower while you stand in connected light
-    const held = tutorialHolds(G);
+    const held = tutorialHolds(G) || !!G.fr;   // the First Round sends its own Murk
     // v8: a quiet spell after each spent surge (no roaming spawns)
     if (!held && !G.surge.quiet(G)) G.spawnT -= dt;
     if (G.spawnT <= 0) {
@@ -296,6 +309,7 @@ export function updateRun(G, dt) {
     e.scripted = lamp; e.rise = 0.6;
     return e;
   });
+  if (G.fr && ['walk', 'stand'].includes(G.phase)) updateFirstRound(G, dt);
   if (G.phase === 'walk') {
     hints(G);
   } else if (G.phase === 'stand') {
@@ -356,6 +370,9 @@ export function updateRun(G, dt) {
         if (aliveCount(G) < Math.round(A.maxAlive * K) + 1) { const sp = spotByPath(G, W.beacon.x, W.beacon.z, 10, 20); if (sp) spawnEnemy(G, G.rng.weighted(A.weights), sp[0], sp[1]); }
       }
     }
+  } else if (G.phase === 'frDone') {
+    // the First Round is over ("You're ready"): main.js shows the continue screen
+    if (G.phaseT > 3) { G.phase = 'frEnd'; if (G.onFirstRoundEnd) G.onFirstRoundEnd(); }
   } else if (G.phase === 'snuffed') {
     if (G.phaseT > 2.6) { G.phase = 'lose'; G.onEnd(false); }
   }
@@ -363,7 +380,7 @@ export function updateRun(G, dt) {
 
 function hints(G) {
   const P = G.player, W = G.world, H = DATA.hints, ui = G.ui;
-  if (G.tut) return;
+  if (G.tut || G.fr) return;
   for (const l of W.streetLamps) if (!l.lit && Math.hypot(l.x - P.x, l.z - P.z) < 7) { ui.hint(H.relight, 'relight', false, () => W.streetLamps.some((q) => !q.lit && Math.hypot(q.x - P.x, q.z - P.z) < 10)); break; }
   for (const e of G.enemies) if (!e.dead && Math.hypot(e.x - P.x, e.z - P.z) < 13) { ui.hint(H.beam, 'beam'); break; }
   for (const h of W.houses) if (h.state === 'dark' && Math.hypot(h.x - P.x, h.z - P.z) < 9) { ui.hint(H.house, 'house', false, () => W.houses.some((q) => q.state === 'dark' && Math.hypot(q.x - P.x, q.z - P.z) < 12)); break; }
@@ -406,7 +423,7 @@ export function setPlayerClass(G, P, cls) {
 
 // v8.5: Snuffers arrive later and ramp in (walk phase only): 0 before night.snuffers.from s, then 0 -> 1 over ramp s
 export function snufferScale(G) {
-  const N = DATA.nights[G.night] && DATA.nights[G.night].snuffers;
+  const N = nightData(G) && nightData(G).snuffers;
   if (!N || G.phase !== 'walk') return 1;
   return Math.max(0, Math.min(1, (G.phaseT - N.from) / N.ramp));
 }

@@ -8,12 +8,12 @@ The **rules** (the simulation) are kept apart from everything that draws, plays 
 | Folder | Holds | May import |
 | --- | --- | --- |
 | `core/` | `data.js` (all tuning numbers: classes, enemies, cards, nights), `flags.js` (feature flags), `changelog.js`, `math.js` (seeded RNG, hashing, clamp/lerp) | `core/` only |
-| `rules/` | The simulation: `run` (run and night flow, stats), `world` (district layout from a seed), `chain`, `light`, `nav`, `lamps`, `houses`, `bar`, `cards`, `meta` (saved unlocks), `stations`, `surge`, `player`, `tutorial` | `core/`, `rules/` |
+| `rules/` | The simulation: `run` (run and night flow, stats), `world` (district layout from a seed), `chain`, `light`, `nav`, `lamps`, `houses`, `bar`, `cards`, `meta` (saved unlocks), `stations`, `surge`, `player`, `tutorial` (the old night 1 taught street), `firstRound` (the First Round tutorial: its hand-made layout, night data and beat script, flag `firstRound`). `world.authoredDistrict(layout)` builds a district from a hand-made layout instead of a seed | `core/`, `rules/` |
 | `rules/enemies/` | `index.js` (spawning, shared update, damage, targeting) plus one file per enemy: `wisp`, `gloam`, `snuffer`, `lampEater` | as `rules/` |
 | `rules/classes/` | `index.js` (ability runner, cooldowns, card hooks) plus one file per class: `lamplighter`, `keeper`, `arcwright`, `tinkerer` | as `rules/` |
 | `view/` | Everything drawn: `worldView`, `lampView`, `chainView`, `barView`, `surgeView`, `enemyView`, `tinkerView`, `viewmodel` (the lantern in your hand), `fx`, `shaders`, `geom` (three.js helpers), `houseModels`, `props`, `skyline`, `avatars`, `gallery` (the model gallery page) | anything |
 | `view/models/` | The v9 models: `rig`, `avatarModels`, `enemyModels`, behind the `newModels` flag | `three`, `view/` |
-| `ui/` | `ui` (screens, toasts), `hud82` (the HUD), `guide` (help, feedback link), `input` | anything |
+| `ui/` | `ui` (screens, toasts), `hud82` (the HUD), `guide` (help, feedback link), `input`, `firstRound` (the tutorial's step bar, Skip button, target marker and oil-gauge callout) | anything |
 | `audio/` | `audio` (sound effects), `music` | `core/` |
 | `net/` | `net.js`: PeerJS co-op. The host simulates; clients send intents and draw snapshots. | anything |
 | `main.js` | Boot, the frame loop, screens, and the co-op glue | anything |
@@ -37,7 +37,8 @@ The **rules** (the simulation) are kept apart from everything that draws, plays 
 
 | Command | Runs |
 | --- | --- |
-| `npm test` | `check`, then `smoke` (the game boots in four modes), `mapcheck` (controls), and the quick `golden` check (seed 3, 300 s, every class). About 1–2 min. |
+| `npm test` | `check`, then `smoke` (the game boots in four modes), `mapcheck` (controls), the `snuffer` check, the quick `golden` check (seed 3, 300 s, every class) and `firstround` (a bot plays the whole First Round tutorial through `window.__game`, then tests Skip). About 1–2 min. |
+| `npm run test:firstround` | Only the First Round bot. `--shots[=DIR]` saves a screenshot of every beat |
 | `npm run test:full` | Full golden check (seeds 3/11/27, up to 2400 s each, every class). About 10 min on an idle machine. Run it before merging. |
 | `npm run test:coop` | Two browsers through an in-process PeerJS server: join, class pick, bar, offers, flare, jump |
 | `npm run golden:record` | Re-records the baseline. **Only when gameplay is meant to change**, and say so in the commit. |
