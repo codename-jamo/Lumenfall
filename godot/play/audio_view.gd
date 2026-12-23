@@ -108,7 +108,9 @@ func _buses() -> void:
 
 
 func _loop(key: String, b: String) -> void:
-	var s = load(BANK + "loop/%s.wav" % key)
+	# a recorded replacement (audio/override/loop/, made seamless) wins over the rendered bed
+	var path := OVERRIDE + "loop/%s.wav" % key
+	var s = load(path if ResourceLoader.exists(path) else BANK + "loop/%s.wav" % key)
 	if not s: return
 	var w: AudioStreamWAV = s
 	w.loop_mode = AudioStreamWAV.LOOP_FORWARD; w.loop_begin = 0; w.loop_end = int(round(w.get_length() * w.mix_rate))
