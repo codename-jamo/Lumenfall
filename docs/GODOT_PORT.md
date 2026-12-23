@@ -15,7 +15,11 @@ because its rigged hound looked like slow motion.
 
 ## Where things live
 
-- Branch `godot` (from `ptr`). The Godot project is `godot/`. `probe/web` stays as the reference and keeps its tests.
+- Branch `godot` (from `ptr`, on GitHub since 2026-12-23). The Godot project is `godot/`. `probe/web` stays as the
+  reference and keeps its tests. Since 2026-12-23 the web game is **Live** and this Godot game is the **PTR**.
+- A fresh clone runs as is (`godot --path godot`): the files generated from the web game (the harbour kit and its
+  textures, the first-person arm and lantern, the sound bank) are committed, the binaries through Git LFS. The tools
+  that make them (`kit_to_json.mjs`, `vm_to_json.mjs`, `render_audio.mjs`) are only needed when the web side changes.
 - Language: **GDScript**, with the standard Godot build (no .NET). It is a desktop game, so C# would also work, but
   GDScript keeps the tooling headless and simple, and JS translates to it almost line by line.
 - Layout (mirrors `probe/web/src`):
@@ -95,8 +99,8 @@ its file with a trace. M3 onward needs the lead.
 - **M4 sound (2026-12-23).** Godot's scripting is too slow to synthesise the web's WebAudio graph live and there is no
   native toolchain here, so `tools/render_audio.mjs` runs the web's own `audio.js` / `music.js` in headless Chromium
   (OfflineAudioContext) and records every one-shot (a few takes of the random ones), the ambience and beam beds as
-  seamless loops, and the score's instrument notes into `audio/bank/` (git-ignored like the kit: run it, then
-  `godot --headless --import`). `play/audio_view.gd` is G.audio: the web's method names, rate gates and gains,
+  seamless loops, and the score's instrument notes into `audio/bank/` (committed like the kit since 2026-12-23: re-run it
+  when the web's sounds change, then `godot --headless --import` and commit). `play/audio_view.gd` is G.audio: the web's method names, rate gates and gains,
   positional sounds as 3D players at the web's distance gain, the beds driven per frame as `update()` drives them
   (wind and gusts, the surge hush, nearest lamps panned, beam heat, the low-oil heartbeat, the stand's machine, the Murk
   choir). `play/music_view.gd` is `music.js`'s conductor line for line (seeded mulberry32, moods, chords, phrases,
@@ -130,7 +134,8 @@ its file with a trace. M3 onward needs the lead.
 - Exact golden hashes cannot match across engines: Chromium 161's V8 and Node's V8 already differ in the last bits
   of up to 18% of `atan2` / `sin` / `exp` results, and Godot's C library will differ again. So parity is replay plus
   tolerance (1e-6 relative), never fingerprints.
-- `node godot/tools/trace.mjs run` writes `godot/tests/traces/run_<cls>_<seed>.json` (git-ignored, ~7 MB each):
+- `node godot/tools/trace.mjs run` writes `godot/tests/traces/run_<cls>_<seed>.json` (~7 MB each; only `run_keeper_3` and
+  `run_lamplighter_3`, the routine check, are committed, the rest are git-ignored):
   every QA call plus a state snapshot every second. `godot/tests/test_run.gd` replays them on `godot/sim/game.gd`
   and stops at the first field that differs.
 - `godot/tests/check_compile.gd` loads every script (exit 0 = all compile).

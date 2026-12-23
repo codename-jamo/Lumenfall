@@ -19,11 +19,11 @@ rings on the ground.
 ## Run
 
 ```powershell
-node godot/tools/kit_to_json.mjs
 godot --path godot
 ```
 
-The first command converts the kit and copies the textures from `probe/web`. Its outputs are git-ignored.
+The kit and its textures are committed. `node godot/tools/kit_to_json.mjs` re-converts them from `probe/web` when the
+web kit changes (then commit the result).
 
 Keys: click to look, WASD, Shift sprint, E snuff/relight the nearest lamp, N night/dusk, F fog, P glow, H shadows,
 I GI, R rule rings, G fly, U hide UI.
