@@ -76,8 +76,8 @@ func _pick_card(card: Dictionary) -> void:
 
 ## main.js simStep, solo host, without the view calls (drawLinks, drawTinker: view only; updateGuide: UI only)
 func sim_step(dt: float, first: bool) -> void:
-	var inp := {}
-	var F = G.forceInput
+	var inp: Dictionary = G.input.consume(first)
+	var F = G.get("forceInput")
 	if F != null:
 		inp = JS.spread(inp, F)
 		inp.lookX = JS.or_(F.get("lookX"), 0.0) if first else 0.0

@@ -141,3 +141,8 @@ class SurgeView extends RefCounted:
 class InputState extends RefCounted:
 	var isTouch := false
 	var enabled := false
+	## ui/input.js consume(): this frame's intents. Headless nothing is pressed; play/play_input.gd reads the devices.
+	func consume(_first: bool = true) -> Dictionary:
+		return {moveX = 0.0, moveY = 0.0, sprint = false, beam = false, use = false, plantPressed = false, cyclePressed = false,
+			ab = [false, false], jump = false, pick = -1.0, later = false, lookX = 0.0, lookY = 0.0}
+	func clear() -> void: pass
