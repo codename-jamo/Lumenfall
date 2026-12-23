@@ -273,6 +273,66 @@
   },
   "sizzle_1": {
    "takes": 4
+  },
+  "bellAbility": {
+   "takes": 1
+  },
+  "bellLamp": {
+   "takes": 3
+  },
+  "decoyBurst": {
+   "takes": 3
+  },
+  "flare": {
+   "takes": 3
+  },
+  "flash": {
+   "takes": 3
+  },
+  "mend": {
+   "takes": 1
+  },
+  "mirror": {
+   "takes": 3
+  },
+  "overcharge": {
+   "takes": 1
+  },
+  "sanctuary": {
+   "takes": 1
+  },
+  "shutter": {
+   "takes": 3
+  },
+  "splice": {
+   "takes": 3
+  },
+  "springThunk": {
+   "takes": 3
+  },
+  "steamHiss": {
+   "takes": 3
+  },
+  "throwWhoosh": {
+   "takes": 3
+  },
+  "tripZap": {
+   "takes": 3
+  },
+  "unshutter": {
+   "takes": 3
+  },
+  "zap": {
+   "takes": 3
+  },
+  "ratchet_2": {
+   "takes": 2
+  },
+  "ratchet_3": {
+   "takes": 2
+  },
+  "ratchet_4": {
+   "takes": 2
   }
  }
 }

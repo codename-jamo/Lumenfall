@@ -11,5 +11,6 @@ git-ignored `godot/audio/bank/`, so re-rendering the bank never drops them.
 
 | `growl_0` (3 takes), `growl_1` (the same takes slowed to 0.8: the big growl), `skitter_gloam`, `skitter_wisp`, `enemyDie_wisp`, `enemyDie_other`, `snufferHiss`, `watcherCue`, `watcherScatter`, `watcherCommit` (3 takes each), `snuff` (2), `telegraph_gloam_1..20`, `telegraph_snuffer_1..20` | ChatGPT, 2026-12-23 (`Lumenfall_Murk_Part_2.zip`; `Lumenfall_Murk_All_Cues.zip` is the same files plus the Lamp-Eater set above) |
 | `beamOn`, `beamOff`, `burst`, `crit`, `hurt`, `jump`, `land`, `lampPickup`, `oilFlask`, `overheat`, `plant`, `relight` (3 takes each), `partnerDown` (1), `sizzle_0` (4), `sizzle_1` (the same 4 takes a little higher, for a hot beam) | ChatGPT, 2026-12-23 (`Lumenfall_Player_SFX.zip`) |
+| `flare`, `throwWhoosh`, `flash`, `bellLamp`, `zap`, `springThunk`, `steamHiss`, `decoyBurst`, `mirror`, `shutter`, `unshutter`, `splice`, `tripZap` (3 takes each), `bellAbility`, `mend`, `sanctuary`, `overcharge` (1 each), `ratchet_2..4` (built from the 3 single clicks, 0.07 s apart as on the web) | ChatGPT, 2026-12-23 (`Lumenfall_Abilities_and_Traps_SFX.zip`) |
 
 All levelled to the RMS of the bank sound they replace (the roar to about a big growl's), mono, 44.1 kHz.
