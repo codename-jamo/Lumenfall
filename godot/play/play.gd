@@ -43,6 +43,10 @@ func _ready() -> void:
 	audio = AudioView.new(); add_child(audio); audio.setup(G)
 	G.audio = audio; G.audioOut = audio
 	music = MusicView.new(); add_child(music); music.setup(G, audio)
+	G.testMode = args.has("shot")
+	if not G.testMode:   # the remembered Volume, Music and Music style (main.js reads them at boot, not in #test runs)
+		var st := Settings.load_all()
+		audio.setVolume(st.vol); music.setMusicVolume(st.music); music.setMusicMode(st.musicMode)
 	if args.has("music"): music.setMusicMode(args.music)   # --music=full|ambient|off (the web's music setting)
 	input = PlayInput.new()
 	input.on_key = _on_key
@@ -59,7 +63,6 @@ func _ready() -> void:
 	vm = Viewmodel.new(); add_child(vm); vm.setup(G, camera, self)
 	hud = Hud.new(); add_child(hud); hud.setup(self)
 	G.cls = args.get("class", "lamplighter")
-	G.testMode = args.has("shot")
 	new_run(G.cls, float(args.get("seed", randi() % 100000)))
 	if args.has("skip"): game.qa_skip_to(args.skip)
 	if args.has("replay"): _fast_forward(args.replay, float(args.get("at", 60)))
@@ -75,6 +78,22 @@ func _ready() -> void:
 		rec = AudioEffectRecord.new()
 		AudioServer.add_bus_effect(0, rec)
 		rec.set_recording_active(true)
+
+
+# ---------------------------------------------------------------- settings (main.js setVolume / setMusicVol / setMusicStyle)
+func set_volume(v: float) -> void:
+	audio.setVolume(clampf(v, 0, 1))
+	if not G.testMode: Settings.save("vol", audio.vol)
+
+
+func set_music_volume(v: float) -> void:
+	music.setMusicVolume(v)
+	if not G.testMode: Settings.save("music", music.vol_wanted)
+
+
+func set_music_style(m: String) -> void:
+	music.setMusicMode(m)
+	if not G.testMode: Settings.save("musicMode", music.mode_wanted)
 
 
 # ---------------------------------------------------------------- flow calls (the HUD's screens use these)

@@ -98,8 +98,9 @@ its file with a trace. M3 onward needs the lead.
   grids, stingers, ducking, the Ambient bed, default Ambient); held notes, drone and dread cluster are oscillator
   loops shaped per frame, layers are buses with the street echo and room as bus effects. Checked by ear-free
   measurement: `play.gd --rec=x.wav` records Godot's mix, `tools/web_audio_rec.mjs` the web's live mix; title (both
-  music modes) and the start of a night match the web within about 1 dB overall and per band. Not yet: a music
-  style / volume setting in the menus (`--music=full|ambient|off` for now), co-op's partnerDown.
+  music modes) and the start of a night match the web within about 1 dB overall and per band. Volume, Music and
+  Music style are on the title and pause screens, remembered in `user://settings.cfg` (`play/settings.gd`; shot runs
+  leave them alone; `--music=` still overrides). Not yet: co-op's partnerDown.
 ## M2: how the simulation port is proven
 
 - `godot/tools/sim.mjs`: the web rules plus `main.js`'s `G` and `simStep` glue, headless in Node, with the QA hooks

@@ -3,7 +3,8 @@ extends Control
 ## The web game's screens (index.html #title, #pause, #dawn, #end; ui.js showDawn / showEnd; main.js title class pick,
 ## pause() and leaveToTitle()): the title with the class pick and seed, the Esc pause menu with the field guide and
 ## your cards, the dawn draft, and the end screen with the run summary (Meta.finish_run's result). Co-op, the Ledger,
-## the card list, patch notes, audio settings and the feedback link are left out.
+## the card list, patch notes and the feedback link are left out. Volume, Music and Music style sit on the title and
+## the pause menu, as on the web (remembered: settings.gd).
 
 const S = preload("res://play/ui/ui_style.gd")
 
@@ -48,11 +49,11 @@ func setup(h: Node) -> void:
 		pages[n] = {root = root, box = v, scroll = sc, footer = null}
 		if n == "pause":
 			# the menu buttons stay on screen under the (long) field guide, which scrolls above them
-			sc.offset_bottom = -104
+			sc.offset_bottom = -140
 			var ft := VBoxContainer.new()
 			ft.add_theme_constant_override("separation", 0)
 			ft.anchor_top = 1; ft.anchor_bottom = 1; ft.anchor_right = 1
-			ft.offset_top = -104; ft.offset_bottom = 0
+			ft.offset_top = -140; ft.offset_bottom = 0
 			ft.alignment = BoxContainer.ALIGNMENT_CENTER
 			root.add_child(ft)
 			pages[n].footer = ft
@@ -131,6 +132,55 @@ func _margin(c: Control, top := 0, bottom := 0) -> MarginContainer:
 	return m
 
 
+## a range input in the web's colours: a dark track with an amber fill
+func _slider_look(sl: HSlider) -> void:
+	var track := S.box(Color(1, 0.94, 0.78, 0.14), Color(0, 0, 0, 0), 0, 3); track.content_margin_top = 3; track.content_margin_bottom = 3
+	var fill := S.box(S.AMBER, Color(0, 0, 0, 0), 0, 3); fill.content_margin_top = 3; fill.content_margin_bottom = 3
+	sl.add_theme_stylebox_override("slider", track)
+	sl.add_theme_stylebox_override("grabber_area", fill)
+	sl.add_theme_stylebox_override("grabber_area_highlight", fill)
+
+
+## index.html's Volume and Music sliders and the Music style switch (Full / Ambient / Off)
+func _audio_opts() -> HBoxContainer:
+	var play: Node = hud.play
+	var h := _row(14)
+	for it in [["Volume", play.audio.vol, play.set_volume], ["Music", play.music.vol_wanted, play.set_music_volume]]:
+		h.add_child(S.label(it[0], 14, S.BODY, S.SERIF, 0.0, false))
+		var sl := HSlider.new()
+		sl.min_value = 0; sl.max_value = 1; sl.step = 0.05; sl.value = it[1]
+		sl.custom_minimum_size = Vector2(130, 16)
+		sl.focus_mode = Control.FOCUS_NONE
+		_slider_look(sl)
+		sl.value_changed.connect(it[2])
+		h.add_child(sl)
+	h.add_child(S.label("Music style", 14, S.BODY, S.SERIF, 0.0, false))
+	var seg := HBoxContainer.new()
+	seg.add_theme_constant_override("separation", 0)
+	seg.tooltip_text = "Full: the score. Ambient: no melody, only wind, creaks and drones that swell with danger. Off: no music."
+	var btns := {}
+	var paint := func(on: String):
+		for k in btns:
+			var b: Button = btns[k]
+			var lit: bool = k == on
+			for st in ["normal", "hover", "pressed", "focus"]:
+				b.add_theme_stylebox_override(st, S.box(S.AMBER if lit else (Color(1, 0.8, 0.5, 0.1) if st == "hover" else Color(0, 0, 0, 0)), S.AMBER, 1, 0, Vector4(10, 6, 10, 6)))
+			for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]: b.add_theme_color_override(c, S.INK if lit else S.AMBER2)
+	for m in [["full", "Full"], ["ambient", "Ambient"], ["off", "Off"]]:
+		var b := Button.new()
+		b.text = m[1]
+		b.focus_mode = Control.FOCUS_NONE
+		b.add_theme_font_override("font", S.SERIF)
+		b.add_theme_font_size_override("font_size", 13)
+		var key: String = m[0]
+		b.pressed.connect(func(): G.audio.click(); play.set_music_style(key); paint.call(key))
+		btns[key] = b
+		seg.add_child(b)
+	paint.call(play.music.mode_wanted)
+	h.add_child(seg)
+	return h
+
+
 func _row(sep := 0) -> HBoxContainer:
 	var h := HBoxContainer.new()
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -190,7 +240,8 @@ func _build_title() -> void:
 	var rs := S.button("New", true, 12, Vector2(10, 6))
 	rs.pressed.connect(func(): seed_edit.text = str(randi_range(1, 99999)))
 	opts.add_child(rs)
-	v.add_child(_margin(opts, 12, 12))
+	v.add_child(_margin(opts, 12, 4))
+	v.add_child(_margin(_audio_opts(), 4, 12))
 	# class pick
 	classpick = HFlowContainer.new()
 	classpick.alignment = FlowContainer.ALIGNMENT_CENTER
@@ -495,13 +546,15 @@ func _build_pause() -> void:
 	sl.min_value = 0.3; sl.max_value = 2.5; sl.step = 0.1; sl.value = hud.input.sens
 	sl.custom_minimum_size = Vector2(160, 16)
 	sl.focus_mode = Control.FOCUS_NONE
+	_slider_look(sl)
 	sl.value_changed.connect(func(x): hud.input.sens = x)
 	opts.add_child(sl)
-	v.add_child(_margin(opts, 6, 6))
+	opts.add_child(_audio_opts())
 	var ft: VBoxContainer = pages.pause.footer
 	for c in ft.get_children():
 		ft.remove_child(c); c.queue_free()
 	v = ft
+	v.add_child(_margin(opts, 4, 8))   # the settings stay on screen with the buttons, under the scrolling guide
 	var row := _row()
 	row.add_child(_btn("Resume", false, func(): hud.enter_play(), 15, Vector2(20, 9)))
 	row.add_child(_btn("Restart run", true, func(): hud.start_run(G.cls, float(G.seed)), 15, Vector2(20, 9)))
