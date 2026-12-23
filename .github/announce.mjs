@@ -20,6 +20,39 @@ async function topEntry(dir) {
 }
 const clip = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
 
+// Backlog: a gh-pages commit whose message contains "announce backlog" posts every changelog entry so far, oldest first,
+// packed into a few messages (Discord: at most 10 embeds and about 6000 characters a message), then the PTR's entries.
+if (/announce backlog/i.test(msg)) {
+  const all = (await import(pathToFileURL(path.resolve('src/core/changelog.js')).href)).CHANGELOG.slice().reverse();
+  const ptrFile = path.resolve('ptr/src/core/changelog.js');
+  const ptrAll = fs.existsSync(ptrFile) ? (await import(pathToFileURL(ptrFile).href)).CHANGELOG.filter((e) => /-ptr/.test(e.v)).reverse() : [];
+  const embed = (e, color, url) => ({ title: clip(`${e.v}: ${e.title}`, 256), url, color,
+    description: clip(e.notes.map((n) => '• ' + n).join('\n'), 3500), footer: { text: e.date } });
+  const pack = (embeds, first) => { const out = []; let cur = [], size = 0;
+    for (const em of embeds) { const n = em.title.length + em.description.length + 20;
+      if (cur.length && (cur.length >= 10 || size + n > 4800)) { out.push(cur); cur = []; size = 0; }
+      cur.push(em); size += n; }
+    if (cur.length) out.push(cur);
+    return out.map((embeds, i) => ({ username: 'Lamplighters', content: i === 0 ? first : '', embeds })); };
+  const msgs = [
+    ...pack(all.map((e) => embed(e, 0xe8a33d, SITE)), `📜 **Every version so far** (${all.length} updates, oldest first). From now on each new version is posted here when it goes live.`),
+    ...(ptrAll.length ? pack(ptrAll.map((e) => embed(e, 0x6a8caf, SITE + 'ptr/')), `🧪 **The realistic-look test build so far** (${ptrAll.length} updates). [Play the test build](${SITE}ptr/)`) : []),
+    { username: 'Lamplighters', content: `[Play the latest version](${SITE}) · ${FEEDBACK}` },
+  ];
+  if (dry) { for (const m of msgs) console.log(`--- message: ${m.embeds ? m.embeds.length : 0} embeds, ${JSON.stringify(m).length} chars` + (m.embeds ? ': ' + m.embeds.map((e) => e.title.split(':')[0]).join(', ') : '')); process.exit(0); }
+  if (!hook) { console.error('No webhook secret found.'); process.exit(1); }
+  for (const m of msgs) {
+    for (let tries = 0; ; tries++) {
+      const r = await fetch(hook, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(m) });
+      if (r.ok) break;
+      if (r.status === 429 && tries < 5) { const j = await r.json().catch(() => ({})); await new Promise((res) => setTimeout(res, 1000 * ((j.retry_after || 2) + 0.5))); continue; }
+      console.error(`Discord answered ${r.status}: ${await r.text()}`); process.exit(1);
+    }
+    await new Promise((res) => setTimeout(res, 2500));
+  }
+  console.log(`Posted the backlog: ${msgs.length} messages.`); process.exit(0);
+}
+
 let payload = null;
 const main = /^Deploy (v\S+)/.exec(msg), ptr = /^Deploy PTR (\S+)/.exec(msg);
 if (ptr) {
