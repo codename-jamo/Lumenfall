@@ -655,7 +655,7 @@ static func powered_at(G: Dictionary, x: float, z: float) -> float:
 static func reclaimed_at(G: Dictionary, x: float, z: float) -> bool:
 	var ch: Dictionary = G.chain
 	var nav = G.world.get("nav") if G.get("world") != null else null
-	if ch.reclaimedCells == null or nav == null: return false
+	if ch.get("reclaimedCells") == null or nav == null: return false   # a chain without the key reads as undefined in JS
 	var i := int(floor(x))
 	var j := int(floor(z))
 	if i < 0 or j < 0 or i >= nav.n or j >= nav.n: return false

@@ -44,7 +44,7 @@ func _run(name: String) -> bool:
 		var p := Parity.new()
 		p.max_errors = 3 if keep_going else 15
 		p.rel = tol
-		p.compare(snap.state, game.G)
+		p.compare(_f64(snap.state) if tr.get("exact", false) else snap.state, game.G)
 		if not p.errors.is_empty() and keep_going:
 			print("  step %d (t %.1f s): %s" % [snap.step, snap.step * 0.1, " | ".join(p.errors)])
 			drifted += 1

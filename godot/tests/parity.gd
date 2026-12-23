@@ -28,7 +28,8 @@ func _cmp(exp: Variant, act: Variant, path: String) -> void:
 		elif exp == "<-inf>" and not (_is_num(act) and act == -INF): _err(path, "want -INF, got %s" % [act])
 		return
 	if exp == null:
-		if act != null: _err(path, "want null, got %s" % _short(act))
+		if act != null and not (act is float and (is_nan(act) or is_inf(act))):   # JSON writes NaN and Infinity as null
+			_err(path, "want null, got %s" % _short(act))
 		return
 	if _is_num(exp):
 		if not _is_num(act):

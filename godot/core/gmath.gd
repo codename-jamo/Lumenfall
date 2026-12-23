@@ -68,5 +68,22 @@ static func angle_wrap(a: float) -> float:
 
 
 ## Math.hypot for two values (sqrt of the sum of squares; parity is checked to 1e-6, not bit for bit).
+## V8's Math.hypot, bit for bit (src/builtins/math.tq): normalise by the larger magnitude, Kahan-sum the squares,
+## sqrt, scale back. sqrt(x*x + y*y) differs from it in the last bit often enough to drift long replays.
 static func hypot(x: float, y: float) -> float:
-	return sqrt(x * x + y * y)
+	if is_nan(x) or is_nan(y):
+		return INF if is_inf(x) or is_inf(y) else NAN
+	var ax := absf(x)
+	var ay := absf(y)
+	var m := maxf(ax, ay)
+	if m == INF: return INF
+	if m == 0.0: return 0.0
+	var sum := 0.0
+	var comp := 0.0
+	for v in [ax, ay]:
+		var n: float = v / m
+		var summand := n * n - comp
+		var pre := sum + summand
+		comp = (pre - sum) - summand
+		sum = pre
+	return sqrt(sum) * m

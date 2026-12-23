@@ -57,7 +57,7 @@ func _init() -> void:
 		P.alive = false; P.oil = 0.0; P.glowR = 0.0; P.litR = 0.0; P.beamOn = false
 		G.phase = "snuffed"; G.phaseT = 0.0
 	G.onDawn = func(): G.draft = Run.draft_choices(G)
-	G.onEnd = func(_won = null): pass
+	G.onEnd = func(won = null): Meta.finish_run(G, won)   # main.js onEnd -> ui.showEnd -> Meta.finishRun (tallies the last night)
 	G.withCtx = func(_P, fn): return fn.call()
 	G.freeFlash = func(P): return Classes.free_flash(G, P)
 	G.hudPick = func(i):
@@ -183,6 +183,26 @@ func qa_path_dist(ax: float, az: float, bx: float, bz: float) -> void:
 	Nav.field_to(G.world.nav, bx, bz, G.time, 1.0)
 
 
+## qa.js skipTo (enterPlay only unpauses headless)
+func qa_skip_to(phase: String) -> void:
+	var W: Dictionary
+	if phase == "night2" or phase == "night3":
+		Run.start_night(G, 1 if phase == "night2" else 2); G.paused = false
+	elif phase == "walk":
+		Run.start_night(G, G.night); G.paused = false
+	elif phase in ["stand", "boss", "dawn"]:
+		if phase == "boss" and int(G.night) != 2:
+			Run.start_night(G, 2); G.paused = false
+		var b: Dictionary = G.world.beacon
+		G.player.x = b.useX; G.player.z = b.useZ
+		G.player.yaw = atan2(-(b.x - b.useX), -(b.z - b.useZ))
+		Run.start_stand(G)
+		if phase != "stand":
+			G.world.beacon.progress = 1.0; Run.update_run(G, 0.0)
+		if phase == "boss" or phase == "dawn":
+			G.phaseT = 10.0; Run.update_run(G, 0.0)
+
+
 ## One recorded call: ["step", 0.1], ["look", yaw, pitch], ["hold", {...}], ...
 func replay(call: Array) -> void:
 	var a := call.slice(1)
@@ -198,4 +218,5 @@ func replay(call: Array) -> void:
 		"ability": qa_ability(int(a[0]) if a.size() > 0 else 0)
 		"navNext": qa_nav_next(a[0], a[1], a[2] if a.size() > 2 else null, a[3] if a.size() > 3 else null)
 		"pathDist": qa_path_dist(a[0], a[1], a[2], a[3])
+		"skipTo": qa_skip_to(a[0])
 		_: push_error("replay: unknown call %s" % call[0])

@@ -91,6 +91,32 @@ its file with a trace. M3 onward needs the lead.
   and stops at the first field that differs.
 - `godot/tests/check_compile.gd` loads every script (exit 0 = all compile).
 
+### Reference traces come from Chromium, not Node (2026-12-22)
+
+- Godot's maths library matches **Chromium's**, not Node's. Measured on 20,000 inputs each:
+
+  | Function | Godot vs Chromium | Godot vs Node |
+  |---|---|---|
+  | sin / cos | 7 / 12 | 669 / 662 |
+  | atan2 | 8 | 3,602 |
+  | exp / log | 2 / 5 | 1,905 / 659 |
+  | acos / asin / atan / tan | 1,567 / 1,324 / 1,224 / 899 | 168 / 462 / 79 / 793 |
+
+  The rules call sin/cos/atan2 ~100 times and acos/atan/tan 4 times, so Chromium is the reference: Node only drives
+  the bot and records its calls; `browser_check.mjs` with `OUT=` replays them in the real game and writes the trace
+  with Chromium's states (`ref: "chromium"`).
+- `GMath.hypot` is V8's `Math.hypot` bit for bit (normalise, Kahan-sum, sqrt, scale). `sqrt(x*x + y*y)` differed
+  from it on 41% of inputs and was the main source of drift.
+- Godot's JSON parser misreads ~14% of doubles by one bit. Recorded inputs (and snapshots with `EXACT=1`) carry
+  non-integer numbers as `"#<16 hex digits>"`, NaN and Infinity included; `test_run.gd` decodes them.
+- The recorder keeps the bot's occasional `NaN` aim (`structuredClone`, not a JSON round-trip, which made it `null`).
+- `main.js onEnd` -> `ui.showEnd` -> `Meta.finishRun` changes rules state (the last night's tally), so both headless
+  sims call `finishRun` on end.
+- Tools: `test_run.gd -- <trace> --tol=1e-12 --keep-going` lists every drifting checkpoint;
+  `RUNS=window CLS= SEED= FROM= TO= EVERY=1 [SKIP=boss] [EXACT=1] node godot/tools/trace.mjs run` records one window
+  per step; `RUNS=boss` starts the bot at the Lamp-Eater (qa `skipTo`); `RUNS=full` records whole runs;
+  `tools/noise_check.mjs` replays a run with 1-ulp noise in Node's trig functions (a control for drift).
+
 ## Port conventions (M2)
 
 Every rules module is one GDScript file with the `class_name` its stub has (`godot/rules/**`, generated from the

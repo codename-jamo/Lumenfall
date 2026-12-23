@@ -28,6 +28,7 @@ const { newRun, startNight, startStand, updateRun, draftChoices, takeCard, compu
 const { updateStations, drawStations, stationInfo } = await web('rules/stations.js');
 const { fieldTo, pathDist, stepAlong } = await web('rules/nav.js');
 const { relightCost } = await web('rules/player.js');
+const { finishRun } = await web('rules/meta.js');
 
 // ---- stubs: any method is a no-op; a few fields the rules read are real
 const noop = () => undefined;
@@ -84,7 +85,7 @@ export function makeGame() {
   };
   G.onDawn = () => { G.draft = draftChoices(G); };
   const pickCard = (card) => { if (G.phase !== 'dawn') return; takeCard(G, card); G.draft = null; startNight(G, G.night + 1); G.paused = false; };
-  G.onEnd = noop;
+  G.onEnd = (won) => { finishRun(G, won); };   // main.js onEnd -> ui.showEnd -> Meta.finishRun (tallies the last night)
   G.withCtx = (P, fn) => fn();
   G.freeFlash = (P) => freeFlash(G, P);
   G.hudPick = (i) => { if (G.pickPause) pickOffer(G, G.player, i, true); };
@@ -206,6 +207,21 @@ export function makeGame() {
     cooldowns() { return cooldowns(G, G.local || G.player); },
     losBlocked(x1, z1, x2, z2) { return linkBlocked(G.world, x1, z1, x2, z2); },
     levelAt(x, z) { return levelAt(G, x, z); },
+    skipTo(phase) {
+      const W = () => G.world, enterPlay = () => { G.paused = false; };
+      if (phase === 'night2' || phase === 'night3') { startNight(G, phase === 'night2' ? 1 : 2); enterPlay(); }
+      else if (phase === 'walk') { startNight(G, G.night); enterPlay(); }
+      else if (phase === 'stand' || phase === 'boss' || phase === 'dawn') {
+        if (phase === 'boss' && G.night !== 2) { startNight(G, 2); enterPlay(); }
+        const b = W().beacon; G.player.x = b.useX; G.player.z = b.useZ;
+        G.player.yaw = Math.atan2(-(b.x - b.useX), -(b.z - b.useZ));
+        startStand(G);
+        if (phase !== 'stand') { W().beacon.progress = 1; updateRun(G, 0); }
+        if (phase === 'boss') { G.phaseT = 10; updateRun(G, 0); }
+        if (phase === 'dawn') { G.phaseT = 10; updateRun(G, 0); }
+      }
+      return G.phase;
+    },
   };
   // boot in test mode (main.js: #test-seed-N)
   // In the browser the boot run plays live frames until the bot pauses it; newRun keeps G.lights from the last of them,
@@ -221,7 +237,7 @@ export const SNAPSHOT_SRC = `(G) => {
     'renderer', 'feet', 'capT', 'capKey', 'puffRings', 'lastInput', 'forceInput', 'players', 'local', 'beam', 'cards', 'unlockedLamps', 'stats0', 'qaEvents',
     'fps', 'slowT', 'hitStop', 'avatars', 'spectate', 'paused', 'manualStep', 'qaNoRender',
     'lightLevelAtPlayer', 'musicMode', 'net', 'fogMurk', 'specQ', 'watching', 'skyWorld', 'skyDir', 'trayRead', 'netRole', 'coop']);
-  const SKIP_W = new Set(['buildings', 'blocks', 'solids', 'solidHash', 'nav', 'obstacles', 'water', 'alleys', 'viewRng', 'glass', 'bridges', 'plazaBlock', 'plaza', 'fountain', '_skyStacks', 'group']);
+  const SKIP_W = new Set(['buildings', 'blocks', 'solids', 'solidHash', 'nav', 'obstacles', 'water', 'alleys', 'viewRng', 'glass', 'bridges', 'plazaBlock', 'plaza', 'fountain', '_skyStacks', 'group', 'sea']);
   const SKIP_K = new Set(['part', '_d', 'mesh', 'obj3d', 'mat']);   // fields the view writes onto rules objects (glass index, light sort key)
   const seen = new Set();
   const ser = (v) => {
@@ -255,9 +271,9 @@ export const SNAPSHOT_SRC = `(G) => {
 export const snapshot = (0, eval)(SNAPSHOT_SRC);
 
 // first differences between two snapshots (paths), numbers to 1e-9 relative
-export function diffSnap(a, b, path = '', out = [], max = 20) {
+export function diffSnap(a, b, path = '', out = [], max = 20, tol = +(process.env.TOL || 1e-9)) {
   if (out.length >= max) return out;
-  if (typeof a === 'number' && typeof b === 'number') { if (a !== b && Math.abs(a - b) > 1e-9 * Math.max(1, Math.abs(a), Math.abs(b))) out.push(`${path}: ${a} vs ${b}`); return out; }
+  if (typeof a === 'number' && typeof b === 'number') { if (a !== b && Math.abs(a - b) > tol * Math.max(1, Math.abs(a), Math.abs(b))) out.push(`${path}: ${a} vs ${b}`); return out; }
   if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') { if (a !== b) out.push(`${path}: ${JSON.stringify(a)?.slice(0, 80)} vs ${JSON.stringify(b)?.slice(0, 80)}`); return out; }
   if (Array.isArray(a) !== Array.isArray(b)) { out.push(`${path}: array vs object`); return out; }
   if (Array.isArray(a) && a.length !== b.length) out.push(`${path}: length ${a.length} vs ${b.length}`);
@@ -265,7 +281,7 @@ export function diffSnap(a, b, path = '', out = [], max = 20) {
   for (const k of keys) {
     if (!(k in a)) { out.push(`${path}.${k}: missing vs ${JSON.stringify(b[k])?.slice(0, 60)}`); continue; }
     if (!(k in b)) { out.push(`${path}.${k}: ${JSON.stringify(a[k])?.slice(0, 60)} vs missing`); continue; }
-    diffSnap(a[k], b[k], `${path}.${k}`, out, max);
+    diffSnap(a[k], b[k], `${path}.${k}`, out, max, tol);
     if (out.length >= max) break;
   }
   return out;
@@ -273,15 +289,17 @@ export function diffSnap(a, b, path = '', out = [], max = 20) {
 
 // ---- the bot (probe/tests/bot.js, unmodified) through a fake page
 const require = createRequire(import.meta.url);
-export async function runBot({ seed = 1, cls = 'lamplighter', policy = 'careful', maxT = 2400, trace = 0, record = null } = {}) {
+export async function runBot({ seed = 1, cls = 'lamplighter', policy = 'careful', maxT = 2400, trace = 0, record = null, skip = null } = {}) {
   const game = makeGame();
   const { G, qa, boot } = game;
   const calls = [], snaps = [];
   let steps = 0;
   if (globalThis.__wrapQA) globalThis.__wrapQA(qa);   // debug hook (bot_diff.mjs)
+  // skip: jump straight to a phase (qa.js skipTo) right after the bot starts its run, e.g. 'boss' for the Lamp-Eater
+  if (skip) { const s0 = qa.start; qa.start = function (seed) { s0.call(this, seed); qa.skipTo(skip); }; }   // the bot starts twice (before and after its patch)
   if (record) {
-    const MUT = ['start', 'class', 'look', 'hold', 'pickCard', 'pick', 'ability', 'navNext', 'pathDist', 'setPaused'];
-    for (const m of MUT) { const f = qa[m]; qa[m] = function (...a) { calls.push([m, ...JSON.parse(JSON.stringify(a))]); return f.apply(this, a); }; }
+    const MUT = ['start', 'class', 'look', 'hold', 'pickCard', 'pick', 'ability', 'navNext', 'pathDist', 'setPaused', 'skipTo'];
+    for (const m of MUT) { const f = qa[m]; qa[m] = function (...a) { calls.push([m, ...structuredClone(a)]); return f.apply(this, a); }; }   // structuredClone, not a JSON round-trip: that turns the bot's occasional NaN aim into null
     const fstep = qa.step;
     qa.step = function (dt) {
       calls.push(['step', dt]);

@@ -33,22 +33,24 @@ let RUNS = FULL ? { classes: ['lamplighter', 'keeper', 'arcwright', 'tinkerer'],
   : { classes: ['lamplighter', 'keeper', 'arcwright', 'tinkerer'], seeds: [3], maxT: 300, every: 10 };
 // one window at full detail: RUNS=window CLS=keeper SEED=27 FROM=4700 TO=4810 EVERY=1 -> run_<cls>_<seed>_window.json
 if (process.env.RUNS === 'window') {
-  RUNS.classes = [process.env.CLS]; RUNS.seeds = [+process.env.SEED]; RUNS.maxT = +process.env.TO / 10; RUNS.every = +(process.env.EVERY || 1); RUNS.from = +process.env.FROM;
+  RUNS.classes = [process.env.CLS]; RUNS.seeds = [+process.env.SEED]; RUNS.maxT = +process.env.TO / 10; RUNS.every = +(process.env.EVERY || 1); RUNS.from = +process.env.FROM; if (process.env.SKIP) RUNS.skip = process.env.SKIP;
 }
 // Godot's JSON parser misreads ~14% of doubles by one bit, so the replayed inputs carry every non-integer number
 // bit-exact: '#' + its 64 bits in hex (big-endian). tests/test_run.gd decodes them.
 const f64 = (v) => {
-  if (typeof v === 'number' && !Number.isInteger(v) && Number.isFinite(v)) { const b = Buffer.alloc(8); b.writeDoubleBE(v); return '#' + b.toString('hex'); }
+  if (typeof v === 'number' && !Number.isInteger(v)) { const b = Buffer.alloc(8); b.writeDoubleBE(v); return '#' + b.toString('hex'); }
   if (Array.isArray(v)) return v.map(f64);
   if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, f64(x)]));
   return v;
 };
+// the boss: RUNS=boss -> the bot fights the Lamp-Eater from the start of the boss phase, run_<cls>_<seed>_boss.json
+if (process.env.RUNS === 'boss') RUNS = { classes: ['lamplighter', 'keeper', 'arcwright', 'tinkerer'], seeds: [3, 11], maxT: 600, every: 10, skip: 'boss' };
 async function runSuite() {
   const { runBot } = await import('./sim.mjs');
   for (const seed of RUNS.seeds) for (const cls of RUNS.classes) {
-    const r = await runBot({ seed, cls, maxT: RUNS.maxT, record: { every: RUNS.every, from: RUNS.from || 0 } });
-    const file = path.join(outDir, `run_${cls}_${seed}${FULL ? '_full' : RUNS.from !== undefined ? '_window' : ''}.json`);
-    writeFileSync(file, JSON.stringify({ seed, cls, maxT: RUNS.maxT, end: r.end, calls: r.calls.map(f64), snaps: r.snaps }));
+    const r = await runBot({ seed, cls, maxT: RUNS.maxT, record: { every: RUNS.every, from: RUNS.from || 0 }, skip: RUNS.skip || null });
+    const file = path.join(outDir, `run_${cls}_${seed}${FULL ? '_full' : RUNS.from !== undefined ? '_window' : RUNS.skip ? '_' + RUNS.skip : ''}.json`);
+    writeFileSync(file, JSON.stringify({ seed, cls, maxT: RUNS.maxT, end: r.end, calls: r.calls.map(f64), snaps: process.env.EXACT ? r.snaps.map(f64) : r.snaps, exact: !!process.env.EXACT }));
     console.log(`trace run ${cls} seed ${seed}: ${r.calls.length} calls, ${r.snaps.length} snapshots, end ${r.end.end}${r.end.night ? ' night ' + r.end.night : ''} t ${r.end.t ?? '?'} -> ${path.relative(root, file)}`);
   }
   return [];
