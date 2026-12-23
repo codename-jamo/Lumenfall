@@ -114,16 +114,7 @@ export function generateNight(seed, nightIndex, nightData) {
   }
 
   // ---- outer ring: tall back buildings closing the district (the harbour night leaves the north side to the sea)
-  const ring = (side) => {
-    const spans = tileSpan(rng, -10, E + 10, 7, 12);
-    for (const [a0, a1] of spans) {
-      const w = a1 - a0, d = rng.range(7, 10), h = rng.range(9, 15), m = (a0 + a1) / 2;
-      if (side === 's') world.buildings.push(makeBuilding(rng, m, -d / 2, 'n', w, d, h, 'back'));
-      if (side === 'n') world.buildings.push(makeBuilding(rng, m, E + d / 2, 's', w, d, h, 'back'));
-      if (side === 'w') world.buildings.push(makeBuilding(rng, -d / 2, m, 'e', w, d, h, 'back'));
-      if (side === 'e') world.buildings.push(makeBuilding(rng, E + d / 2, m, 'w', w, d, h, 'back'));
-    }
-  };
+  const ring = (side) => outerRing(world, rng, side);
   ring('s'); ring('w'); ring('e'); if (!isHarbour) ring('n');
 
   // ---- Hearth, beacon, plaza
@@ -206,6 +197,72 @@ export function generateNight(seed, nightIndex, nightData) {
 
   houseSpots(world);
   world.viewRng = rng;   // the meshes (view/worldView.js) draw the rest of this stream, after all layout draws
+  return world;
+}
+
+// tall back buildings closing one side of the district (same draws as ever: generateNight's order)
+function outerRing(world, rng, side) {
+  const E = world.E, spans = tileSpan(rng, -10, E + 10, 7, 12);
+  for (const [a0, a1] of spans) {
+    const w = a1 - a0, d = rng.range(7, 10), h = rng.range(9, 15), m = (a0 + a1) / 2;
+    if (side === 's') world.buildings.push(makeBuilding(rng, m, -d / 2, 'n', w, d, h, 'back'));
+    if (side === 'n') world.buildings.push(makeBuilding(rng, m, E + d / 2, 's', w, d, h, 'back'));
+    if (side === 'w') world.buildings.push(makeBuilding(rng, -d / 2, m, 'e', w, d, h, 'back'));
+    if (side === 'e') world.buildings.push(makeBuilding(rng, E + d / 2, m, 'w', w, d, h, 'back'));
+  }
+}
+
+// ---------------------------------------------------------------- authored districts (v8.10 First Round tutorial)
+// The same world shape generateNight returns (so nav, chain, lamps, houses, stations, the map and the meshes all work
+// unchanged), built from a hand-written layout instead of the seeded generator:
+//   L = { name, N, special: { 'c,r': 'hearth' | 'beacon' }, custom: { 'c,r': (world, rng, blk, api) => {} },
+//         lamps: [[x, z, kind]], seed }
+// Every ordinary block is filled the generator's way (two rows of houses) from a fixed RNG, so it looks the same every
+// time; a `custom` block builds its own buildings (api.makeBuilding / fillRow / fillCol) and may mark one savable house
+// with api.house(b, name). Street lamps sit exactly where the layout says (a missing post is a gap to plant across).
+export function authoredDistrict(L) {
+  const rng = makeRng(hashSeed(L.seed || 'authored', 'district', 0));
+  const D = DATA.district, N = L.N, B = D.blockSize, S = D.streetWidth, pitch = B + S;
+  const E = N * pitch + S;
+  const world = { seed: L.seed || 0, nightIndex: 0, isHarbour: false, N, B, S, pitch, E, buildings: [], houses: [], streetLamps: [], obstacles: [], water: [],
+    blocks: [], alleys: [], bridges: [], plazaBlock: null, canalLine: -1, authored: L.name || 'authored' };
+  const lineMid = (i) => i * pitch + S / 2, blk0 = (j) => j * pitch + S, blk1 = (j) => (j + 1) * pitch;
+  world.lineMid = lineMid; world.blk0 = blk0; world.blk1 = blk1;
+  const houses = [];
+  const api = { makeBuilding, fillRow, fillCol, house: (b, name) => { houses.push([b, name]); return b; } };
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+    const x0 = blk0(c), x1 = blk1(c), z0 = blk0(r), z1 = blk1(r);
+    const kind = (L.special && L.special[`${c},${r}`]) || 'block';
+    const blk = { c, r, x0, x1, z0, z1, kind, id: world.blocks.length };
+    world.blocks.push(blk);
+    if (kind !== 'block') continue;
+    const own = L.custom && L.custom[`${c},${r}`];
+    if (own) { own(world, rng, blk, api); continue; }
+    const m = (z0 + z1) / 2;
+    fillRow(world, rng, x0, x1, z0, m, 's', blk);
+    fillRow(world, rng, x0, x1, m, z1, 'n', blk);
+  }
+  for (const side of ['s', 'w', 'e', 'n']) outerRing(world, rng, side);
+  const hb = world.blocks.find((b) => b.kind === 'hearth');
+  world.hearth = { x: (hb.x0 + hb.x1) / 2, z: (hb.z0 + hb.z1) / 2, r: 1.6, block: hb };
+  world.obstacles.push({ x: world.hearth.x, z: world.hearth.z, r: 1.7, tall: false });
+  const bb = world.blocks.find((b) => b.kind === 'beacon');
+  const bx = (bb.x0 + bb.x1) / 2, bz = (bb.z0 + bb.z1) / 2;
+  world.plaza = { x: bx, z: bz, r: B / 2, tx: 0, tz: 1, block: bb };
+  world.beacon = { x: bx, z: bz, r: 1.3, progress: 0, lit: false };
+  world.beacon.useX = bx; world.beacon.useZ = bz - (world.beacon.r + 1.2);
+  world.obstacles.push({ x: bx, z: bz, r: world.beacon.r + 0.3, tall: false });
+  for (const [x, z, kind] of L.lamps) world.streetLamps.push({ x, z, lit: false, kind: kind || 'mid' });
+  world.streetLamps.forEach((l, i) => { l.id = i; });
+  buildSolids(world);
+  for (const [b, name] of houses) {
+    b.savable = true;
+    const house = { id: world.houses.length, b, name, state: 'dark', alley: -1 };
+    world.houses.push(house);
+    b.house = house;
+  }
+  houseSpots(world);
+  world.viewRng = rng;
   return world;
 }
 
