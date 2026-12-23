@@ -111,6 +111,7 @@ func sim_step(dt: float, first: bool) -> void:
 		Classes.update_abilities(G, dt)
 		if G.phase == "walk" or G.phase == "stand": G.surge.update(G, dt)
 		Run.update_run(G, dt)
+		if G.get("viewStep") != null: G.viewStep.call()   # the play scene: drawLinks (main.js simStep), no-op headless
 		Stations.draw_stations(G)
 		for b in G.pendingBursts: b.t -= dt
 		var ready: Array = G.pendingBursts.filter(func(b): return b.t <= 0)
@@ -122,6 +123,7 @@ func sim_step(dt: float, first: bool) -> void:
 			elif Bar.can_pick(P) and (not G.testMode or JS.truthy(G.get("qaPickPause"))):
 				G.pickPause = {t = GameData.DATA.bar.soloPauseTime, id = G.pickPauseWant}
 				G.pickPauseWant = null
+	G.fx.update(dt)
 
 
 func _player_intents(P: Dictionary, inp: Dictionary) -> void:

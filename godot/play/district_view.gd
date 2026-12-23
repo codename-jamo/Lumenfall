@@ -341,38 +341,92 @@ func _flush() -> void:
 		stats.batches += 1
 
 
-# ---------------------------------------------------------------- planted lamps
+# ---------------------------------------------------------------- planted lamps (lampView.js)
+const HEAD_COLORS := {hearth = Color("ffb070"), long = Color("fff0b0"), lamp = Color("ffe2a0"), arc = Color("cfefff"),
+	bell = Color("ffd27a"), furnace = Color("ff9a4a"), mirror = Color("e8fbff"), spring = Color("ffa070"), tripwire = Color("ff8a5a")}
+
+## Per frame: a post for each planted lamp (made when it appears, dropped when it goes), the grow-in, the head's gutter
+## tint, the mirror pane's spin and glow.
 func sync_lamps() -> void:
 	var seen := {}
 	for l in G.get("lamps", []):
-		var id := hash([l.get("x"), l.get("z"), l.get("type")])
+		var id: int = l.get_instance_id() if l is Object else hash([l.get("x"), l.get("z"), l.get("type")])
 		seen[id] = true
-		if not lamp_nodes.has(id):
-			var n := Node3D.new()
-			var post := MeshInstance3D.new()
-			var c := CylinderMesh.new()
-			c.top_radius = 0.05
-			c.bottom_radius = 0.07
-			c.height = 2.2
-			post.mesh = c
-			post.material_override = _iron()
-			post.position.y = 1.1
-			n.add_child(post)
-			var head := MeshInstance3D.new()
-			var hm := BoxMesh.new()
-			hm.size = Vector3(0.24, 0.38, 0.24)
-			head.mesh = hm
-			head.material_override = _fire()
-			head.position.y = 2.42
-			head.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			n.add_child(head)
+		var n: Node3D = lamp_nodes.get(id)
+		if n == null:
+			n = _lamp_mesh(String(l.type))
 			n.position = Vector3(l.x, 0, l.z)
 			add_child(n)
 			lamp_nodes[id] = n
+		var lt := JS.num(l, "t")
+		if lt > 0:
+			var s := minf(1, lt * 4)
+			n.scale = Vector3.ONE * (0.2 + 0.8 * (1 - (1 - s) * (1 - s)) * (1 + 0.15 * sin(s * 9)) if s < 1 else 1.0)
+		var head: MeshInstance3D = n.get_meta("head")
+		var hm: StandardMaterial3D = head.material_override
+		var c: Color = HEAD_COLORS.get(l.type, HEAD_COLORS.lamp)
+		if l.type != "mirror":
+			var g := JS.num(l, "gutter")
+			if g > 0: c = Color(0.55 + 0.45 * (1 - g), 0.85, 0.8 - 0.2 * (1 - g))
+		else:
+			head.rotation.y = JS.num(l, "spin")
+			if JS.truthy(l.get("beamLit")): c = Color(1, 0.97, 0.85)
+		hm.albedo_color = c
+		hm.emission = c
 	for id in lamp_nodes.keys():
 		if not seen.has(id):
 			lamp_nodes[id].queue_free()
 			lamp_nodes.erase(id)
+
+
+func _lamp_mesh(type: String) -> Node3D:
+	var n := Node3D.new()
+	var iron := _iron()
+	for p in [[0.05, 0.07, 2.2, 1.1], [0.35, 0.45, 0.15, 0.07], [0.0, 0.26, 0.26, 2.72]]:
+		var mi := MeshInstance3D.new()
+		var c := CylinderMesh.new()
+		c.top_radius = p[0]; c.bottom_radius = p[1]; c.height = p[2]; c.radial_segments = 6; c.rings = 1
+		mi.mesh = c
+		mi.material_override = iron
+		mi.position.y = p[3]
+		n.add_child(mi)
+	var head := MeshInstance3D.new()
+	var hm: Mesh
+	match type:
+		"bell": hm = _cylm(0.12, 0.28, 0.4, 8)
+		"furnace": hm = _cylm(0.32, 0.2, 0.36, 8)
+		"spring": hm = _cylm(0.2, 0.2, 0.34, 8)
+		"arc", "tripwire":
+			var sp := SphereMesh.new()
+			sp.radius = 0.24 if type == "arc" else 0.22; sp.height = sp.radius * 2; sp.radial_segments = 4; sp.rings = 2
+			hm = sp
+		"mirror":
+			var b := BoxMesh.new()
+			b.size = Vector3(0.62, 0.62, 0.05)
+			hm = b
+			head.rotation.z = PI / 4
+		_:
+			var b2 := BoxMesh.new()
+			b2.size = Vector3(0.24, 0.38, 0.24)
+			hm = b2
+	head.mesh = hm
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.emission_enabled = true
+	m.emission_energy_multiplier = 3.0
+	head.material_override = m
+	head.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	head.position.y = 2.42
+	n.add_child(head)
+	n.set_meta("head", head)
+	n.scale = Vector3.ONE * 0.01
+	return n
+
+
+func _cylm(top: float, bottom: float, h: float, seg: int) -> CylinderMesh:
+	var c := CylinderMesh.new()
+	c.top_radius = top; c.bottom_radius = bottom; c.height = h; c.radial_segments = seg; c.rings = 1
+	return c
 
 
 # ---------------------------------------------------------------- small helpers

@@ -24,12 +24,16 @@ var lights: LightView
 var district: DistrictView
 var enemies: EnemyView
 var hud: Hud
+var fx: FxView
 
 
 func _ready() -> void:
 	_parse_args()
 	game = Game.new()
 	G = game.G
+	fx = FxView.new(); add_child(fx)
+	G.fx = fx
+	G.viewStep = func(): ChainView.draw_links(G)
 	input = PlayInput.new()
 	input.on_key = _on_key
 	G.input = input
@@ -143,9 +147,11 @@ func _sync(dt: float) -> void:
 	if args.has("view"):
 		var v: PackedStringArray = String(args.view).split(",")
 		camera.rotation = Vector3(float(v[1]), float(v[0]), 0)
+	camera.position += fx.shake_offset()
 	lights.sync(camera, dt)
 	enemies.sync()
 	district.sync_lamps()
+	fx.draw(camera.global_position)
 
 
 ## --replay=<trace> --at=<s>: play a recorded bot run (tests/traces) up to that moment, then hand over (for shots and
