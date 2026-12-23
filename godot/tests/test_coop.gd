@@ -39,7 +39,7 @@ func _pump(sec: float, until := Callable(), step_sim := false) -> bool:
 func _init() -> void:
 	_check_sinks()
 	gH = Game.new(); gC = Game.new()
-	gH.G.cls = "lamplighter"; gC.G.cls = "keeper"
+	gH.G.cls = "lamplighter"; gC.G.cls = "lamplighter"   # both want the same class: the joiner gets the first free one
 	var rec := Rec.new()
 	gC.G.ui = rec
 	H = Coop.new(gH); Cl = Coop.new(gC)
@@ -51,8 +51,8 @@ func _init() -> void:
 	Cl.join_lobby("127.0.0.1:%d" % port)
 	var joined := _pump(5, func(): return H.net.lobby.size() == 2 and Cl.net.lobby.size() == 2)
 	_ok("client joins, both see two in the lobby", joined, [H.net.lobby, Cl.net.lobby, Cl.net.error])
-	_pump(1, func(): return H.net.lobby.size() == 2 and H.net.lobby[1].cls == "keeper")
-	_ok("the client's class reaches the host", H.net.lobby[1].cls == "keeper", H.net.lobby)
+	_pump(1, func(): return H.net.lobby.size() == 2 and H.net.lobby[1].cls != null)
+	_ok("a joiner whose class is taken gets the first free one", H.net.lobby[1].cls == "keeper", H.net.lobby)
 	Cl.set_class("lamplighter")   # taken by the host: refused
 	_pump(0.5)
 	_ok("a class already taken is refused", H.net.lobby[1].cls == "keeper", H.net.lobby)

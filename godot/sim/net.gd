@@ -217,7 +217,14 @@ func onHostData(p: Dictionary, m) -> void:
 		"pong": p.rtt = (now() - float(m.t)) * 1000
 		"in": _hook("onInput", p.id, m)
 		"pick": _hook("onPick", p.id, m.id)
-		"cls": if not inGame: setClass(p.id, m.get("c"))
+		"cls":
+			if inGame: return
+			# a class someone already has: a joiner with none yet gets the first free one (they can still change it)
+			if not setClass(p.id, m.get("c")) and p.cls == null:
+				for c in GameData.DATA.classOrder:
+					if not lobby.any(func(r): return r.cls == c):
+						setClass(p.id, c)
+						break
 		"cpick", "ab", "later": _hook("onIntent", p.id, m)
 		"bye": dropPeer(p, "left")
 
