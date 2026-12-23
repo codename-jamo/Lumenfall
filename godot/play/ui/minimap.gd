@@ -213,6 +213,31 @@ func _draw() -> void:
 		var mxn := maxf(absf(nd.x), absf(nd.y))
 		if mxn == 0: mxn = 1
 		_glyph(UiStyle.SERIF_B, "N", Vector2(S / 2, S / 2) + nd * lim2 / mxn, 14 if big else 12, Color("#ffcf7a"))
+	# co-op teammates: an arrow in their colour with an oil ring (red when low); guttering = a pulsing teal ring with
+	# their seconds left (ui.js)
+	if G.players.size() > 1:
+		for O in G.players:
+			if O == P or O.get("state") == "out": continue
+			var op: Vector2 = proj.call(O.x, O.z)
+			if O.get("state") == "down":
+				var pu := 0.5 + 0.5 * sin(t * 6)
+				draw_arc(op, (9.0 if big else 7.0) + 3 * pu, 0, TAU, 24, Color(95 / 255.0, 240 / 255.0, 225 / 255.0, 0.5 + 0.5 * pu), 2.5, true)
+				_glyph(UiStyle.SERIF_B, str(ceili(JS.num(O, "downT"))), op, 13 if big else 11, Color("#bff8f0"))
+				continue
+			var oc := Color(str(JS.or_(O.get("color"), "#7ad8ff")))
+			var ofx := -sin(O.yaw); var ofz := -cos(O.yaw)
+			var osz := 8.0 if big else 6.0
+			var oax := ca * -ofx - sa * -ofz; var oay := sa * -ofx + ca * -ofz
+			var otri := PackedVector2Array([op + Vector2(oax * osz, oay * osz),
+				op + Vector2(-oax * osz * 0.6 - oay * osz * 0.55, -oay * osz * 0.6 + oax * osz * 0.55),
+				op + Vector2(-oax * osz * 0.6 + oay * osz * 0.55, -oay * osz * 0.6 - oax * osz * 0.55)])
+			var oo := otri.duplicate(); oo.append(otri[0])
+			draw_polyline(oo, Color("#06100f"), 2.0, true)
+			draw_colored_polygon(otri, oc)
+			var st: Dictionary = JS.or_(O.get("stats0"), G.stats0)
+			var of := clampf(JS.num(O, "oil") / float(st.maxOil), 0, 1)
+			draw_arc(op, osz + 3, 0, TAU, 24, Color(0, 0, 0, 0.6), 2.0, true)
+			if of > 0: draw_arc(op, osz + 3, -PI / 2, -PI / 2 + TAU * of, 24, Color("#ff6a3a") if JS.num(O, "oil") < float(GameData.DATA.player.lowOil) else oc, 2.0, true)
 	# you
 	var fx := -sin(P.yaw); var fz := -cos(P.yaw)
 	var sz := 9.0 if big else 7.0

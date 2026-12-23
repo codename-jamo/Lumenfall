@@ -17,6 +17,9 @@ var seed_edit: LineEdit
 var classpick: HFlowContainer
 var title_page: VBoxContainer
 var end_R = null
+var dawn_foot: Label
+var dawn_faces: Array = []
+var addr_edit: LineEdit
 
 
 func setup(h: Node) -> void:
@@ -24,7 +27,7 @@ func setup(h: Node) -> void:
 	G = h.G
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for n in ["title", "pause", "dawn", "end"]:
+	for n in ["title", "pause", "dawn", "end", "coop"]:
 		var root := Control.new()
 		root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		root.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -66,6 +69,7 @@ func show_screen(name) -> void:
 	for n in pages: pages[n].root.visible = n == name
 	if name == "title": _build_title()
 	if name == "pause": _build_pause()
+	if name == "coop": render_coop()
 
 
 # ---------------------------------------------------------------- helpers
@@ -251,6 +255,10 @@ func _build_title() -> void:
 	for k in D.classOrder: classpick.add_child(_class_button(k))
 	v.add_child(_margin(classpick, 10, 12))
 	v.add_child(_btn("Play solo", false, _start_solo))
+	var co := _row()
+	co.add_child(_btn("Host co-op", true, func(): G.audio.click(); show_coop("host"); hud.play.coop.host_lobby(), 15, Vector2(18, 9)))
+	co.add_child(_btn("Join co-op", true, func(): G.audio.click(); hud.play.coop.leave(); show_coop("join"), 15, Vector2(18, 9)))
+	v.add_child(_margin(co, 4, 0))
 	var meta := _row()
 	meta.add_child(_btn("Today's street  %s" % JS.str(Meta.daily_seed()), true, func(): seed_edit.text = JS.str(Meta.daily_seed()); _start_solo(), 14, Vector2(16, 9)))
 	v.add_child(meta)
@@ -269,11 +277,13 @@ func _build_title() -> void:
 	v.add_child(_margin(_controls_line(), 14, 0))
 
 
-func _class_button(k: String) -> Control:
+## lobby = true: the co-op lobby's pick (mine: this player's class; taken_by: a teammate who has it)
+func _class_button(k: String, mine = "__solo", taken_by = null) -> Control:
 	var D: Dictionary = GameData.DATA
 	var C: Dictionary = D.classes[k]
 	var col := S.hex(str(C.color))
-	var on: bool = G.get("cls") == k
+	var lobby: bool = not (mine is String and mine == "__solo")
+	var on: bool = (mine == k) if lobby else G.get("cls") == k
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_NONE
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -305,10 +315,16 @@ func _class_button(k: String) -> Control:
 	b.add_child(v)
 	b.custom_minimum_size.y = v.get_combined_minimum_size().y + 18
 	v.minimum_size_changed.connect(func(): b.custom_minimum_size.y = v.get_combined_minimum_size().y + 18)
+	if taken_by != null:
+		b.disabled = true
+		b.modulate.a = 0.45
+		v.add_child(S.label("Taken by %s" % taken_by, 11, S.AMBER2, S.SERIF, 0.1, false))
 	b.pressed.connect(func():
-		G.cls = k
 		G.audio.click()
-		_build_title())
+		if lobby: hud.play.coop.set_class(k)
+		else:
+			G.cls = k
+			_build_title())
 	return b
 
 
@@ -331,6 +347,107 @@ func _start_solo() -> void:
 	hud.start_run(G.cls, float(s))
 
 
+# ---------------------------------------------------------------- co-op lobby (index.html #coop, main.js renderCoop)
+func show_coop(mode: String) -> void:
+	hud.play.coop.mode = mode
+	hud.ui.screen("coop")
+	render_coop()
+
+
+func render_coop() -> void:
+	if cur != "coop": return
+	var coop: Coop = hud.play.coop
+	var net: Net = coop.net
+	var mode := coop.mode
+	var host := mode == "host"
+	var join := mode == "join"
+	var lost := mode == "lost"
+	var v := _clear("coop")
+	v.add_child(_margin(_h2("DISCONNECTED" if lost else "HOST CO-OP" if host else "JOIN CO-OP"), 20, 0))
+	v.add_child(_sub("Online, 2 to 4 lamplighters", 6, 14))
+	if host and not (net.error != "" and net.code == null):
+		v.add_child(_p("Give your friend this address. They open the game, pick Join co-op and type it in.", S.BODY, 14))
+		var code := S.label(str(net.code) if net.code != null else "· · ·", 30, S.GOLD, S.SERIF_B, 0.12, false)
+		code.uppercase = false
+		code.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(_margin(code, 8, 4))
+		var cr := _row(10)
+		var cp := S.button("Copy address", true, 12, Vector2(10, 5))
+		cp.disabled = net.code == null
+		var note := S.label("", 12, S.BODY, S.SERIF, 0.0, false)
+		cp.pressed.connect(func(): DisplayServer.clipboard_set(str(net.code)); note.text = "Copied")
+		cr.add_child(cp); cr.add_child(note)
+		v.add_child(cr)
+		var others := Net.local_addresses().slice(1)
+		if others.size(): v.add_child(_margin(_p("Other addresses for this machine: %s" % ", ".join(PackedStringArray(others)), S.DIMTXT, 12), 4, 0))
+	if join and not (net.role == "client" and net.conn and net.error == ""):
+		v.add_child(_p("Type the address from your friend's Host screen (on the same network it looks like 192.168.1.20).", S.BODY, 14))
+		var jr := _row(10)
+		var prev := addr_edit.text if addr_edit != null else ""
+		addr_edit = LineEdit.new()
+		addr_edit.text = prev
+		addr_edit.placeholder_text = "192.168.1.20"
+		addr_edit.custom_minimum_size = Vector2(240, 0)
+		addr_edit.add_theme_font_override("font", S.SERIF)
+		addr_edit.add_theme_font_size_override("font_size", 16)
+		addr_edit.add_theme_color_override("font_color", S.GOLD)
+		addr_edit.add_theme_stylebox_override("normal", S.box(Color(0, 0, 0, 0.4), S.AMBER, 1, 3, Vector4(8, 6, 8, 6)))
+		addr_edit.add_theme_stylebox_override("focus", S.box(Color(0, 0, 0, 0.4), S.AMBER2, 1, 3, Vector4(8, 6, 8, 6)))
+		var go := func(_t = null): G.audio.click(); coop.join_lobby(addr_edit.text)
+		addr_edit.text_submitted.connect(go)
+		jr.add_child(addr_edit)
+		jr.add_child(_btn("Join", false, go, 15, Vector2(18, 8)))
+		v.add_child(_margin(jr, 6, 4))
+		var ed := addr_edit
+		(func(): if is_instance_valid(ed) and ed.is_inside_tree(): ed.grab_focus()).call_deferred()
+	if net.status != "": v.add_child(_margin(_p(net.status, S.AMBER2, 14), 8, 0))
+	if net.error != "": v.add_child(_margin(_p(net.error, S.BAD, 14), 8, 0))
+	var list: Array = net.lobby if not lost else []
+	var me_id: float = 0.0 if host else net.localId
+	var me = null
+	for p in list:
+		var r := _row(8)
+		var dot := ColorRect.new()
+		dot.color = S.hex(GameData.DATA.coop.colors[int(p.id) % 4]); dot.custom_minimum_size = Vector2(12, 12)
+		r.add_child(dot)
+		var tags := ""
+		if JS.same(p.id, me_id): tags += "  (you)"; me = p
+		if JS.same(p.id, 0.0): tags += "  host"
+		var cls = p.get("cls")
+		r.add_child(S.label(str(p.name) + tags + (("  ·  " + str(GameData.DATA.classes[cls].name)) if cls != null else "  ·  picking a class…"), 15, S.GOLD, S.SERIF, 0.0, false))
+		v.add_child(_margin(r, 3, 0))
+	var in_lobby: bool = not lost and (net.code != null if host else (net.role == "client" and net.conn and net.error == "" and list.size() > 0))
+	if in_lobby:
+		var taken := {}
+		for p in list:
+			if p.get("cls") != null and not JS.same(p.id, me_id): taken[p.cls] = str(p.name)
+		var cpk := HFlowContainer.new()
+		cpk.alignment = FlowContainer.ALIGNMENT_CENTER
+		cpk.add_theme_constant_override("h_separation", 10)
+		cpk.add_theme_constant_override("v_separation", 10)
+		cpk.custom_minimum_size.x = 960
+		for kk in GameData.DATA.classOrder:
+			var b := _class_button(kk, me.get("cls") if me != null else null, taken.get(kk))
+			cpk.add_child(b)
+		v.add_child(_margin(cpk, 14, 8))
+	v.add_child(_margin(_audio_opts(), 6, 8))
+	var br := _row(10)
+	if host and net.code != null:
+		var all_chose := list.all(func(p): return p.get("cls") != null)
+		var label := "Waiting for players…" if list.size() < 2 else "Waiting for everyone to pick a class…" if not all_chose else "Start the night (%d lamplighters)" % list.size()
+		var st: Button = S.button(label, false, 16, Vector2(22, 10))
+		st.disabled = list.size() < 2 or not all_chose
+		st.pressed.connect(func():
+			G.audio.click()
+			var s := int(seed_edit.text) if seed_edit != null and seed_edit.text.is_valid_int() and int(seed_edit.text) > 0 else randi_range(1, 99999)
+			coop.host_start(float(s)))
+		br.add_child(st)
+	br.add_child(_btn("Back to the title" if lost else "Back", true, func(): G.audio.click(); coop.leave(); hud.to_title(), 15, Vector2(18, 9)))
+	v.add_child(_margin(br, 8, 8))
+	var nt := _p("The host's game runs the night; you connect straight to them. On the same network that just works; over the internet the host forwards UDP port %d on their router (or you share a network such as Tailscale). Each of you carries your own lamps; the chain is shared. At 0 oil you gutter: a teammate holds E on you to revive you." % Net.PORT, S.DIMTXT, 12, 640)
+	v.add_child(_margin(nt, 4, 10))
+
+
 # ---------------------------------------------------------------- dawn (ui.js showDawn)
 func show_dawn(choices) -> void:
 	var D: Dictionary = GameData.DATA
@@ -351,17 +468,33 @@ func show_dawn(choices) -> void:
 	cards.add_theme_constant_override("h_separation", 16)
 	cards.add_theme_constant_override("v_separation", 16)
 	cards.custom_minimum_size.x = minf(get_viewport_rect().size.x - 40, list.size() * 206)
+	dawn_faces = []
 	for i in list.size():
 		var cf := CardFace.new().build(G, list[i], G.player, "dawn")
 		cf.set_clickable(true)
 		cf.picked.connect(func(): G.audio.click(); hud.pick_dawn(i))
 		cards.add_child(cf)
+		dawn_faces.append([list[i].id, cf])
 	v.add_child(_margin(cards, 18, 18))
 	var pct := func(x): return int(GMath.js_round(x * 100))
 	var foot := _p("Pick one. Houses saved decide the offer: %d cards, %d at %d%% saved, %d at %d%%, a rare card when all are saved." % [int(Dd.choices), int(Dd.choices) + 1, pct.call(Dd.thirdChoiceAtSavedShare), int(Dd.choices) + 2, pct.call(Dd.fourthChoiceAtSavedShare)], S.BODY, 13)
 	foot.modulate.a = 0.8
 	v.add_child(foot)
+	dawn_foot = _p("", S.AMBER2, 14)
+	dawn_foot.visible = JS.truthy(G.get("coop"))
+	v.add_child(_margin(dawn_foot, 10, 0))
 	hud.ui.screen("dawn")
+
+
+## co-op dawn: the card this lamplighter took stays bright, the others dim (main.js markPicked)
+func mark_picked(id) -> void:
+	for f in dawn_faces:
+		f[1].modulate.a = 1.0 if f[0] == id else 0.35
+
+
+func set_dawn_wait(text: String) -> void:
+	if dawn_foot != null:
+		dawn_foot.text = text; dawn_foot.visible = true
 
 
 # ---------------------------------------------------------------- end (ui.js showEnd)
@@ -425,10 +558,16 @@ func show_end(won: bool) -> void:
 	sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(_margin(sl, 0, 6))
 	var row := _row()
-	row.add_child(_btn("Run again (new seed)", false, func(): hud.start_run(G.cls, float(randi_range(1, 99999)))))
-	row.add_child(_btn("Same seed", true, func(): hud.start_run(G.cls, float(G.seed))))
+	var role = G.get("netRole") if JS.truthy(G.get("coop")) else null
+	if role == "host":   # main.js: Restart = coopStart, for everyone still connected
+		row.add_child(_btn("Run again (new seed)", false, func(): hud.play.coop.host_start(float(randi_range(1, 99999)))))
+		row.add_child(_btn("Same seed", true, func(): hud.play.coop.host_start(float(G.seed))))
+	elif role == null:
+		row.add_child(_btn("Run again (new seed)", false, func(): hud.start_run(G.cls, float(randi_range(1, 99999)))))
+		row.add_child(_btn("Same seed", true, func(): hud.start_run(G.cls, float(G.seed))))
 	row.add_child(_btn("Title", true, func(): hud.to_title()))
 	v.add_child(row)
+	if role == "client": v.add_child(_margin(_p("The host can start another run.", S.BODY, 13), 6, 0))
 	hud.ui.screen("end")
 
 
@@ -495,7 +634,9 @@ func _build_pause() -> void:
 	var D: Dictionary = GameData.DATA
 	var Gd: Dictionary = D.guide
 	var v := _clear("pause")
-	v.add_child(_margin(_h2("PAUSED"), 6, 0))
+	var coop: bool = JS.truthy(G.get("coop"))
+	v.add_child(_margin(_h2("MENU" if coop else "PAUSED"), 6, 0))
+	if coop: v.add_child(_p("Co-op: the night keeps going while this menu is open. Resume quickly!", S.AMBER2, 13))
 	v.add_child(_sub("Field guide", 2, 8))
 	var fg := HBoxContainer.new()
 	fg.add_theme_constant_override("separation", 22)
@@ -557,11 +698,12 @@ func _build_pause() -> void:
 	v.add_child(_margin(opts, 4, 8))   # the settings stay on screen with the buttons, under the scrolling guide
 	var row := _row()
 	row.add_child(_btn("Resume", false, func(): hud.enter_play(), 15, Vector2(20, 9)))
-	row.add_child(_btn("Restart run", true, func(): hud.start_run(G.cls, float(G.seed)), 15, Vector2(20, 9)))
+	if not coop: row.add_child(_btn("Restart run", true, func(): hud.start_run(G.cls, float(G.seed)), 15, Vector2(20, 9)))
+	elif G.get("netRole") == "host": row.add_child(_btn("Restart run", true, func(): hud.play.coop.host_start(float(G.seed)), 15, Vector2(20, 9)))
 	row.add_child(_btn("Main menu", true, func(): leave_row.visible = true; row.visible = false, 15, Vector2(20, 9)))
 	v.add_child(row)
 	leave_row = _row(6)
-	leave_row.add_child(S.label("Leave this run?", 14, S.AMBER2, S.SERIF, 0.18, false))
+	leave_row.add_child(S.label("Leave this run?" if not coop else "Leave the game? It ends for everyone." if G.get("netRole") == "host" else "Leave the game? The others play on.", 14, S.AMBER2, S.SERIF, 0.18, false))
 	leave_row.add_child(_btn("Leave", false, func(): hud.to_title(), 15, Vector2(20, 9)))
 	leave_row.add_child(_btn("Stay", true, func(): leave_row.visible = false; row.visible = true, 15, Vector2(20, 9)))
 	leave_row.visible = false

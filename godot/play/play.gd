@@ -9,6 +9,9 @@ extends Node3D
 ## Command line (after --): --seed=N --class=keeper --shot=path.png --warm=N (frames before the shot)
 ##   --view=yaw,pitch (point the camera; for shots)  --skip=stand|boss|dawn|night2|night3
 ##   --music=full|ambient|off  --rec=path.wav (with --shot: record the mix until the shot)
+##   --host[=port] / --join=address: straight to the co-op lobby (two windows on one machine: --join=127.0.0.1)
+##   --stay=s (with --shot): keep running s seconds after the shot (so a co-op partner can still see you)
+##   --autostart (with --host): start the night as soon as a friend has joined and everyone has a class
 ##   --screen=title|pause|dawn|end|tray|pickpause (--won=0: a lost end screen): open a screen (for shots)
 
 const STEP := 1.0 / 60.0
@@ -31,6 +34,8 @@ var vm: Viewmodel
 var audio: AudioView
 var music: MusicView
 var rec: AudioEffectRecord
+var coop: Coop
+var avatars: AvatarsView
 
 
 func _ready() -> void:
@@ -62,6 +67,19 @@ func _ready() -> void:
 	camera.make_current()
 	vm = Viewmodel.new(); add_child(vm); vm.setup(G, camera, self)
 	hud = Hud.new(); add_child(hud); hud.setup(self)
+	avatars = AvatarsView.new(); add_child(avatars); avatars.setup(G)
+	coop = Coop.new(game, {   # after the HUD: it wraps the HUD's onEnd / onCardTaken (main.js order)
+		render = func(): hud.screens.render_coop(),
+		start_run = func(cls, seed): hud.start_run(cls, seed),
+		enter_play = func(): hud.enter_play(),
+		dawn = func(choices):
+			input.enabled = false; input.clear()
+			hud.ui.showDawn(G, choices); hud._free_mouse(),
+		dawn_wait = func(text): hud.screens.set_dawn_wait(text),
+		picked = func(id): hud.screens.mark_picked(id),
+		end = func(won): G.onEnd.call(won),
+		lost = func(_msg): input.enabled = false; input.clear(); hud._free_mouse(); hud.screens.show_coop("lost"),
+	})
 	G.cls = args.get("class", "lamplighter")
 	new_run(G.cls, float(args.get("seed", randi() % 100000)))
 	if args.has("skip"): game.qa_skip_to(args.skip)
@@ -70,7 +88,12 @@ func _ready() -> void:
 	if args.has("pos"):   # --pos=x,z (for shots): stand there, paused
 		var xz: PackedStringArray = String(args.pos).split(",")
 		G.player.x = float(xz[0]); G.player.z = float(xz[1]); G.paused = true
-	hud.boot()   # the title screen, unless a shot / skip / replay asked for the game (or --screen=...)
+	if args.has("host"):   # --host[=port]: open a co-op game at once (for testing two windows)
+		hud.screens.show_coop("host"); coop.host_lobby(int(args.host) if str(args.host).is_valid_int() else Net.PORT)
+	elif args.has("join"):   # --join=address
+		hud.screens.show_coop("join"); coop.join_lobby(str(args.join))
+	if args.has("host") or args.has("join"): pass
+	else: hud.boot()   # the title screen, unless a shot / skip / replay asked for the game (or --screen=...)
 	if args.has("beam"): G.forceInput = {beam = true}   # --beam (for shots): hold the beam on
 	if args.has("shot"):
 		get_window().unfocusable = true
@@ -140,8 +163,12 @@ func _process(delta: float) -> void:
 			G.pickPause = null
 		input.look_dx = 0.0; input.look_dy = 0.0
 		if G.get("pickPause") != null: dt = 0.0
+	if args.has("autostart") and coop.net.role == "host" and not JS.truthy(G.get("coop")) and coop.net.lobby.size() >= 2 \
+			and coop.net.lobby.all(func(p): return p.get("cls") != null):   # --autostart (testing): start once a friend is in
+		coop.host_start(float(args.get("seed", 3)))
+	coop.poll(dt)   # co-op: ENet in and out, snapshots, the client's interpolation (net.js tickHost / tickClient / clientFrame)
 	if not JS.truthy(G.paused) and not JS.truthy(G.get("manualStep")) and G.get("pickPause") == null:
-		if JS.num(G, "hitStop") > 0:
+		if JS.num(G, "hitStop") > 0 and not JS.truthy(G.get("coop")):
 			G.hitStop -= dt
 			acc += dt * GameData.DATA.beam.hitStopScale
 		else:
@@ -168,6 +195,7 @@ func _process(delta: float) -> void:
 		if rec != null:   # --rec=<path.wav>: the game's own mix since boot (to check the sound without ears)
 			var w := rec.get_recording(); rec.set_recording_active(false)
 			if w: w.save_to_wav(args.rec)
+		if args.has("stay"): await get_tree().create_timer(float(args.stay)).timeout   # --stay=s: keep running after the shot (co-op tests)
 		get_tree().quit()
 
 
@@ -190,17 +218,20 @@ func _sync(dt: float) -> void:
 	if G.world == null: return
 	var D: Dictionary = GameData.DATA
 	var bob_y := sin(JS.num(P, "bob") * 2) * 0.035 * minf(1.0, JS.num(P, "moving"))
-	var dead_drop := 0.0 if JS.truthy(P.alive) else minf(1.1, G.phaseT * 0.6)
+	var coop_on := JS.truthy(G.get("coop"))
+	var down_k := minf(1.0, (G.time - JS.num(P, "downAt")) * 1.5) if coop_on and not JS.truthy(P.alive) else 0.0
+	var dead_drop := 0.0 if JS.truthy(P.alive) else ((1.2 if P.get("state") == "out" else 1.05) * down_k if coop_on else minf(1.1, G.phaseT * 0.6))
 	var hurt := JS.num(P, "hurtT")
 	camera.position = Vector3(P.x, D.player.eyeHeight + JS.num(P, "y") + bob_y - dead_drop, P.z)
 	camera.rotation = Vector3(P.pitch + (hurt * 0.08 if hurt > 0 else 0.0), P.yaw,
-		0.0 if JS.truthy(P.alive) else minf(0.5, G.phaseT * 0.3))
+		0.0 if JS.truthy(P.alive) else (0.25 * down_k if coop_on else minf(0.5, G.phaseT * 0.3)))
 	if args.has("view"):
 		var v: PackedStringArray = String(args.view).split(",")
 		camera.rotation = Vector3(float(v[1]), float(v[0]), 0)
 	camera.position += fx.shake_offset()
 	lights.sync(camera, dt)
 	enemies.sync()
+	avatars.sync(camera, dt)
 	district.sync_lamps()
 	fx.draw(camera.global_position)
 	vm.update(dt)

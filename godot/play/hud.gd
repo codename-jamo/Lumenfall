@@ -46,7 +46,7 @@ func _hook_flow() -> void:
 	G.onDawn = func():
 		input.enabled = false; input.clear()
 		on_dawn.call()
-		ui.showDawn(G, G.get("draft"))
+		if not JS.truthy(G.get("coop")): ui.showDawn(G, G.get("draft"))   # co-op: sim/coop.gd shows it (view.dawn)
 		_free_mouse()
 	G.onEnd = func(won = null):
 		input.enabled = false; input.clear()
@@ -56,7 +56,7 @@ func _hook_flow() -> void:
 	G.onSnuffed = func(P = null):
 		var was: String = G.phase
 		on_snuffed.call(P)
-		if was != "snuffed" and G.phase == "snuffed":
+		if was != "snuffed" and G.phase == "snuffed" and not JS.truthy(G.get("coop")):   # co-op: sim/coop.gd check_team
 			G.audio.snuffedOut()
 			ui.banner("SNUFFED", "The Murk closes in", 1e9)
 			_fade_at = Time.get_ticks_msec() / 1000.0 + 0.9
@@ -98,6 +98,48 @@ func update() -> void:
 		UiText.update_guide(G, sim_dt)
 	ui.update(dt)
 	hud82.update(dt, ui.screen_name == null)
+	_team_overlay()
+
+
+## hud82.js team overlay: in co-op, hold Tab for everyone's class and cards
+var _team: PanelContainer
+var _team_key := ""
+func _team_overlay() -> void:
+	var show_: bool = JS.truthy(G.get("coop")) and input.keys.has("Tab") and ui.screen_name == null and G.world != null and G.phase in ["walk", "stand", "boss", "bossIntro"]
+	if _team == null:
+		if not show_: return
+		_team = PanelContainer.new()
+		_team.add_theme_stylebox_override("panel", UiStyle.box(Color(4 / 255.0, 10 / 255.0, 12 / 255.0, 0.88), UiStyle.AMBER, 1, 6, Vector4(16, 12, 16, 12)))
+		_team.set_anchors_preset(Control.PRESET_CENTER_TOP)
+		_team.position.y = 70
+		ui.hud_root.add_child(_team)
+	_team.visible = show_
+	if not show_: return
+	var key := ""
+	for P in G.players: key += "%s|%s|%s|%s;" % [P.id, P.cls, P.cards, P.get("state")]
+	if key == _team_key: return
+	_team_key = key
+	for c in _team.get_children(): c.queue_free()
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	v.add_child(UiStyle.label("The team · hold Tab", 13, UiStyle.AMBER2, UiStyle.SERIF, 0.18, false))
+	for P in G.players:
+		var Cc: Dictionary = Cards.class_of(P)
+		var r := RichTextLabel.new()
+		r.bbcode_enabled = true; r.fit_content = true; r.scroll_active = false; r.custom_minimum_size.x = 520
+		r.add_theme_font_override("normal_font", UiStyle.SERIF); r.add_theme_font_override("bold_font", UiStyle.SERIF_B)
+		r.add_theme_font_size_override("normal_font_size", 14); r.add_theme_font_size_override("bold_font_size", 14)
+		var names: Array = []
+		for c in P.cards:
+			var cid = c.id if c is Dictionary else c
+			var lv := int(c.get("lv", 1)) if c is Dictionary else 1
+			if Cards.CARD.has(cid): names.append(str(Cards.CARD[cid].name) + ["", "", " II", " III"][mini(3, lv)])
+		var st := "" if P.get("state", "up") == "up" else ("  [color=#7fd6c8]guttering[/color]" if P.state == "down" else "  [color=#7fd6c8]out until dawn[/color]")
+		r.text = "[color=%s]■[/color] [b]%s%s[/b]  [color=%s]%s[/color]%s\n[color=#d8c9a4]%s[/color]" % [
+			str(JS.or_(P.get("color"), "#ffffff")), UiText.esc(str(JS.or_(P.get("name"), "You"))), " (you)" if P == G.local else "",
+			str(Cc.color), str(Cc.name), st, UiText.esc(", ".join(PackedStringArray(names))) if names.size() else "No cards yet"]
+		v.add_child(r)
+	_team.add_child(v)
 
 
 # ---------------------------------------------------------------- flow (main.js)
@@ -119,7 +161,7 @@ func enter_play() -> void:
 
 func pause() -> void:
 	if not (G.phase in ["walk", "stand", "boss", "bossIntro", "dawnT"]): return
-	G.paused = true
+	G.paused = not JS.truthy(G.get("coop"))   # co-op: the night goes on under the menu
 	input.enabled = false
 	input.clear()
 	_free_mouse()
@@ -128,12 +170,16 @@ func pause() -> void:
 
 func pick_dawn(i: int) -> void:
 	if G.phase != "dawn": return
+	if JS.truthy(G.get("coop")):
+		play.coop.pick_dawn(i)
+		return
 	play.take_dawn_card(i)
 	enter_play()
 
 
 ## main.js leaveToTitle + titleBackdrop: the title over this seed's first street, a few lamps burning
 func to_title() -> void:
+	if play.coop != null and (JS.truthy(G.get("coop")) or play.coop.net.role != null): play.coop.leave()
 	input.enabled = false
 	input.clear()
 	_fade_at = -1.0
@@ -164,6 +210,7 @@ func on_key(code: String) -> void:
 			if ui.screen_name == "pause": enter_play()
 			elif input.enabled: pause()
 		"KeyH": if ui.screen_name == null: ui.cycleHud()
+		"Tab": pass   # held: the team overlay (hud82 reads input.keys)
 		"KeyM": if ui.screen_name == null: ui.mapBig = not ui.mapBig
 		"Digit1", "Digit2", "Digit3", "Numpad1", "Numpad2", "Numpad3":
 			if ui.screen_name == "dawn":

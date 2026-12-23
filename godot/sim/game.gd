@@ -52,13 +52,26 @@ func _init() -> void:
 	G.startStand = func(): Run.start_stand(G)
 	G.onSnuffed = func(P = null):
 		if P == null: P = G.player
+		if JS.truthy(G.get("coop")):   # co-op: you go down (GUTTERING), the team plays on (sim/coop.gd)
+			G.coopDown.call(P)
+			return
 		if not P.alive or not (G.phase in ["walk", "stand", "boss", "bossIntro"]): return
 		G.stats.downs = JS.num(G.stats, "downs") + 1
 		P.alive = false; P.oil = 0.0; P.glowR = 0.0; P.litR = 0.0; P.beamOn = false
 		G.phase = "snuffed"; G.phaseT = 0.0
-	G.onDawn = func(): G.draft = Run.draft_choices(G)
+	G.onDawn = func():
+		if JS.truthy(G.get("coop")): G.coopDawn.call()   # everyone drafts their own card (sim/coop.gd)
+		else: G.draft = Run.draft_choices(G)
 	G.onEnd = func(won = null): Meta.finish_run(G, won)   # main.js onEnd -> ui.showEnd -> Meta.finishRun (tallies the last night)
-	G.withCtx = func(_P, fn): return fn.call()
+	G.withCtx = func(P, fn):
+		if G.players.size() < 2 or P == G.local: return fn.call()
+		var prev = G.get("ctxP")
+		G.ctxP = P; Coop.set_ctx(G, P)
+		var r = fn.call()
+		if prev != null:
+			G.ctxP = prev; Coop.set_ctx(G, prev)
+		else: Coop.end_ctx(G)
+		return r
 	G.freeFlash = func(P): return Classes.free_flash(G, P)
 	G.hudPick = func(i):
 		if JS.truthy(G.get("pickPause")): Bar.pick_offer(G, G.player, i, true)
@@ -93,12 +106,26 @@ func sim_step(dt: float, first: bool) -> void:
 	G.lastInput = inp
 	G.time += dt
 	if G.world == null: return
+	if G.get("netRole") == "client":
+		_client_step(dt, inp)
+		return
 	if G.phase in PLAYING: Chain.update_chain(G, dt)
 	Lamps.build_lights(G)
 	if G.phase in PLAYING:
 		if G.phase in ACT:
-			Player.update_player(G, dt, inp)
-			_player_intents(G.player, inp)
+			if G.players.size() < 2:
+				Player.update_player(G, dt, inp)
+				_player_intents(G.player, inp)
+			else:   # co-op host: each lamplighter in turn, in their own context (a remote one from their sent intents)
+				for P in G.players:
+					G.ctxP = P; Coop.set_ctx(G, P)
+					var pi: Dictionary = inp if P == G.local else Coop.net_input(P)
+					Player.update_player(G, dt, pi)
+					_player_intents(P, pi)
+				Coop.end_ctx(G)
+				if JS.truthy(G.get("wantStand")):
+					G.wantStand = false
+					Run.start_stand(G)
 		else:
 			for P in G.players:
 				P.beam.on = false; P.beamOn = false
@@ -132,6 +159,8 @@ func _player_intents(P: Dictionary, inp: Dictionary) -> void:
 		if inp.ab[0]: acts.append({k = "ab", s = 0})
 		if inp.ab[1]: acts.append({k = "ab", s = 1})
 	if inp.get("pick") != null and inp.pick >= 0: acts.append({k = "cpick", i = inp.pick})
+	if JS.truthy(P.get("intents")):   # a remote client's queued abilities and picks (net.js 'ab' / 'cpick')
+		acts.append_array(P.intents); P.intents.clear()
 	for m in acts:
 		if m.k == "ab": Classes.use_ability(G, P, int(m.s))
 		elif m.k == "cpick":
@@ -140,6 +169,43 @@ func _player_intents(P: Dictionary, inp: Dictionary) -> void:
 				if not JS.truthy(P.get("pickDeniedT")) or G.time - P.pickDeniedT > 1.5: P.pickDeniedT = G.time
 				continue
 			Bar.pick_offer(G, P, int(m.i))
+
+
+## main.js clientStep: a co-op client does not simulate. It moves itself, sends its intents, and draws the host's
+## world (sim/net.gd applies the snapshots; the chain, lamps and pickups update in view mode).
+func _client_step(dt: float, inp: Dictionary) -> void:
+	var P: Dictionary = G.player
+	var net = G.net
+	if G.phase in ACT and P.get("state", "up") != "out":
+		Player.move_player(G, P, dt, inp, GameData.DATA.coop.downCrawl if P.get("state") == "down" else 1.0)
+		var st: Dictionary = P.stats0
+		var B: Dictionary = P.beam
+		P.beamOn = P.get("state", "up") == "up" and JS.truthy(inp.get("beam")) and not (JS.num(P, "lock") > 0) and not (JS.num(P, "shutT") > G.time)
+		B.on = P.beamOn; B.ox = P.x; B.oz = P.z; B.dx = -sin(P.yaw); B.dz = -cos(P.yaw); B.range = st.beamRange; B.cos = cos(st.beamHalfAngle)
+		Player.plant_preview(G, P)
+		net.noteInput(inp)
+		var ab = inp.get("ab")
+		if JS.truthy(ab) and ab[0]: net.send({k = "ab", s = 0})
+		if JS.truthy(ab) and ab[1]: net.send({k = "ab", s = 1})
+		if inp.get("pick") != null and inp.pick >= 0:
+			if not (JS.truthy(P.get("offers")) and P.offers.size()): pass
+			elif not (JS.num(P, "connLevel") >= 1):
+				if not JS.truthy(P.get("pickDeniedT")) or G.time - P.pickDeniedT > 1.5:
+					P.pickDeniedT = G.time
+					G.ui.toast("Step into the light to choose a card", "bad"); G.audio.denied()
+			else: net.send({k = "cpick", i = inp.pick})
+	else:
+		P.beamOn = false; P.beam.on = false; net.noteInput({})
+	if G.phase in PLAYING: Chain.update_chain(G, dt, true)
+	Lamps.build_lights(G)
+	if G.phase in PLAYING:
+		Lamps.update_lamps(G, dt, true)
+		Lamps.update_pickups(G, dt, true)
+		Chain.update_cascade(G)
+		G.surge.view_update(G, dt)
+		if G.get("viewStep") != null: G.viewStep.call()
+		Stations.draw_stations(G)
+	G.fx.update(dt)
 
 
 func start_run(seed: float) -> void:
