@@ -5,6 +5,13 @@ import { DATA } from './data.js';
 const TK = DATA.classes.tinkerer.name;   // the 4th class's name lives in one place (data.js)
 export const CHANGELOG = [
   {
+    v: 'v8.9.5', date: '2026-12-23', title: 'Hear it coming',
+    notes: [
+      'The low-oil heartbeat was too deep for most speakers and headsets. It now has an audible beat on top that quickens as your oil runs out, and under 10 oil your lantern starts to gutter while the music and ambience dip so you can hear it.',
+      'Getting hit and getting a kill no longer sound alike. A hit is a sharp slap with a hissed breath and chinking lantern glass. Every kill now ends on a short bright ping.',
+    ],
+  },
+  {
     v: 'v8.9.4', date: '2026-12-21', title: 'Pools of light',
     notes: [
       'Lit ground is warm stone now, not flat yellow: it glows amber toward each light, in pools round lamps, the Hearth and your own feet. Lit, Dim and Dark keep their own brightness and dashed rings.',

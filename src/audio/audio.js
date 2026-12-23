@@ -260,7 +260,10 @@ export class Audio {
     // v8 surge staging: the hush before the horn (wind, lamps and the choir drop out for a few seconds)
     const hush = playing && G.surge && G.surge.hush;
     const amb = hush ? 0.04 : 1;
-    this.set(this.amb.gain, 0.75 * amb, hush ? 0.35 : 0.8);
+    // v8.9.5: very low oil (k > 0.6, i.e. under 10 oil) pulls the ambience down so the heartbeat cuts through (the score
+    // ducks itself on the 'lowOil' cue, sent from heartbeat)
+    const duck = 1 - 0.4 * clamp01(((this.hbK || 0) - 0.6) / 0.4);
+    this.set(this.amb.gain, 0.75 * amb * duck, hush ? 0.35 : 0.8);
     // v8.8 wind: louder and gustier than before (most in the Ambient music setting, where it carries the mood), the howl
     // rising on the Murk's ground and with a surge
     const amM = this.musicMode === 'ambient' ? 1 : 0, wk = (playing ? 1 : 0.45) * (1 + 0.45 * amM);
@@ -422,11 +425,17 @@ export class Audio {
     if (!this.gate('sizzle', hot ? 0.06 : 0.09)) return; // many beamed enemies -> one shared frying sound
     this.Nz({ type: 'bandpass', f: (hot ? 4200 : 2400) * this.r(0.85, 1.15), q: 2.5, dur: this.r(0.08, 0.14), peak: hot ? 0.24 : 0.15 });
   }
-  hurt() {
+  // v8.9.5 (#23): being hit must not sound like a kill. Kills are low and dull (a thud of Murk) or a falling wisp chirp;
+  // a hit is close, harsh and rising: a slap of the coat, a strained breath through teeth, the lantern glass chinking
+  hurt(amount = 10) {
     if (!this.gate('hurt', 0.12)) return;
-    this.T({ f: this.r(95, 110), to: 42, dur: 0.3, peak: 0.4, a: 0.002 });
-    this.Nz({ type: 'bandpass', f: 1500, to: 400, q: 1.5, dur: 0.25, peak: 0.2 });
-    this.metal(this.r(700, 780), 0.05, 0.3, 0.01, [1, 2.76]); // lantern rattles
+    const s = Math.min(1, 0.55 + amount / 40);
+    this.T({ f: this.r(95, 110), to: 42, dur: 0.22, peak: 0.3 * s, a: 0.002 });
+    this.Nz({ type: 'highpass', f: 1800, dur: 0.05, peak: 0.28 * s, a: 0.001 });                        // the slap
+    this.Nz({ type: 'bandpass', f: 1100, to: 1900, q: 3.5, dur: 0.22, peak: 0.16 * s, a: 0.02 });       // hissed breath, rising
+    this.T({ f: 230, to: 300, dur: 0.16, type: 'sawtooth', peak: 0.05 * s, lp: 1400, a: 0.01 });        // a strained grunt
+    this.metal(this.r(2300, 2600), 0.07 * s, 0.35, 0.02, [1, 1.73, 2.9]);                                // glass chinks
+    this.metal(this.r(700, 780), 0.04, 0.3, 0.01, [1, 2.76]);                                            // lantern rattles
   }
   // overheat: a heavy brass clank, then the relief valve vents steam
   overheat() {
@@ -453,6 +462,8 @@ export class Audio {
     const p = this.r(0.88, 1.12);
     if (type === 'wisp') { this.T({ f: 1300 * p, to: 250, dur: 0.22, peak: 0.13 }); this.Nz({ type: 'bandpass', f: 3000 * p, q: 2, dur: 0.2, peak: 0.1 }); }
     else if (type !== 'lampEater') { this.Nz({ type: 'lowpass', f: 1600 * p, to: 140, q: 1.2, dur: 0.4, peak: 0.22, buf: this.brownBuf }); this.T({ f: 140 * p, to: 50, dur: 0.25, peak: 0.16 }); }
+    // v8.9.5 (#23): every kill ends on a short bright ping (the Murk burning away), falling where a hit rises
+    if (type !== 'lampEater') this.metal((type === 'wisp' ? 1568 : 1175) * p, 0.045, 0.28, 0.05, [1, 2.0, 3.0]);
     if (type === 'lampEater') {
       this.T({ f: 55, to: 22, dur: 2.8, type: 'sawtooth', peak: 0.16, lp: 300 });
       this.Nz({ type: 'lowpass', f: 2200, to: 60, dur: 2.8, peak: 0.3, buf: this.brownBuf });
@@ -552,6 +563,17 @@ export class Audio {
       const dub = d + Math.min(0.3, 0.2 + 0.08 * (1 - k));
       this.T({ f: 52, to: 37, dur: 0.2, peak: p * 0.68, delay: dub, a: 0.014, lp: 160 });
       this.Nz({ type: 'lowpass', f: 130, to: 70, dur: 0.12, peak: p * 0.3, delay: dub, a: 0.012, buf: this.brownBuf });
+      // v8.9.5 (#22, #23): the thump above sits below what laptop speakers and most headsets play, so each beat also gets
+      // an audible body (an octave or two up) and a soft knock on top; quiet at first, plain once oil is nearly gone
+      const q = 0.05 + 0.09 * k;
+      this.T({ f: 175, to: 110, dur: 0.13, type: 'triangle', peak: q, delay: d, a: 0.006, lp: 900 });
+      this.Nz({ type: 'bandpass', f: 900, to: 500, q: 2.5, dur: 0.035, peak: q * 0.7, delay: d, a: 0.002 });
+      this.T({ f: 150, to: 98, dur: 0.15, type: 'triangle', peak: q * 0.68, delay: dub, a: 0.008, lp: 800 });
+      this.Nz({ type: 'bandpass', f: 760, to: 420, q: 2.5, dur: 0.03, peak: q * 0.45, delay: dub, a: 0.002 });
+      // under 10 oil: the lantern gutters (a few dry crackles between beats)
+      if (k > 0.6 && this.onCue) { try { this.onCue('lowOil', [k]); } catch (e) { /* music is optional */ } }
+      if (k > 0.6) for (let i = 0, n = 2 + Math.floor(Math.random() * 3); i < n; i++)
+        this.Nz({ type: 'bandpass', f: this.r(2600, 4800), q: 4, dur: this.r(0.015, 0.04), peak: 0.03 + 0.05 * (k - 0.6), delay: d + 0.35 + Math.random() * gap * 0.5 });
       this.hbN = (this.hbN || 0) + 1;   // QA: beats scheduled (tests count these)
       this.hbT += gap;
     }
