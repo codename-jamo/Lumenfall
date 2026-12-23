@@ -160,6 +160,7 @@ function build(ctx, bus, opts) {
 const DUCK = {
   telegraph: [0.35, 0.9], surgeWarn: [0.3, 3.2], snufferHiss: [0.45, 1.0], watcherCue: [0.5, 1.6],
   growl: [0.6, 0.8], hurt: [0.6, 0.35], overheat: [0.6, 0.9], partnerDown: [0.45, 1.0], watcherCommit: [0.55, 0.6],
+  lowOil: [0.6, 1.4],   // v8.9.5: sent once a beat by the low-oil heartbeat under 10 oil
 };
 function onCue(name, args) {
   const d = DUCK[name]; if (!d) return;

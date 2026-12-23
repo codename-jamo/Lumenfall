@@ -1,10 +1,23 @@
-# Handoff: where things stand (2026-12-21)
+# Handoff: where things stand (2026-12-23)
 
 Read this after `CLAUDE.md` when starting a new session. Update it when you stop.
 
 ## Live
-- **v8.7 is live**: https://codename-jamo.github.io/Lumenfall/ (gh-pages). The model gallery preview is at `/models/gallery.html` there.
+- **Live**: https://codename-jamo.github.io/Lumenfall/ (gh-pages; check `core/data.js` VERSION on `lamplighters` for what is built). The model gallery preview is at `/models/gallery.html` there.
 - Working branch is `lamplighters`. `main` is the dormant Unity project.
+
+## v8.9.5: built on `lamplighters`, not deployed yet (sound, from feedback #22 and #23)
+- Low-oil heartbeat was 40–58 Hz only (inaudible on laptops/headsets): added a 110–175 Hz triangle body and a 500–900 Hz
+  knock per beat; under 10 oil a guttering crackle, ambience down to 60 %, and a `lowOil` music duck cue (music.js DUCK).
+  Measured offline: energy above 150 Hz up about 15 dB.
+- `hurt()` is now bright and rising (slap, hissed breath, glass chink; centroid about 140 -> 1260 Hz); every kill ends on a
+  short falling metal ping. Golden unchanged (sound only). Needs a human listen.
+
+## Playtest notes for the PTR (realistic look, `ptr` branch, owned by the PC session)
+- #23 (v8.9.4-ptr.7): liked the new graphics and music. Asked for **darker / spookier** (much brighter than the old look)
+  and **cobblestone roads**.
+- Same report, design items for later: fast travel back to far attacks (suggested teleport through houses; idea: travel
+  between lit lamps); Lamplighter flare rarely used; wants more lamps or giving lamps to a partner.
 
 ## v8.9: live (deployed 2026-12-21, gh-pages and the claude.ai copy; on top of the PC session's Blender models v8.8.2–v8.8.6)
 See `docs/V8_9_PLAN.md` and the v8.9 changelog entry. Golden re-recorded (house refill change). Heartbeat needs a human listen.
