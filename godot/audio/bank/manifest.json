@@ -1,0 +1,677 @@
+{
+ "sfx": {
+  "relight": {
+   "takes": 3
+  },
+  "plant": {
+   "takes": 3
+  },
+  "snuff": {
+   "takes": 3
+  },
+  "houseSaved": {
+   "takes": 2
+  },
+  "houseLost": {
+   "takes": 2
+  },
+  "burst": {
+   "takes": 4
+  },
+  "crit": {
+   "takes": 3
+  },
+  "sizzle_0": {
+   "takes": 4
+  },
+  "sizzle_1": {
+   "takes": 4
+  },
+  "hurt": {
+   "takes": 3
+  },
+  "overheat": {
+   "takes": 2
+  },
+  "zap": {
+   "takes": 3
+  },
+  "bellLamp": {
+   "takes": 3
+  },
+  "enemyDie_wisp": {
+   "takes": 3
+  },
+  "enemyDie_other": {
+   "takes": 3
+  },
+  "enemyDie_lampEater": {
+   "takes": 1
+  },
+  "growl_0": {
+   "takes": 3
+  },
+  "growl_1": {
+   "takes": 3
+  },
+  "telegraph_gloam_1": {
+   "takes": 1
+  },
+  "telegraph_gloam_2": {
+   "takes": 1
+  },
+  "telegraph_gloam_3": {
+   "takes": 1
+  },
+  "telegraph_gloam_4": {
+   "takes": 1
+  },
+  "telegraph_gloam_5": {
+   "takes": 1
+  },
+  "telegraph_gloam_6": {
+   "takes": 1
+  },
+  "telegraph_gloam_7": {
+   "takes": 1
+  },
+  "telegraph_gloam_8": {
+   "takes": 1
+  },
+  "telegraph_gloam_9": {
+   "takes": 1
+  },
+  "telegraph_gloam_10": {
+   "takes": 1
+  },
+  "telegraph_gloam_11": {
+   "takes": 1
+  },
+  "telegraph_gloam_12": {
+   "takes": 1
+  },
+  "telegraph_gloam_13": {
+   "takes": 1
+  },
+  "telegraph_gloam_14": {
+   "takes": 1
+  },
+  "telegraph_gloam_15": {
+   "takes": 1
+  },
+  "telegraph_gloam_16": {
+   "takes": 1
+  },
+  "telegraph_gloam_17": {
+   "takes": 1
+  },
+  "telegraph_gloam_18": {
+   "takes": 1
+  },
+  "telegraph_gloam_19": {
+   "takes": 1
+  },
+  "telegraph_gloam_20": {
+   "takes": 1
+  },
+  "telegraph_lampEater_1": {
+   "takes": 1
+  },
+  "telegraph_lampEater_2": {
+   "takes": 1
+  },
+  "telegraph_lampEater_3": {
+   "takes": 1
+  },
+  "telegraph_lampEater_4": {
+   "takes": 1
+  },
+  "telegraph_lampEater_5": {
+   "takes": 1
+  },
+  "telegraph_lampEater_6": {
+   "takes": 1
+  },
+  "telegraph_lampEater_7": {
+   "takes": 1
+  },
+  "telegraph_lampEater_8": {
+   "takes": 1
+  },
+  "telegraph_lampEater_9": {
+   "takes": 1
+  },
+  "telegraph_lampEater_10": {
+   "takes": 1
+  },
+  "telegraph_lampEater_11": {
+   "takes": 1
+  },
+  "telegraph_lampEater_12": {
+   "takes": 1
+  },
+  "telegraph_lampEater_13": {
+   "takes": 1
+  },
+  "telegraph_lampEater_14": {
+   "takes": 1
+  },
+  "telegraph_lampEater_15": {
+   "takes": 1
+  },
+  "telegraph_lampEater_16": {
+   "takes": 1
+  },
+  "telegraph_lampEater_17": {
+   "takes": 1
+  },
+  "telegraph_lampEater_18": {
+   "takes": 1
+  },
+  "telegraph_lampEater_19": {
+   "takes": 1
+  },
+  "telegraph_lampEater_20": {
+   "takes": 1
+  },
+  "telegraph_snuffer_1": {
+   "takes": 1
+  },
+  "telegraph_snuffer_2": {
+   "takes": 1
+  },
+  "telegraph_snuffer_3": {
+   "takes": 1
+  },
+  "telegraph_snuffer_4": {
+   "takes": 1
+  },
+  "telegraph_snuffer_5": {
+   "takes": 1
+  },
+  "telegraph_snuffer_6": {
+   "takes": 1
+  },
+  "telegraph_snuffer_7": {
+   "takes": 1
+  },
+  "telegraph_snuffer_8": {
+   "takes": 1
+  },
+  "telegraph_snuffer_9": {
+   "takes": 1
+  },
+  "telegraph_snuffer_10": {
+   "takes": 1
+  },
+  "telegraph_snuffer_11": {
+   "takes": 1
+  },
+  "telegraph_snuffer_12": {
+   "takes": 1
+  },
+  "telegraph_snuffer_13": {
+   "takes": 1
+  },
+  "telegraph_snuffer_14": {
+   "takes": 1
+  },
+  "telegraph_snuffer_15": {
+   "takes": 1
+  },
+  "telegraph_snuffer_16": {
+   "takes": 1
+  },
+  "telegraph_snuffer_17": {
+   "takes": 1
+  },
+  "telegraph_snuffer_18": {
+   "takes": 1
+  },
+  "telegraph_snuffer_19": {
+   "takes": 1
+  },
+  "telegraph_snuffer_20": {
+   "takes": 1
+  },
+  "mirror": {
+   "takes": 2
+  },
+  "phase": {
+   "takes": 1
+  },
+  "ledger": {
+   "takes": 1
+  },
+  "slam_hi": {
+   "takes": 3
+  },
+  "slam_lo": {
+   "takes": 3
+  },
+  "gulp": {
+   "takes": 3
+  },
+  "snufferHiss": {
+   "takes": 2
+  },
+  "denied": {
+   "takes": 1
+  },
+  "click": {
+   "takes": 3
+  },
+  "beaconStart": {
+   "takes": 1
+  },
+  "beaconBell_0": {
+   "takes": 1
+  },
+  "beaconBell_1": {
+   "takes": 1
+  },
+  "beaconBell_2": {
+   "takes": 1
+  },
+  "beaconBell_3": {
+   "takes": 1
+  },
+  "beaconBell_4": {
+   "takes": 1
+  },
+  "beaconBell_5": {
+   "takes": 1
+  },
+  "beaconBell_6": {
+   "takes": 1
+  },
+  "dawn": {
+   "takes": 1
+  },
+  "snuffedOut": {
+   "takes": 1
+  },
+  "surgeWarn": {
+   "takes": 1
+  },
+  "heart_lub": {
+   "takes": 3
+  },
+  "heart_dub": {
+   "takes": 3
+  },
+  "stand_piston": {
+   "takes": 3
+  },
+  "stand_steam": {
+   "takes": 3
+  },
+  "stand_metal": {
+   "takes": 4
+  },
+  "stand_tick": {
+   "takes": 3
+  },
+  "stand_bell": {
+   "takes": 1
+  },
+  "skitter_gloam": {
+   "takes": 3
+  },
+  "skitter_wisp": {
+   "takes": 4
+  },
+  "watcherCue": {
+   "takes": 2
+  },
+  "watcherScatter": {
+   "takes": 2
+  },
+  "watcherCommit": {
+   "takes": 2
+  },
+  "surgeSpent": {
+   "takes": 1
+  },
+  "partnerDown": {
+   "takes": 1
+  },
+  "jump": {
+   "takes": 2
+  },
+  "land": {
+   "takes": 2
+  },
+  "emberGrab_0": {
+   "takes": 1
+  },
+  "emberGrab_1": {
+   "takes": 1
+  },
+  "emberGrab_2": {
+   "takes": 1
+  },
+  "emberGrab_3": {
+   "takes": 1
+  },
+  "emberGrab_4": {
+   "takes": 1
+  },
+  "emberSpawn": {
+   "takes": 1
+  },
+  "barFull": {
+   "takes": 1
+  },
+  "cardTaken": {
+   "takes": 1
+  },
+  "abilityReady": {
+   "takes": 1
+  },
+  "abilityDenied": {
+   "takes": 1
+  },
+  "oilFlask": {
+   "takes": 2
+  },
+  "mend": {
+   "takes": 1
+  },
+  "sanctuary": {
+   "takes": 1
+  },
+  "flare": {
+   "takes": 2
+  },
+  "throwWhoosh": {
+   "takes": 2
+  },
+  "bellAbility": {
+   "takes": 1
+  },
+  "flash": {
+   "takes": 2
+  },
+  "overcharge": {
+   "takes": 1
+  },
+  "shutter": {
+   "takes": 2
+  },
+  "unshutter": {
+   "takes": 2
+  },
+  "lampPickup": {
+   "takes": 2
+  },
+  "ratchet_2": {
+   "takes": 2
+  },
+  "ratchet_3": {
+   "takes": 2
+  },
+  "ratchet_4": {
+   "takes": 2
+  },
+  "springThunk": {
+   "takes": 2
+  },
+  "steamHiss": {
+   "takes": 2
+  },
+  "splice": {
+   "takes": 2
+  },
+  "decoyBurst": {
+   "takes": 2
+  },
+  "tripZap": {
+   "takes": 2
+  },
+  "nightStart": {
+   "takes": 1
+  },
+  "win": {
+   "takes": 1
+  },
+  "relinkChime_0": {
+   "takes": 1
+  },
+  "relinkChime_1": {
+   "takes": 1
+  },
+  "relinkChime_2": {
+   "takes": 1
+  },
+  "relinkChime_3": {
+   "takes": 1
+  },
+  "relinkChime_4": {
+   "takes": 1
+  },
+  "relinkChime_5": {
+   "takes": 1
+  },
+  "relinkChime_6": {
+   "takes": 1
+  },
+  "relinkChime_7": {
+   "takes": 1
+  },
+  "relinkChime_8": {
+   "takes": 1
+  },
+  "relinkChime_9": {
+   "takes": 1
+  },
+  "relinkChime_10": {
+   "takes": 1
+  },
+  "relinkChime_11": {
+   "takes": 1
+  },
+  "relinkChime_12": {
+   "takes": 1
+  },
+  "relinkChime_13": {
+   "takes": 1
+  },
+  "relinkChime_14": {
+   "takes": 1
+  },
+  "cutTone": {
+   "takes": 2
+  },
+  "beamOn": {
+   "takes": 2
+  },
+  "beamOff": {
+   "takes": 2
+  },
+  "roar": {
+   "takes": 1
+  }
+ },
+ "loop": {
+  "wind": {
+   "secs": 30
+  },
+  "howl": {
+   "secs": 30
+  },
+  "hiss": {
+   "secs": 4
+  },
+  "lamp": {
+   "secs": 12
+  },
+  "pour": {
+   "secs": 6
+  },
+  "choir": {
+   "secs": 40
+  },
+  "whisper": {
+   "secs": 30
+  },
+  "beam_0": {
+   "secs": 6
+  },
+  "beam_50": {
+   "secs": 6
+  },
+  "beam_100": {
+   "secs": 6
+  },
+  "hum": {
+   "secs": 2
+  },
+  "whistle": {
+   "secs": 2
+  }
+ },
+ "mus": {
+  "key_48_180": 1,
+  "key_51_180": 1,
+  "key_54_180": 1,
+  "key_57_180": 1,
+  "key_60_180": 1,
+  "key_63_180": 1,
+  "key_66_180": 1,
+  "key_69_180": 1,
+  "key_72_180": 1,
+  "key_75_180": 1,
+  "key_78_180": 1,
+  "key_81_180": 1,
+  "key_84_180": 1,
+  "key_87_180": 1,
+  "key_90_180": 1,
+  "key_93_180": 1,
+  "key_96_180": 1,
+  "key_99_180": 1,
+  "key_102_180": 1,
+  "key_105_180": 1,
+  "key_48_90": 1,
+  "key_51_90": 1,
+  "key_54_90": 1,
+  "key_57_90": 1,
+  "key_60_90": 1,
+  "key_63_90": 1,
+  "key_66_90": 1,
+  "key_69_90": 1,
+  "key_72_90": 1,
+  "key_75_90": 1,
+  "key_78_90": 1,
+  "key_81_90": 1,
+  "key_84_90": 1,
+  "key_87_90": 1,
+  "key_90_90": 1,
+  "key_93_90": 1,
+  "key_96_90": 1,
+  "key_99_90": 1,
+  "key_102_90": 1,
+  "key_105_90": 1,
+  "key_72_25": 1,
+  "key_75_25": 1,
+  "key_78_25": 1,
+  "key_81_25": 1,
+  "key_84_25": 1,
+  "key_87_25": 1,
+  "key_90_25": 1,
+  "key_93_25": 1,
+  "key_54_240": 1,
+  "key_57_240": 1,
+  "key_60_240": 1,
+  "key_63_240": 1,
+  "key_66_240": 1,
+  "key_69_240": 1,
+  "key_72_240": 1,
+  "key_75_240": 1,
+  "key_78_240": 1,
+  "key_81_240": 1,
+  "key_84_240": 1,
+  "key_87_240": 1,
+  "key_90_240": 1,
+  "key_93_240": 1,
+  "key_96_240": 1,
+  "bell_41_6": 1,
+  "bell_46_6": 1,
+  "bell_45_6": 1,
+  "bell_48_6": 1,
+  "bell_55_6": 1,
+  "bell_40_6": 1,
+  "bell_36_7": 1,
+  "bell_43_7": 1,
+  "bell_33_7": 1,
+  "bell_34_6": 1,
+  "thump_112_104_90": 1,
+  "thump_112_104_60": 1,
+  "thump_110_58_45": 1,
+  "thump_80_50_100": 1,
+  "thump_120_58_55": 1,
+  "thump_170_95_30": 1,
+  "thump_80_52_50": 1,
+  "thump_72_48_45": 1,
+  "pluck_45_28_100": 1,
+  "pluck_57_28_100": 1,
+  "pluck_58_28_100": 1,
+  "pluck_60_28_100": 1,
+  "pluck_63_28_100": 1,
+  "pluck_64_28_100": 1,
+  "pluck_45_28_50": 1,
+  "pluck_57_28_50": 1,
+  "pluck_58_28_50": 1,
+  "pluck_60_28_50": 1,
+  "pluck_63_28_50": 1,
+  "pluck_64_28_50": 1,
+  "pluck_29_50_30": 1,
+  "pluck_31_50_30": 1,
+  "pluck_33_50_30": 1,
+  "pluck_38_50_30": 1,
+  "pluck_29_50_53": 1,
+  "pluck_31_50_53": 1,
+  "pluck_33_50_53": 1,
+  "pluck_38_50_53": 1,
+  "pluck_29_50_77": 1,
+  "pluck_31_50_77": 1,
+  "pluck_33_50_77": 1,
+  "pluck_38_50_77": 1,
+  "pluck_29_50_100": 1,
+  "pluck_31_50_100": 1,
+  "pluck_33_50_100": 1,
+  "pluck_38_50_100": 1,
+  "pluck_40_42_60": 1,
+  "pluck_41_42_60": 1,
+  "pluck_43_42_60": 1,
+  "pluck_45_42_60": 1,
+  "pluck_46_42_60": 1,
+  "pluck_52_30_90": 1,
+  "pluck_53_30_90": 1,
+  "pluck_55_30_90": 1,
+  "pluck_57_30_90": 1,
+  "pluck_58_30_90": 1,
+  "pluck_45_180_40": 1,
+  "pluck_33_220_30": 1,
+  "creak_0": 1,
+  "creak_1": 1,
+  "creak_2": 1,
+  "creak_3": 1,
+  "creak_4": 1,
+  "creak_5": 1,
+  "breath_0": 1,
+  "breath_1": 1,
+  "breath_2": 1,
+  "breath_3": 1,
+  "breath_4": 1,
+  "breath_5": 1,
+  "saw_55": 1,
+  "saw_110": 1,
+  "saw_220": 1,
+  "saw_440": 1,
+  "saw_880": 1,
+  "tri_110": 1,
+  "sine_220": 1,
+  "glass": 1
+ }
+}
