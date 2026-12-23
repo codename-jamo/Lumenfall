@@ -5,6 +5,14 @@ import { DATA } from './data.js';
 const TK = DATA.classes.tinkerer.name;   // the 4th class's name lives in one place (data.js)
 export const CHANGELOG = [
   {
+    v: 'v8.10', date: '2026-12-23', title: 'First Round',
+    notes: [
+      'Preview: a new hands-on tutorial. First Round is a short street of its own, about five minutes, that shows you one thing at a time: walk out into the dark, relight lamps, burn a Wisp, plant a lamp across a gap, watch a Snuffer cut your chain and mend it, close a loop, save a house, take a card, refill your oil, see off a small surge and hold the beacon. You cannot die in it.',
+      'It plays by itself the first time you press Play, you can skip it at any time (Skip, or Esc and then Skip tutorial), and the new Tutorial button on the title screen plays it again.',
+      'It is still a preview: add #flags=firstRound to the game\'s address to try it. Without that, nothing changes.',
+    ],
+  },
+  {
     v: 'v8.9.5', date: '2026-12-23', title: 'Hear it coming',
     notes: [
       'The low-oil heartbeat was too deep for most speakers and headsets. It now has an audible beat on top that quickens as your oil runs out, and under 10 oil your lantern starts to gutter while the music and ambience dip so you can hear it.',
