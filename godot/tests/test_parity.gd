@@ -7,6 +7,7 @@ var passed := 0
 
 
 func _init() -> void:
+	GameData.web_parity()   # these traces come from the web build: no GODOT_TUNING
 	var want := OS.get_cmdline_user_args()
 	for suite in ["world", "light"]:
 		if want.size() > 0 and not (suite in want):

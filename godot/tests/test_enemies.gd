@@ -8,6 +8,7 @@ var passed := 0
 
 
 func _init() -> void:
+	GameData.web_parity()   # these traces come from the web build: no GODOT_TUNING
 	var path := "res://tests/traces/enemies.json"
 	if not FileAccess.file_exists(path):
 		print("SKIP enemies: no trace (run: node godot/tools/trace_enemies.mjs)")
