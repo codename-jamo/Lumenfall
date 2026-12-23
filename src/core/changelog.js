@@ -5,6 +5,13 @@ import { DATA } from './data.js';
 const TK = DATA.classes.tinkerer.name;   // the 4th class's name lives in one place (data.js)
 export const CHANGELOG = [
   {
+    v: 'v8.10.2', date: '2026-12-23', title: 'First Round for everyone',
+    notes: [
+      'The new tutorial, First Round, is now on for everyone: a short scripted street that shows you the game one step at a time. New players get it the first time they press Play.',
+      'Already played? Press TUTORIAL on the title screen to try it. You can skip it any time with Esc.',
+    ],
+  },
+  {
     v: 'v8.10.1', date: '2026-12-23', title: 'Level up',
     notes: [
       'Filling the ember bar is now a proper LEVEL UP: a big gold callout tells you which level you reached and to pick a card, which lasts the whole run (or to step into the light first if you are in the dark).',
