@@ -249,10 +249,11 @@ func _steps(playing: bool, hush: bool, t: float) -> void:
 			var d := Vector2(e.x - me.x, e.z - me.z).length() if me != null else 1e9
 			var here = _pos(e.x, e.z)
 			# notice: the first time it comes near you
-			if not w.has("seen") and d < NOTICE_R:
+			# (not during the surge hush, nor while another notice is playing: it waits and notices you after)
+			if not w.has("seen") and d < NOTICE_R and not hush and gate("murkNotice", 0.8):
 				w.seen = true
 				var k := _pick(M.notice)
-				if k != "" and not hush and gate("murkNotice", 0.8): _play(k, spatial(e.x, e.z, 10.0) * MURK_G.notice, here); voiced = true
+				if k != "": _play(k, spatial(e.x, e.z, 10.0) * MURK_G.notice, here); voiced = true
 			# pain: your beam catches it (again after it has been free of the beam a moment)
 			var beamed := JS.truthy(e.get("beamed"))
 			if beamed and not w.get("beamed", false) and t - float(w.get("painT", -9.0)) > 1.5:

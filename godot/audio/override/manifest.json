@@ -504,6 +504,66 @@
   },
   "step_lampEater": {
    "takes": 6
+  },
+  "murk_wisp_idle": {
+   "takes": 3
+  },
+  "murk_wisp_notice": {
+   "takes": 2
+  },
+  "murk_wisp_attack": {
+   "takes": 3
+  },
+  "murk_wisp_pain": {
+   "takes": 3
+  },
+  "murk_wisp_death": {
+   "takes": 2
+  },
+  "murk_hound_idle": {
+   "takes": 3
+  },
+  "murk_hound_notice": {
+   "takes": 2
+  },
+  "murk_hound_attack": {
+   "takes": 3
+  },
+  "murk_hound_pain": {
+   "takes": 3
+  },
+  "murk_hound_death": {
+   "takes": 2
+  },
+  "murk_snuffer_idle": {
+   "takes": 3
+  },
+  "murk_snuffer_notice": {
+   "takes": 2
+  },
+  "murk_snuffer_attack": {
+   "takes": 3
+  },
+  "murk_snuffer_pain": {
+   "takes": 3
+  },
+  "murk_snuffer_death": {
+   "takes": 2
+  },
+  "murk_lampEater_idle": {
+   "takes": 3
+  },
+  "murk_lampEater_notice": {
+   "takes": 2
+  },
+  "murk_lampEater_attack": {
+   "takes": 3
+  },
+  "murk_lampEater_pain": {
+   "takes": 3
+  },
+  "murk_lampEater_death": {
+   "takes": 2
   }
  }
 }
