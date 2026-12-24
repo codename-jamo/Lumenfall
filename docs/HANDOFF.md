@@ -6,6 +6,17 @@ Read this after `CLAUDE.md` when starting a new session. Update it when you stop
 - **Live**: https://codename-jamo.github.io/Lumenfall/ (gh-pages; check `core/data.js` VERSION on `lamplighters` for what is built). The model gallery preview is at `/models/gallery.html` there.
 - Working branch is `lamplighters`. `main` is the dormant Unity project.
 
+## v8.16: live (2026-12-24): tutorial round 2 (#34-#36), oil gauge plate, pause screen fit
+- First Round: ember soft-lock fixed (`keepEmbers`, target >= 3); beacon locked until its step; 15 Murk walls
+  (`WALLS` in `rules/firstRound.js`, drawn by `view/murkWall.js`; hard-coded to the authored 3x3 tutorial map, update
+  them if that map changes); caption top-left on desktop; 6 new info steps (goal, district, rings, levels, levelsOil,
+  lampsMore) with HUD highlights; tutorial ~214 s bot time. QA: `__game.frGoto(id)`.
+- Oil gauge has a dark plate; pause screen lays out from the top (scrolls at <=1366x768). Story line no longer overlaps
+  the embers bar (desktop HUD rows moved down).
+- Changelog carries one line for the unannounced v8.14 changes. Deployed gh-pages 849143b (announce OK); claude.ai copy
+  updated (1798132332-0b61).
+- Still open from #34/#36: control remapping, more lamps in solo, lamp colour per upgrade; #32 Victorian music.
+
 ## v8.14: live inside v8.15 (2026-12-24): First Round fixes (#24, #26), quicker oil by a lit lamp (#32)
 - Deployed by the PC session as part of v8.15 (streets), gh-pages 0f8072c. The Discord post only carried the v8.15
   notes, so the v8.14 tutorial/oil notes were never announced. claude.ai copy updated to v8.15 (1798125289-39ec).
