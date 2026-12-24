@@ -3,7 +3,6 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const { chromium } = require('playwright');
 
 const WEB = path.resolve(__dirname, '..', 'web');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
@@ -29,6 +28,7 @@ function serve(root = WEB, port = 0) {
 
 const IGNORE = /GL Driver|GPU stall|swiftshader|WebGL|Automatic fallback/i;
 function launch() {
+  const { chromium } = require('playwright');   // only the tests need it: `npm run serve` works without
   return chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] });
 }
 // A page that records page errors and console errors in page.errs.
