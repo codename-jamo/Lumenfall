@@ -8,7 +8,7 @@
 // =====================================================================================
 
 // Shown on the title screen, in the pause screen and in feedback reports. Bump on every deploy.
-export const VERSION = 'v8.13';
+export const VERSION = 'v8.15';
 
 export const DATA = {
   // Light field ------------------------------------------------------------------------
@@ -43,6 +43,9 @@ export const DATA = {
     oilTrickleCapBlazing: 0.75,   // v8.8: ...and Blazing trickles up to this share of max oil (Lit stops at oilTrickleCap)
     gaugeRestAlpha: 0.45,         // oil gauge opacity when full and steady (it never fades out while playing)
     oilTrickleCap: 0.5,           // share of max oil the light trickle stops at
+    // v8.14 (feedback #32: "regaining oil standing next to a lit lamp is slow"): right by the post of a connected, lit
+    // lamp (street or planted) the trickle runs at oilTricklePost instead of 1.5/s. Same cap (half; Blazing 3/4).
+    oilTricklePost: 5.0, oilPostRadius: 2.5,
     lowOil: 25,                   // telemetry: "time below this much oil" (run stats + feedback report)
     // JUMP (v8.2, Space): a simple vertical hop. While higher than jumpClear m you clear low obstacles (the Hearth's
     // brazier rim, the fountain basin); buildings and the canal water stay solid.
@@ -683,6 +686,8 @@ export const DATA = {
     // the live light chip answers two questions only: is my oil refilling or draining, and am I in a burst zone?
     chip: {
       up: 'Connected light: trickles back to half',
+      upPost: 'By the lamp: refilling quickly, to half',
+      frHold: 'Low on purpose: the tutorial holds your oil',
       upFast: 'Two lights overlap: refilling faster, to 3/4',
       station: 'Station: refilling from its reservoir',
       hearth: 'The Hearth: refilling \u00B7 it never runs dry',

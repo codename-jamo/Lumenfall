@@ -111,7 +111,22 @@ function lineWalkable(nav, i0, j0, i1, j1) {
 export function lookAhead(world, nav, dist, x, z, r = 0.45, maxCells = 8) {
   const n = nav.n;
   let c = cellOf(nav, x, z);
-  if (dist[c] === 65535) return stepAlong(nav, dist, x, z);
+  if (dist[c] === 65535) {
+    // v8.15: standing off the grid (a wide Murk pressed into a cell the 0.45 m clearance calls blocked, common by angled
+    // houses): head for the nearby on-grid cell, best by field distance, that its own width can reach in a straight line;
+    // the plain nearest cell can sit behind the very corner it is stuck on
+    const i0 = c % n, j0 = Math.floor(c / n);
+    let best = -1, bd = Infinity;
+    for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) {
+      const i = i0 + di, j = j0 + dj;
+      if (i < 0 || j < 0 || i >= n || j >= n) continue;
+      const q = j * n + i, d = dist[q];
+      if (d === 65535) continue;
+      const score = d + Math.hypot(di, dj) * 0.5;
+      if (score < bd && clearPath(world, x, z, cellX(nav, q), cellZ(nav, q), r)) { bd = score; best = q; }
+    }
+    return best >= 0 ? [cellX(nav, best), cellZ(nav, best)] : stepAlong(nav, dist, x, z);
+  }
   let bx = null, bz = null;
   for (let k = 0; k < maxCells; k++) {
     const cur = dist[c];

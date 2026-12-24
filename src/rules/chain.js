@@ -418,7 +418,21 @@ function computeReclaimed(G) {
     // each walkable cell belongs to the nearest block (for the map's teal -> amber blocks)
     W.blockCells = new Int16Array(n * n).fill(-1);
     W.blockTotals = new Float32Array(W.blocks.length);
-    for (let c = 0; c < n * n; c++) {
+    if (W.blockMap) {
+      // v8.15 street districts: blocks are cell sets; each walkable cell goes to the nearest one (BFS out of them)
+      let q = [];
+      for (let c = 0; c < n * n; c++) if (W.blockMap[c] >= 0) { W.blockCells[c] = W.blockMap[c]; q.push(c); }
+      while (q.length) {
+        const nq = [];
+        for (const c of q) {
+          const i = c % n, j = Math.floor(c / n);
+          for (const k of [i > 0 ? c - 1 : -1, i < n - 1 ? c + 1 : -1, j > 0 ? c - n : -1, j < n - 1 ? c + n : -1])
+            if (k >= 0 && W.blockCells[k] < 0) { W.blockCells[k] = W.blockCells[c]; nq.push(k); }
+        }
+        q = nq;
+      }
+      for (let c = 0; c < n * n; c++) if (!nav.walk[c]) W.blockCells[c] = -1; else if (W.blockCells[c] >= 0) W.blockTotals[W.blockCells[c]]++;
+    } else for (let c = 0; c < n * n; c++) {
       if (!nav.walk[c]) continue;
       const x = cellX(nav, c), z = cellZ(nav, c);
       let best = -1, bd = Infinity;

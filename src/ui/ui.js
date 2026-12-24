@@ -460,6 +460,7 @@ const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 // you (arrow), and the surge (teal wedge + line to its target, the target ringed during the warning).
 // Text glyphs are always drawn upright (positions go through the same transform, the glyph itself is not rotated).
 const mapCache = new WeakMap();
+const blockMapCache = new WeakMap();   // v8.15: per-district block image for the minimap
 function drawMap(G, cv, big) {
   const W = G.world; if (!W || !cv || !W.nav) return;
   const c = cv.getContext('2d'), S = cv.width, E = W.E, k = S / E;
@@ -498,7 +499,34 @@ function drawMap(G, cv, big) {
   c.drawImage(m.off, 0, 0, S, S);
   // blocks: teal -> amber by how much of the ground around them is reclaimed
   const fr = G.chain.blockFrac || [];
-  for (const b of W.blocks) {
+  if (W.blockMap) {
+    // v8.15 street districts: blocks are drawn cell by cell (teal -> amber), the squares as shapes
+    let bm = blockMapCache.get(W);
+    if (!bm) { const off = document.createElement('canvas'); off.width = off.height = n; bm = { off, img: off.getContext('2d').createImageData(n, n), key: '' }; blockMapCache.set(W, bm); }
+    const key = fr.map((v) => Math.round(v * 40)).join(',');
+    if (bm.key !== key) {
+      bm.key = key;
+      const bd = bm.img.data;
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+        const id = W.blockMap[j * n + i], o = ((n - 1 - j) * n + (n - 1 - i)) * 4;
+        if (id < 0) { bd[o + 3] = 0; continue; }
+        const fb = Math.min(1, (fr[id] || 0) * 1.4);
+        bd[o] = Math.round(30 + (192 - 30) * fb); bd[o + 1] = Math.round(64 + (127 - 64) * fb); bd[o + 2] = Math.round(62 + (44 - 62) * fb); bd[o + 3] = 255;
+      }
+      bm.off.getContext('2d').putImageData(bm.img, 0, 0);
+    }
+    c.drawImage(bm.off, 0, 0, S, S);
+    for (const q of W.squares) {
+      if (q.kind !== 'hearth' && q.kind !== 'beacon' && q.kind !== 'market') continue;
+      c.fillStyle = q.kind === 'hearth' ? 'rgba(192,127,44,0.55)' : 'rgba(150,190,200,0.18)';
+      c.beginPath();
+      for (const [a, b2] of [[1, 1], [1, -1], [-1, -1], [-1, 1]]) {
+        const x = q.x + q.ax * a * q.hw - q.az * b2 * q.hd, z = q.z + q.az * a * q.hw + q.ax * b2 * q.hd;
+        c.lineTo(X(x), Y(z));
+      }
+      c.closePath(); c.fill();
+    }
+  } else for (const b of W.blocks) {
     const fb = Math.min(1, (fr[b.id] || 0) * 1.4), pad = 0.8 * k;
     const r = Math.round(30 + (192 - 30) * fb), g = Math.round(64 + (127 - 64) * fb), bl = Math.round(62 + (44 - 62) * fb);
     c.fillStyle = b.kind === 'hearth' ? '#c07f2c' : `rgb(${r},${g},${bl})`;
