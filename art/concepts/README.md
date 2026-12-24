@@ -16,3 +16,15 @@ each one's game scale and the lift that puts its feet on the ground. Raw Meshy d
 The "Husk" brute from the first set has no enemy yet.
 Share links: https://chatgpt.com/s/m_6b2c1ab8220c8191ac52eee28236f3a8 (Husk, Gloam Hound, Snuffer, Soot Wisp),
 https://chatgpt.com/s/m_6b2c1e53721481919f451dccedb36459 (Lamp-Eater).
+
+# Lamplighter class concept art
+
+ChatGPT turnarounds (2026-12-23) from `CLASS_CONCEPT_PROMPTS.md`: `<class>_sheet.png` plus `_front` / `_side` / `_back`
+crops for Meshy multi-image to 3D (A-pose, empty hands; the lantern and gear are drawn beside each figure).
+
+| Sheet | Class | Model |
+| --- | --- | --- |
+| `keeper_sheet.png` | Keeper (peach-orange) | not made yet |
+| `lamplighter_sheet.png` | Lamplighter (gold) | not made yet |
+| `arcwright_sheet.png` | Arc-wright (ice blue) | not made yet |
+| `tinkerer_sheet.png` | Tinkerer (burnt orange) | not made yet |
