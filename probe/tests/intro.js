@@ -1,4 +1,4 @@
-// The opening scene (flag intro): off by default; with the flag it plays once before a new player's first run, says every
+// The opening scene (flag intro, on by default): it plays once before a new player's first run, says every
 // line in order, holds the game still behind it, can be skipped or answered, is remembered, and can be replayed.
 // Screenshots of every shot: --shots[=DIR] (default the system temp dir, intro/).
 const path = require('path');
@@ -22,8 +22,8 @@ exports.run = async ({ browser, url, log, args = [] }) => {
   assert(!(await info(p)).on, 'the scene played with the flag off');
   assert(!p.errs.length, p.errs.join('\n')); await p.close();
 
-  // a new player: Play, the whole scene, answer the prompt, then the first run
-  p = await open('#flags=intro');
+  // the default, no flags. A new player: Play, the whole scene, answer the prompt, then the first run
+  p = await open('');
   await p.click('#start');
   await p.evaluate(() => { G.intro.manual = true; });
   let i = await info(p);

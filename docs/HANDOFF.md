@@ -6,14 +6,14 @@ Read this after `CLAUDE.md` when starting a new session. Update it when you stop
 - **Live**: https://codename-jamo.github.io/Lumenfall/ (gh-pages; check `core/data.js` VERSION on `lamplighters` for what is built). The model gallery preview is at `/models/gallery.html` there.
 - Working branch is `lamplighters`. `main` is the dormant Unity project.
 
-## Opening scene: merged into `lamplighters`, not released yet, flag `intro` OFF by default (2026-12-23, feedback #26)
-- Try it: `#flags=intro`, then Play (once per player, before First Round) or the "Opening scene" button on the title.
-  About 29 s to its prompt; Skip / Esc at any time. It ends on "Click or press any key" because the browser needs a fresh
+## Opening scene: merged into `lamplighters`, not released yet, flag `intro` ON by default (2026-12-24, feedback #26)
+- Plays on the first solo Play after the release, once per player (returning players too), before First Round, or from the "Opening scene" button on the title.
+  Off: `#flags=-intro`. About 29 s to its prompt; Skip / Esc at any time. It ends on "Click or press any key" because the browser needs a fresh
   gesture to capture the mouse. After Esc the browser refuses capture until the next click (the game's normal fallback).
 - `view/introScene.js` is a world of its own, drawn instead of the game's; each frame is a pure function of the clock.
   `ui/intro.js` has captions, sound cues, skip. Lines: `DATA.story.opening`. QA: `__game.playIntro()`, `introAt(t)`.
   `tests/intro.js` (in `npm test`; `--shots` saves every shot). No rules changed.
-- Before making it the default: a listening pass (sound has not been heard by a person), a phone check, a changelog line.
+- The user watched it and approved it. The release still needs a changelog line (v8.13).
 - Co-op players and invite links never get it by themselves.
 
 ## Story text: merged into `lamplighters`, not released yet (2026-12-23)
