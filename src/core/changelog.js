@@ -5,6 +5,22 @@ import { DATA } from './data.js';
 const TK = DATA.classes.tinkerer.name;   // the 4th class's name lives in one place (data.js)
 export const CHANGELOG = [
   {
+    v: 'v8.17', date: '2026-12-24', title: 'A tutorial that waits for you',
+    notes: [
+      'Every tutorial lesson now waits for you. Info cards pause the game until you click, tap or press Space, and nothing moves behind them.',
+      'Lessons that ask you to do something wait until you really do it: burn the first Wisp with your beam, press Q for your Flare, beam the surge. Take too long and a hint appears; nothing is skipped.',
+      'A real tour of the screen: the game pauses and spotlights your oil gauge, the map (M opens the big map), the district reclaimed, the ember bar, your lamps, your ability slots and the light chip, one by one.',
+      'Your first relit lamp now shows its link to the Hearth on the ground and explains why that matters.',
+      'The light levels get their own card with a diagram: Dark, Dim, Lit and Blazing, and what each does to the Murk and to your oil.',
+      'The beacon lesson says it plainly: stay inside its ring while it fills, and burn the Murk that come for it. The caption shows how far it has filled.',
+      'The first Wisp and the surge Murk in the tutorial only die to your beam, so you learn to use it (lamplight used to burn them for you).',
+      'Fixed: relighting the snuffed lamp sometimes didn\'t count and left you stuck.',
+      'Fixed: the tutorial could hand out endless lamps. You have your real lamps now; take one back with E if you run out.',
+      'Fixed: the Wren house could be saved before the tutorial asked. It waits for its lesson now.',
+      'The tutorial\'s end screen has a Send feedback button.',
+    ],
+  },
+  {
     v: 'v8.16', date: '2026-12-24', title: 'A tutorial that explains the game, and a clearer oil gauge',
     notes: [
       'The tutorial can no longer get stuck at the embers: if they are gone before the ember lesson, fresh ones appear.',
