@@ -25,7 +25,7 @@ static func update_lamp_eater(G: Dictionary, e: Dictionary, sv: Dictionary):
 	if not JS.flag(e, "phase2") and e.hp < e.maxHp * D.phase2At:
 		e.phase2 = true; e.state = "roar"; e.roarEnd = e.t + 1.3
 		G.fx.addShake(1.0); G.ui.flash(0.25)
-		G.audio.growl(true); Enemies.sfx(G, "phase")
+		G.audio.playAt("growl", e.x, e.z, true); G.audio.playAt("phase", e.x, e.z)   # Godot: from the creature (the web plays it centred)
 		G.ui.toast("The Lamp-Eater roars: it hungers faster now!", "bad")
 		G.fx.puff(e.x, 0.3, e.z, 24, 3, true, 1.5)
 		var k := 0
@@ -123,6 +123,6 @@ static func update_lamp_eater(G: Dictionary, e: Dictionary, sv: Dictionary):
 				e.state = "drink"; e.drinkLamp = lamp; e.drinkEnd = e.t + D.drinkTime * (D.phase2DrinkMult if JS.flag(e, "phase2") else 1.0); G.audio.playAt("growl", e.x, e.z, true)
 			elif dL < D.lungeRange and e.lungeCd <= 0:
 				e.state = "lampTell"; e.lungeLamp = lamp; e.tellDur = D.lungeTell * (0.7 if JS.flag(e, "phase2") else 1.0); e.tellEnd = e.t + e.tellDur
-				G.audio.growl(true); Enemies.sfx(G, "telegraph", "lampEater", e.tellDur)
+				G.audio.playAt("growl", e.x, e.z, true); G.audio.playAt("telegraph", e.x, e.z, "lampEater", e.tellDur)   # Godot: from the creature (the web plays it centred)
 		elif dP < D.slamRange * e.scale * 0.85 and e.cd <= 0:
-			e.state = "windup"; e.windEnd = e.t + D.windup; G.audio.growl(true); Enemies.sfx(G, "telegraph", "lampEater", D.windup)
+			e.state = "windup"; e.windEnd = e.t + D.windup; G.audio.playAt("growl", e.x, e.z, true); G.audio.playAt("telegraph", e.x, e.z, "lampEater", D.windup)   # Godot: from the creature (the web plays it centred)

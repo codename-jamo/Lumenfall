@@ -46,7 +46,7 @@ static func update_wisp(G: Dictionary, e: Dictionary, sv: Dictionary):
 		e.state = "tell"; e.tellEnd = e.t + D.tellTime
 		# lock on a little past you, so a lunge you don't dodge connects
 		e.lockX = P.x + dpx / dPn * 0.8; e.lockZ = P.z + dpz / dPn * 0.8
-		Enemies.sfx(G, "wispTell")
+		G.audio.playAt("wispTell", e.x, e.z)   # Godot: from the creature (the web plays it centred)
 	elif bell == null:
 		# spiral in
 		var side: float = sin(e.t * 1.7 + e.seed * 10) * 2.5

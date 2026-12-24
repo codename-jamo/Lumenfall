@@ -40,4 +40,4 @@ static func update_gloam(G: Dictionary, e: Dictionary, sv: Dictionary):
 				G.fx.ember(e.x + sin(a) * R * 0.85, 0.9, e.z + cos(a) * R * 0.85, sin(a) * 2, 0.5, cos(a) * 2, 0.6, true)
 	elif bell == null and not guttering and dP < D.attackRange and e.cd <= 0 and e.rise >= 1:
 		e.state = "windup"; e.windEnd = e.t + D.windup; e.windYaw = atan2(dpx, dpz); G.audio.playAt("growl", e.x, e.z)
-		Enemies.sfx(G, "telegraph", "gloam", D.windup)
+		G.audio.playAt("telegraph", e.x, e.z, "gloam", D.windup)   # Godot: from the creature (the web plays it centred)

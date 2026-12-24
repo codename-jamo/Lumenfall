@@ -14,7 +14,7 @@ const SPATIAL_REF := {
 	relight = 9, plant = 8, snuff = 9, zap = 10, mirror = 8, bellLamp = 10, steamHiss = 12, tripZap = 10, ratchet = 10,
 	springThunk = 12, decoyBurst = 14, splice = 14, lampPickup = 7, emberSpawn = 10, mend = 12, sanctuary = 14, flare = 14,
 	flash = 12, bellAbility = 22, enemyDie = 9, burst = 12, crit = 9, sizzle = 8, snufferHiss = 14, slam = 14, growl = 16, gulp = 14,
-	watcherCue = 10, watcherScatter = 10, watcherCommit = 10,
+	watcherCue = 10, watcherScatter = 10, watcherCommit = 10, telegraph = 14, phase = 40, wispTell = 10,
 }
 
 var G: Dictionary
@@ -49,15 +49,31 @@ var loaded := false
 ## (playtest: you could hardly hear the Murk); STEP gives each walker its stride (m per step sound), take key,
 ## gain and how far it carries (spatial ref, m). Wisps float: no steps.
 const MURK_K := 2.0
-const MURK_KEYS := ["skitter", "growl", "enemyDie", "snufferHiss", "telegraph_", "slam", "gulp", "roar", "watcher", "step_hound", "step_snuffer", "step_lampEater"]
+const MURK_KEYS := ["skitter", "growl", "enemyDie", "snufferHiss", "telegraph_", "slam", "gulp", "roar", "watcher", "murk_", "step_hound", "step_snuffer", "step_lampEater"]
 const STEP := {
 	player = {key = "step_player", stride = 1.65, g = 0.5, ref = 7.0},
 	gloam = {key = "step_hound", stride = 1.1, g = 0.8, ref = 7.0},
 	snuffer = {key = "step_snuffer", stride = 0.95, g = 0.8, ref = 6.0},
 	lampEater = {key = "step_lampEater", stride = 1.9, g = 1.0, ref = 14.0},
 }
-## a Murk you are near now and then makes itself heard: [key, gain, every s (min, max)]
-const VOICE := {gloam = ["growl_0", 0.45, 4.0, 9.0], snuffer = ["snufferHiss", 0.35, 6.0, 12.0], lampEater = ["growl_1", 0.5, 5.0, 10.0], wisp = ["skitter_wisp", 0.5, 3.0, 7.0]}
+## Each Murk's own voice. Every event lists the keys to try in order: the first is the creature's own recording
+## (murk_<name>_<event>, audio/override/), the rest what it falls back on until that recording exists.
+## loop: a seamless bed (audio/override/loop/murk_<name>.wav) heard while it is near; idle: a sound now and then
+## (every s: min, max); notice: when it first comes within NOTICE_R of you; pain: when your beam first catches it.
+const MURK := {
+	wisp = {name = "wisp", idle = ["murk_wisp_idle", "skitter_wisp"], every = [3.0, 7.0], notice = ["murk_wisp_notice"],
+		pain = ["murk_wisp_pain"], attack = ["murk_wisp_attack", "skitter_wisp"], death = ["murk_wisp_death", "enemyDie_wisp"]},
+	gloam = {name = "hound", idle = ["murk_hound_idle", "growl_0"], every = [4.0, 9.0], notice = ["murk_hound_notice", "growl_0"],
+		pain = ["murk_hound_pain"], attack = ["murk_hound_attack", "growl_0"], death = ["murk_hound_death", "enemyDie_other"]},
+	snuffer = {name = "snuffer", idle = ["murk_snuffer_idle", "snufferHiss"], every = [6.0, 12.0], notice = ["murk_snuffer_notice", "snufferHiss"],
+		pain = ["murk_snuffer_pain"], attack = ["murk_snuffer_attack", "snufferHiss"], death = ["murk_snuffer_death", "enemyDie_other"]},
+	lampEater = {name = "lampEater", idle = ["murk_lampEater_idle", "growl_1"], every = [5.0, 10.0], notice = ["murk_lampEater_notice", "roar"],
+		pain = ["murk_lampEater_pain"], attack = ["murk_lampEater_attack", "growl_1"], death = ["murk_lampEater_death", "enemyDie_lampEater"]},
+}
+const MURK_G := {idle = 0.5, notice = 0.8, pain = 0.7, loop = 0.9}
+const NOTICE_R := 14.0
+var murk_loops := {}            # type -> AudioStreamWAV (the creature's loop, if it has one)
+var murk_slots: Array = []      # [{p: AudioStreamPlayer3D, id: walker id or "", v: level}]
 var walkers := {}               # walker id -> {p: last Vector2, d: distance since its last step, v: next voice time}
 var pool_steps: Array[AudioStreamPlayer3D] = []
 var _ps := 0
@@ -94,6 +110,16 @@ func setup(g: Dictionary) -> void:
 	for i in 24:
 		var p := AudioStreamPlayer3D.new(); p.bus = "SFX"; add_child(p); pool3.append(p)
 		p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED; p.max_distance = 0.0; p.panning_strength = 1.0
+	for type in MURK:
+		var lp := OVERRIDE + "loop/murk_%s.wav" % MURK[type].name
+		if ResourceLoader.exists(lp):
+			var w: AudioStreamWAV = load(lp)
+			w.loop_mode = AudioStreamWAV.LOOP_FORWARD; w.loop_begin = 0; w.loop_end = int(round(w.get_length() * w.mix_rate))
+			murk_loops[type] = w
+	for i in 6:    # the nearest Murk's loops
+		var p := AudioStreamPlayer3D.new(); p.bus = "SFX"; add_child(p)
+		p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED; p.max_distance = 0.0; p.panning_strength = 1.0
+		murk_slots.append({p = p, id = "", v = 0.0})
 	for i in 16:   # footsteps get their own players, so a crowd's steps never cut off a growl or a death
 		var p := AudioStreamPlayer3D.new(); p.bus = "SFX"; add_child(p); pool_steps.append(p)
 		p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED; p.max_distance = 0.0; p.panning_strength = 1.0
@@ -217,16 +243,74 @@ func _steps(playing: bool, hush: bool, t: float) -> void:
 			if S != null and stepped:
 				var g: float = spatial(e.x, e.z, S.ref) * S.g
 				if g > 0.03: _play(S.key, g, Vector3(e.x, 0.1, e.z))
-			var V = VOICE.get(e.type)
-			if V != null and not hush and not voiced:
-				var w: Dictionary = walkers[id]
-				if w.v < 0: w.v = t + randf_range(1.0, V[3])
+			var M = MURK.get(e.type)
+			if M == null: continue
+			var w: Dictionary = walkers[id]
+			var d := Vector2(e.x - me.x, e.z - me.z).length() if me != null else 1e9
+			var here = _pos(e.x, e.z)
+			# notice: the first time it comes near you
+			if not w.has("seen") and d < NOTICE_R:
+				w.seen = true
+				var k := _pick(M.notice)
+				if k != "" and not hush and gate("murkNotice", 0.8): _play(k, spatial(e.x, e.z, 10.0) * MURK_G.notice, here); voiced = true
+			# pain: your beam catches it (again after it has been free of the beam a moment)
+			var beamed := JS.truthy(e.get("beamed"))
+			if beamed and not w.get("beamed", false) and t - float(w.get("painT", -9.0)) > 1.5:
+				w.painT = t
+				var k := _pick(M.pain)
+				if k != "" and gate("murkPain", 0.25): _play(k, spatial(e.x, e.z, 10.0) * MURK_G.pain, here)
+			w.beamed = beamed
+			# idle: now and then while it's near
+			if not hush and not voiced:
+				if w.v < 0: w.v = t + randf_range(1.0, M.every[1])
 				elif t >= w.v:
-					w.v = t + randf_range(V[2], V[3])
-					var g: float = spatial(e.x, e.z, 8.0) * V[1]
-					if g > 0.05 and gate("murkVoice", 1.2): _play(V[0], g, _pos(e.x, e.z)); voiced = true
+					w.v = t + randf_range(M.every[0], M.every[1])
+					var g: float = spatial(e.x, e.z, 8.0) * MURK_G.idle
+					if g > 0.05 and gate("murkVoice", 1.2): _play(_pick(M.idle), g, here); voiced = true
 	for id in walkers.keys():
 		if not seen.has(id): walkers.erase(id)
+	_murk_beds(me, hush)
+
+
+## The nearest Murk that have a loop of their own keep it playing from where they stand, louder as they close in.
+func _murk_beds(me, hush: bool) -> void:
+	if murk_loops.is_empty() or me == null: return
+	var near: Array = []
+	if G.get("enemies") != null and not hush:
+		for e in G.enemies:
+			if JS.truthy(e.get("dead")) or JS.num(e, "rise") < 1 or not murk_loops.has(e.type): continue
+			var d := Vector2(e.x - me.x, e.z - me.z).length()
+			if d < 22.0: near.append([d, "e%d" % hash(e.get("id", e.get("seed", 0))), e])
+	near.sort_custom(func(a, b): return a[0] < b[0])
+	near = near.slice(0, murk_slots.size())
+	var want := {}
+	for n in near: want[n[1]] = n
+	var dt := get_process_delta_time()
+	for S in murk_slots:   # keep slots on creatures still near; free the rest (they fade out)
+		if S.id != "" and not want.has(S.id): S.id = ""
+	for n in near:
+		var S = null
+		for s2 in murk_slots:
+			if s2.id == n[1]: S = s2
+		if S == null:
+			for s2 in murk_slots:
+				if s2.id == "" and s2.v < 0.002: S = s2; break
+			if S == null: continue
+			S.id = n[1]; S.p.stream = murk_loops[n[2].type]; S.p.play(randf() * S.p.stream.get_length())
+		S.p.position = Vector3(n[2].x, 1.0, n[2].z)
+		S.t = spatial(n[2].x, n[2].z, 6.0) * MURK_G.loop * MURK_K
+	for S in murk_slots:
+		var target: float = S.get("t", 0.0) if S.id != "" else 0.0
+		S.v = _toward(S.v, target, dt, 0.3)
+		S.p.volume_db = linear_to_db(maxf(1e-5, S.v))
+		if S.id == "" and S.v < 0.002 and S.p.playing: S.p.stop()
+
+
+## the first of these keys that has a sound ("" if none)
+func _pick(keys: Array) -> String:
+	for k in keys:
+		if sfx.has(k): return k
+	return ""
 
 
 ## true when walker `id` has covered another `stride` metres since its last step
@@ -433,10 +517,12 @@ func bellLamp(x = null, z = null, ..._a: Array) -> void:
 	if g >= 0.03: _play("bellLamp", g, _pos(x, z))
 func enemyDie(type = "", ..._a: Array) -> void:
 	if not gate("die_" + str(type), 0.05): return
-	_play("enemyDie_" + ("wisp" if type == "wisp" else "lampEater" if type == "lampEater" else "other"))
+	var M = MURK.get(str(type))
+	var k := _pick(M.death) if M != null else ""
+	_play(k if k != "" else "enemyDie_" + ("wisp" if type == "wisp" else "lampEater" if type == "lampEater" else "other"))
 func growl(big = false, ..._a: Array) -> void:
 	_cue("growl", [big])
-	if gate("growlB" if JS.truthy(big) else "growl", 0.4 if JS.truthy(big) else 0.18): _play("growl_1" if JS.truthy(big) else "growl_0")
+	if gate("growlB" if JS.truthy(big) else "growl", 0.4 if JS.truthy(big) else 0.18): _play(_pick(MURK.lampEater.attack if JS.truthy(big) else MURK.gloam.attack))
 func telegraph(kind = "gloam", dur = null, ..._a: Array) -> void:
 	_cue("telegraph", [kind])
 	if not gate("tele_" + str(kind), 0.25): return
@@ -457,6 +543,7 @@ func slam(a = 1.0, ..._a: Array) -> void:
 	if k > 0.7: _play("slam_hi", k)
 	else: _play("slam_lo", k / 0.5)
 func gulp(..._a: Array) -> void: _play("gulp")
+func wispTell(..._a: Array) -> void: if gate("wispTell", 0.2): _play(_pick(MURK.wisp.attack), 1.5)
 func snufferHiss(..._a: Array) -> void:
 	_cue("snufferHiss", []); if gate("snufferHiss", 1.0): _play("snufferHiss")
 func denied(..._a: Array) -> void: if gate("denied", 0.2): _play("denied")

@@ -500,10 +500,10 @@
    "takes": 6
   },
   "step_snuffer": {
-   "takes": 4
+   "takes": 6
   },
   "step_lampEater": {
-   "takes": 4
+   "takes": 6
   }
  }
 }

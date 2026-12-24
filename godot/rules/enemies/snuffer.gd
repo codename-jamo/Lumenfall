@@ -107,7 +107,7 @@ static func update_snuffer(G: Dictionary, e: Dictionary, sv: Dictionary) -> bool
 				if dP < 35:
 					G.ui.hint(DATA.hints.snuffer, "snuffer", true); G.audio.playAt("snufferHiss", e.x, e.z)
 				else: G.ui.toast("A house is going dark: see the map" if e.target.kind == "house" else "A lamp is going out: see the map", "bad")
-				Enemies.sfx(G, "telegraph", "snuffer", ((D.snuffTimeHouse * float(Cards.snuff_slow(G, "house"))) if e.target.kind == "house" else (D.snuffTimeLamp * float(Cards.snuff_slow(G)))) - 0.3)
+				G.audio.playAt("telegraph", e.x, e.z, "snuffer", ((D.snuffTimeHouse * float(Cards.snuff_slow(G, "house"))) if e.target.kind == "house" else (D.snuffTimeLamp * float(Cards.snuff_slow(G)))) - 0.3)
 			if G.fx.rng.next() < dt * 12: G.fx.puff(sv.tx, 1 + G.fx.rng.next() * 2, sv.tz, 1, 1, true, 1.4)
 			var need: float = (D.snuffTimeHouse * float(Cards.snuff_slow(G, "house"))) if e.target.kind == "house" else (D.snuffTimeLamp * float(Cards.snuff_slow(G)))
 			if e.snuffT >= need:
