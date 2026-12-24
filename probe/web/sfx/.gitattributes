@@ -1,0 +1,3 @@
+# The web game serves these from GitHub Pages, which does not serve Git LFS files: keep them as plain blobs
+# (the repo-wide .gitattributes sends *.mp3 to LFS). Written by probe/tools/sfx/convert.mjs.
+*.mp3 -filter -diff -merge -text
