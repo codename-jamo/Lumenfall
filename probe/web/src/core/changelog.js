@@ -5,6 +5,17 @@ import { DATA } from './data.js';
 const TK = DATA.classes.tinkerer.name;   // the 4th class's name lives in one place (data.js)
 export const CHANGELOG = [
   {
+    v: 'v8.13', date: '2026-12-24', title: 'Harder co-op, a tougher Lamp-Eater, and a clearer low-oil warning',
+    notes: [
+      'Co-op is harder: each extra lamplighter now brings more Murk at once, bigger surges and tougher Murk than before. A team that sticks together and works for it still wins, but losing a house or a lamp is normal now.',
+      'The Lamp-Eater is much tougher in co-op: far more health for each extra player, more wisps around it, a bigger ring of wisps when it roars, and a lamp it drinks heals it properly. Keep it away from your lamps. Solo is unchanged.',
+      'Reviving a guttering teammate takes a little longer (3 s), they get up with less oil, and getting back up on your own in connected light takes longer. Going down now costs the team something.',
+      'Fixed: in co-op your view could spin by itself. When a night started from the host, the game couldn\'t capture the mouse and fell back to turning whenever the cursor rested near a screen edge. Now it just shows "Click to look around" until you click.',
+      'Low oil is easier to notice. Below 25 oil the edges of the screen darken and beat with your heartbeat, and under 10 oil they glow ember red and your oil gauge beats red too. The middle of the screen stays clear.',
+      'Below 25 oil your footsteps (and a little of the Murk\'s noise) quieten so the heartbeat sits on top, and the heartbeat gets a bit louder as your oil runs out.',
+    ],
+  },
+  {
     v: 'v8.12.2', date: '2026-12-24', title: 'Recorded sounds for everyone',
     notes: [
       'The recorded sound effects are now on for everyone: footsteps, a voice for each kind of Murk, and recorded versions of the street, the lamps, your beam, the cards and the bells. No need to add anything to the address any more.',

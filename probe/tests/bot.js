@@ -5,13 +5,13 @@
 // runBot(page, url, { seed, policy, cls, patch, trace }) -> { end, nights, log, trace, errors }
 //   patch: { 'dotted.DATA.key': value, __maxT: sim seconds cap (default 2400), __loopAt, __ring }
 //   trace: every N sim seconds record [t, phase, fingerprint of the rules state] (the golden test uses it)
-async function runBot(page, url, { seed = 1, policy = 'careful', cls = 'lamplighter', patch = null, trace = 0 } = {}) {
+async function runBot(page, url, { seed = 1, policy = 'careful', cls = 'lamplighter', patch = null, trace = 0, team = 1 } = {}) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await page.goto(`${url}#test-seed-${seed}`);
   await page.waitForFunction(() => window.__game && __game.state.phase === 'walk');
-  const report = await page.evaluate(async ({ policy, patch, seed, cls, trace }) => {
+  const report = await page.evaluate(async ({ policy, patch, seed, cls, trace, team }) => {
     const g = __game; g.setPaused(true); g.noRender(true);
     const { DATA } = await import('./src/core/data.js');
     g.class(cls); g.start(seed); g.setPaused(true); g.noRender(true);
@@ -21,6 +21,9 @@ async function runBot(page, url, { seed = 1, policy = 'careful', cls = 'lampligh
       // newRun restores every key a pact touches (meta.js): patch those again after the start
       for (const k in patch) { if (k.startsWith('__')) continue; const path = k.split('.'); let o = DATA; while (path.length > 1) o = o[path.shift()]; o[path[0]] = patch[k]; }
     }
+    // v8.13 team: an n-player co-op run, players 2..n bot-driven teammates (qaTeam.js); solo runs never call it
+    if (team > 1) { g.botTeam(team); g.setPaused(true); g.noRender(true); }
+    let foeSum = 0, foeN = 0, bossHp0 = null;
     const LOOP_AT = patch && patch.__loopAt ? patch.__loopAt : 4;
     let rs = seed * 9301 + 49297; const rnd = () => { rs = (rs * 16807) % 2147483647; return rs / 2147483647; };
     const log = [], nights = [], ring = [], traceLog = [];
@@ -38,7 +41,7 @@ async function runBot(page, url, { seed = 1, policy = 'careful', cls = 'lampligh
     for (let iter = 0; iter < maxIter; iter++) {
       const st = g.state;
       if (trace && iter % Math.round(trace * 10) === 0) traceLog.push([Math.round(t), st.phase, fp(st)]);
-      if (st.phase === 'win' || st.phase === 'lose') { log.push({ ring: ring.slice(-30) }); log.push({ end: st.phase, night: st.night, t: Math.round(t), dmgBy: st.stats.dmgBy, nightT: Math.round(st.nightTime), bossT: bossStart === null ? null : Math.round(t - bossStart), guttered: st.stats.guttered, relinks: st.stats.relinks || 0, lowPct: st.stats.playerT ? +(100 * (st.stats.lowOilT || 0) / st.stats.playerT).toFixed(1) : 0, stRef: st.stats.stationRefills || 0, stOil: Math.round(st.stats.stationOil || 0), blazT: Math.round(st.stats.blazingT || 0), embers: [st.stats.embersMade || 0, st.stats.embersRelit || 0, st.stats.embersRestored || 0], cuts: st.stats.cuts || 0, drag: st.surgeStage.drag, cls, barPicks: st.stats.barPicks || 0, picks: (st.stats.picks || 0) + dawnPicks, playerT: Math.round(st.stats.playerT || 0), blazPct: st.stats.playerT ? +(100 * (st.stats.blazingT || 0) / st.stats.playerT).toFixed(1) : 0, embersGot: st.stats.embers || 0, embersSp: st.stats.embersSpawned || 0, abil: st.stats.abilities || {}, tk: { pins: st.stats.pins || 0, traps: st.stats.traps || 0, decoy: st.stats.decoyBursts || 0, splices: st.stats.splices || 0, puffs: st.stats.springPuffs || 0, trips: st.stats.trips || 0 }, jumps }); break; }
+      if (st.phase === 'win' || st.phase === 'lose') { log.push({ ring: ring.slice(-30) }); log.push({ end: st.phase, night: st.night, t: Math.round(t), team, murkAvg: foeN ? +(foeSum / foeN).toFixed(1) : 0, downs: st.stats.downs || 0, revives: st.stats.revives || 0, kills: st.stats.kills, dmgBy: st.stats.dmgBy, nightT: Math.round(st.nightTime), bossT: bossStart === null ? null : Math.round(t - bossStart), guttered: st.stats.guttered, relinks: st.stats.relinks || 0, lowPct: st.stats.playerT ? +(100 * (st.stats.lowOilT || 0) / st.stats.playerT).toFixed(1) : 0, stRef: st.stats.stationRefills || 0, stOil: Math.round(st.stats.stationOil || 0), blazT: Math.round(st.stats.blazingT || 0), embers: [st.stats.embersMade || 0, st.stats.embersRelit || 0, st.stats.embersRestored || 0], cuts: st.stats.cuts || 0, drag: st.surgeStage.drag, cls, barPicks: st.stats.barPicks || 0, picks: (st.stats.picks || 0) + dawnPicks, playerT: Math.round(st.stats.playerT || 0), blazPct: st.stats.playerT ? +(100 * (st.stats.blazingT || 0) / st.stats.playerT).toFixed(1) : 0, embersGot: st.stats.embers || 0, embersSp: st.stats.embersSpawned || 0, abil: st.stats.abilities || {}, tk: { pins: st.stats.pins || 0, traps: st.stats.traps || 0, decoy: st.stats.decoyBursts || 0, splices: st.stats.splices || 0, puffs: st.stats.springPuffs || 0, trips: st.stats.trips || 0 }, jumps }); break; }
       if (st.phase === 'dawn') {
         nights.push({ night: st.night, dur: Math.round(t - nightStart), saved: st.houses.saved, total: st.houses.total, reclaimed: +st.chain.reclaimed.toFixed(2), minOil: Math.round(minOil), kills: st.stats.kills, surges: st.surge.count, guttered: st.stats.guttered, relinks: st.stats.relinks || 0, lowPct: st.stats.playerT ? +(100 * (st.stats.lowOilT || 0) / st.stats.playerT).toFixed(1) : 0, stRef: st.stats.stationRefills || 0, drag: st.surgeStage.drag, oilSpent: st.stats.oilSpent || 0, loops: loopsBuilt, whyT: Object.fromEntries(Object.entries(whyT).map(([k, v]) => [k, Math.round(v)])), looped: st.chain.looped, bridges: st.chain.bridges });
         g.pickCard(0); dawnPicks++; whyT = {}; nightStart = t; minOil = 100; project = null; loopsBuilt = 0; continue;
@@ -47,6 +50,7 @@ async function runBot(page, url, { seed = 1, policy = 'careful', cls = 'lampligh
       if (policy === 'camp' && t > 60 * 12) { log.push({ end: 'campTimeout', night: st.night, t: Math.round(t) }); break; }
       if (st.phase === 'boss' && bossStart === null) bossStart = t;
       minOil = Math.min(minOil, st.oil);
+      if (iter % 10 === 0) { foeSum += st.enemyCount; foeN++; }
       const P = st.player;
       if (iter % 300 === 0) log.push({ t: Math.round(t), ph: st.phase, x: Math.round(P.x), z: Math.round(P.z), oil: Math.round(st.oil), rec: +st.chain.reclaimed.toFixed(2), foes: st.enemyCount, ch: st.lampCharges, surge: st.surge.phase, br: st.chain.bridges, lp: st.chain.looped });
       const inp = { moveX: 0, moveY: 0, beam: false, use: false, sprint: false };
@@ -306,7 +310,7 @@ async function runBot(page, url, { seed = 1, policy = 'careful', cls = 'lampligh
     }
     if (!log.some((l) => l.end)) log.push({ ring: ring.slice(-(patch && patch.__ring ? patch.__ring : 20)) });
     return { log: log.slice(-12), nights, trace: traceLog };
-  }, { policy, patch, seed, cls, trace });
+  }, { policy, patch, seed, cls, trace, team });
   const end = report.log.find((l) => l.end) || { end: 'cap' };
   return { seed, policy, cls, end, nights: report.nights, log: report.log, trace: report.trace, errors };
 }
