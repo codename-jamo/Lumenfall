@@ -17,7 +17,7 @@ exports.run = async ({ browser, url, log }) => {
     const page = await newPage(browser, { width: 320, height: 200 });
     const hits = [];
     page.on('request', (r) => { if (/\/sfx\//.test(new URL(r.url()).pathname)) hits.push(r.url()); });
-    await page.goto(url + '#test');
+    await page.goto(url + '#test&flags=-sfx');   // v8.12.2: sfx is on by default; -sfx turns it off
     await page.waitForFunction(() => !!window.__game, null, { timeout: 30000 });
     await page.evaluate(() => { __game.audioInit(); __game.start(); __game.noRender(true); });
     await page.waitForTimeout(2500);

@@ -33,7 +33,7 @@ export function updateGloam(G, e, sv) {
     }
   } else if (!bell && !guttering && dP < D.attackRange && e.cd <= 0 && e.rise >= 1) {
     e.state = 'windup'; e.windEnd = e.t + D.windup; e.windYaw = Math.atan2(dpx, dpz); G.audio.playAt('growl', e.x, e.z);
-    sfx(G, 'telegraph', 'gloam', D.windup);
+    G.audio.playAt('telegraph', e.x, e.z, 'gloam', D.windup);   // v8.12.2: from the Gloam (was in your ears)
     e.shufN = (e.shufN || 0) + 1;
   } else if (!bell && dP < D.attackRange + 0.4 && e.rise >= 1 && (e.cd > 0 || guttering)) {
     // v8.11 between swings: a slow restless sidestep around you (one way per swing), keeping just inside its reach, rather

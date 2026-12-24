@@ -85,7 +85,7 @@ export function updateSnuffer(G, e, sv) {
         e.announced = true;
         if (dP < 35) { G.ui.hint(DATA.hints.snuffer, 'snuffer', true); G.audio.playAt('snufferHiss', e.x, e.z); }
         else G.ui.toast(e.target.kind === 'house' ? 'A house is going dark: see the map' : 'A lamp is going out: see the map', 'bad');
-        sfx(G, 'telegraph', 'snuffer', (e.target.kind === 'house' ? (D.snuffTimeHouse * snuffSlow(G, 'house')) : (D.snuffTimeLamp * snuffSlow(G))) - 0.3);
+        G.audio.playAt('telegraph', e.x, e.z, 'snuffer', (e.target.kind === 'house' ? (D.snuffTimeHouse * snuffSlow(G, 'house')) : (D.snuffTimeLamp * snuffSlow(G))) - 0.3);
       }
       if (G.fx.rng() < dt * 12) G.fx.puff(sv.tx, 1 + G.fx.rng() * 2, sv.tz, 1, 1, true, 1.4);
       const need = e.target.kind === 'house' ? (D.snuffTimeHouse * snuffSlow(G, 'house')) : (D.snuffTimeLamp * snuffSlow(G));

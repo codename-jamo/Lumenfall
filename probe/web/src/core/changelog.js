@@ -5,6 +5,15 @@ import { DATA } from './data.js';
 const TK = DATA.classes.tinkerer.name;   // the 4th class's name lives in one place (data.js)
 export const CHANGELOG = [
   {
+    v: 'v8.12.2', date: '2026-12-24', title: 'Recorded sounds for everyone',
+    notes: [
+      'The recorded sound effects are now on for everyone: footsteps, a voice for each kind of Murk, and recorded versions of the street, the lamps, your beam, the cards and the bells. No need to add anything to the address any more.',
+      'The warning sound before a Murk strikes now comes from that Murk, so you can hear which side the hit is coming from. Up close it is as loud as ever; one winding up at your teammate across the street is quieter.',
+      'The Lamp-Eater\'s growl as it winds up comes from the Lamp-Eater too.',
+      'Prefer the old sounds? Add #flags=-sfx to the end of the address.',
+    ],
+  },
+  {
     v: 'v8.12.1', date: '2026-12-24', title: 'Recorded sounds: louder Murk and heartbeat',
     notes: [
       'With the recorded sounds preview on (#flags=sfx): the Murk\'s voices, footsteps, growls and deaths are clearly louder.',
