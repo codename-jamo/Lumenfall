@@ -61,7 +61,7 @@ exports.run = async ({ browser, url, log }) => {
     const wrapA = (d) => Math.atan2(Math.sin(d), Math.cos(d));
     let maxStep = 0; for (let i = 3; i < turn.length; i++) if (turn[i] !== null && turn[i - 1] !== null) maxStep = Math.max(maxStep, Math.abs(wrapA(turn[i] - turn[i - 1])));
     log(`host turned through +-pi: client-drawn avatar yaw ${turn.filter((_, i) => i % 6 === 0).map((v) => v === null ? '-' : v.toFixed(2)).join(' ')}, max step ${maxStep.toFixed(2)} rad`);
-    assert(turn.some((v) => v !== null) && maxStep < 0.6, `teammate avatar yaw jumps across +-pi: max step ${maxStep}`);
+    assert(turn[turn.length - 1] !== null && turn[turn.length - 1] < -1.5 && maxStep < 0.6, `teammate avatar yaw across +-pi: max step ${maxStep}, last ${turn[turn.length - 1]} (should have crossed to about -2.3)`);
     // v8.8 team scaling: two lamplighters = Murk caps / surges x1.7 and health x1.1 (DATA.coop)
     // v8.9: the Lamp-Eater's own factor x1.5 (DATA.enemies.lampEater.hpPerExtraPlayer)
     // v8.13 (co-op harder): caps / surges x1.8, health x1.2, the Lamp-Eater x2
