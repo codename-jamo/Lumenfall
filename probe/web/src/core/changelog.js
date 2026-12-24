@@ -16,6 +16,7 @@ export const CHANGELOG = [
       'The oil gauge on your lantern sits on a dark plate, so it stands out on bright Blazing ground too.',
       'The pause screen fits on the screen again: its top is no longer cut off, and on small screens it scrolls.',
       'The story line at the top no longer runs into the ember bar.',
+      'Also new since v8.14 (not announced before): standing right by a lit lamp now refills your oil about three times faster (still up to half), and the tutorial waits for you to read each line, calls out when lamplight burns a Wisp, and explains running out of oil.',
     ],
   },
   {
