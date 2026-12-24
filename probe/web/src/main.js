@@ -6,6 +6,7 @@ import { FX } from './view/fx.js';
 import { WorldView } from './view/worldView.js';
 import { Surges } from './rules/surge.js';
 import { SurgeView } from './view/surgeView.js';
+import { MurkWallView } from './view/murkWall.js';
 import { Input } from './ui/input.js';
 import { UI } from './ui/ui.js';
 import { Audio } from './audio/audio.js';
@@ -157,6 +158,7 @@ G.fx = new FX(scene);
 G.worldView = new WorldView(scene);
 G.surge = new Surges();
 G.surgeView = new SurgeView(scene);
+const murkWalls = new MurkWallView(scene);   // v8.16 the First Round's walls of Murk
 G.view = Object.assign(G.view || {}, { addLamp: addLampMesh, removeLamp: removeLampMesh, uploadLights });   // hooks the rules call (rules/lamps.js)
 G.input = new Input(canvas);
 G.ui = new UI(G);
@@ -346,6 +348,7 @@ function syncVisuals(dt) {
   uploadLights(G);   // visual only: G.lights (gameplay) is rebuilt by the sim step
   syncLampMeshes(G);
   G.surgeView.sync(G);
+  murkWalls.sync(G, dt || 0.016);
   // fog: thin on reclaimed ground, thicker on the Murk's ground, thick inside a surge's smog
   {
     const F = DATA.fog, murk = P.inMurk && ['walk', 'stand'].includes(G.phase) ? 1 : 0;

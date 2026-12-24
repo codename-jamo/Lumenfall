@@ -116,7 +116,7 @@ exports.run = async ({ browser, url, log, args = [] }) => {
 
   const seen = [];
   let minOil = 1e9, downs = 0, info = await page.evaluate(() => __game.firstRound());
-  const want = ['leave', 'oil', 'relightA', 'linked', 'relightB', 'relightC', 'beam', 'lightBurns', 'ability', 'plant', 'bridge', 'snuffer', 'cut',
+  const want = ['goal', 'leave', 'oil', 'relightA', 'linked', 'district', 'relightB', 'relightC', 'rings', 'beam', 'lightBurns', 'levels', 'levelsOil', 'ability', 'plant', 'bridge', 'lampsMore', 'snuffer', 'cut',
     'loop', 'strike', 'loopsProtect', 'house', 'saved', 'embers', 'card', 'lowOil', 'down', 'station', 'beaconLamp', 'surge', 'beacon', 'stand'];
   let cutShot = false, sawFill = false, burned = null, unseen = null, ticked = false;
   // v8.14: facing away from lamp C, the scripted Snuffer neither rises nor snuffs, and the edge arrow shows; facing it, it does
@@ -224,6 +224,72 @@ exports.run = async ({ browser, url, log, args = [] }) => {
   log('continue -> night 1 of a normal run');
   await page.close();
 
+  // ---------------------------------------------------------------- v8.16: walls of Murk, the beacon lock, the ember step
+  const p3 = await newPage(browser, { width: 1280, height: 720 });
+  await openGame(p3, url, '#test-firstround');
+  await p3.waitForFunction(() => __game.firstRound() && __game.state.phase === 'walk');
+  const gate = await p3.evaluate(() => {
+    const g = __game, G = window.G; g.setPaused(true); g.noRender(true);
+    const wall = (id) => g.firstRound().walls.find((w) => w.id === id).active;
+    // run north up the street past lamp B, sprinting, for 4 s
+    const run = () => { G.player.x = 29.5; G.player.z = 30; let maxZ = -1e9; for (let i = 0; i < 40; i++) { G.player.yaw = Math.PI; G.player.pitch = 0; g.hold({ moveY: 1, sprint: true }); g.step(0.1); maxZ = Math.max(maxZ, G.player.z); } g.hold(null); return +maxZ.toFixed(2); };
+    const out = { before: { wall: wall('toC'), maxZ: run(), hits: g.firstRound().wallHits, toast: [...document.querySelectorAll('#toasts .toast')].map((t) => t.textContent).join(' | ') } };
+    // the beacon can't be lit before its step: stand at its foot and hold E
+    const b = G.world.beacon;
+    G.player.x = b.useX; G.player.z = b.useZ;
+    let saw = null;
+    for (let i = 0; i < 30; i++) { g.lookAt(b.x, b.z, 0); g.hold({ use: true }); g.step(0.1); saw = saw || g.state.player.interact; }
+    g.hold(null);
+    out.beacon = { locked: g.firstRound().beaconLocked, interact: saw, phase: G.phase };
+    // the step that needs the street: the wall lifts and the same run goes through
+    g.frGoto('relightC');
+    out.after = { wall: wall('toC'), maxZ: run(), id: g.firstRound().id };
+    out.walls = g.firstRound().walls.filter((w) => w.active).map((w) => w.id);
+    // the beacon's step unlocks it
+    g.frGoto('beacon');
+    G.player.x = b.useX; G.player.z = b.useZ; g.lookAt(b.x, b.z, 0); g.hold({}); g.step(0.1); g.hold(null);
+    out.beacon2 = { locked: g.firstRound().beaconLocked, interact: g.state.player.interact };
+    return out;
+  });
+  log(`walls of Murk / beacon lock: ${JSON.stringify(gate)}`);
+  assert(gate.before.wall && gate.before.maxZ < 33.5 && gate.before.hits > 0, `the Murk wall north of lamp B did not stop the run ahead: ${JSON.stringify(gate.before)}`);
+  assert(/Murk is too thick/.test(gate.before.toast), 'no "The Murk is too thick" line at the wall');
+  assert(gate.beacon.locked && gate.beacon.interact !== 'beacon' && gate.beacon.phase === 'walk', `the beacon could be used before its step: ${JSON.stringify(gate.beacon)}`);
+  assert(!gate.after.wall && gate.after.maxZ > 38, `the wall did not lift for its step: ${JSON.stringify(gate.after)}`);
+  assert(!gate.beacon2.locked && gate.beacon2.interact === 'beacon', `the beacon step did not unlock the beacon: ${JSON.stringify(gate.beacon2)}`);
+  if (shotDir) {
+    // the wall from the street, close up
+    await p3.evaluate(() => { const g = __game, G = window.G; g.frGoto('relightB'); G.player.x = 29.5; G.player.z = 27; g.look(Math.PI, 0.05); g.hold({ moveY: 1 }); for (let i = 0; i < 30; i++) { G.player.yaw = Math.PI; g.step(0.1); } g.hold(null); g.noRender(false); g.render(0.3); g.render(0.3); });
+    await p3.screenshot({ path: path.join(shotDir, 'murk-wall.png') });
+  }
+  assert(p3.errs.length === 0, p3.errs.join(' | '));
+  await p3.close();
+
+  // #35 "the ember despawned and I couldn't continue": the house's embers all picked up before beat 8 set the bar to them
+  const p4 = await newPage(browser, { width: 960, height: 540 });
+  await openGame(p4, url, '#test-firstround');
+  await p4.waitForFunction(() => __game.firstRound() && __game.state.phase === 'walk');
+  const emb = await p4.evaluate(() => {
+    const g = __game, G = window.G; g.setPaused(true); g.noRender(true);
+    g.frGoto('saved'); G.barEmbers.length = 0;   // as if every ember was grabbed while the save caption was read
+    for (let i = 0; i < 80 && g.firstRound().id !== 'embers'; i++) g.step(0.1);
+    for (let i = 0; i < 5; i++) g.step(0.1);
+    const out = { id: g.firstRound().id, embers: G.barEmbers.length, need: G.bar.need, v: G.bar.v, respawns: g.firstRound().emberRespawns, mark: !!g.firstRound().mark };
+    // pick them up one by one (walking into them), and the cards come
+    for (let k = 0; k < 12 && g.firstRound().id === 'embers' && !g.firstRound().ready; k++) {
+      const e = G.barEmbers[0]; if (!e) { g.step(0.2); continue; }
+      G.player.x = e.x; G.player.z = e.z; g.step(0.1); g.step(0.1);
+    }
+    for (let i = 0; i < 60 && g.firstRound().id === 'embers'; i++) g.step(0.1);
+    out.next = g.firstRound().id; out.offers = (G.player.offers || []).length;
+    return out;
+  });
+  log(`embers gone before beat 8: ${JSON.stringify(emb)}`);
+  assert(emb.id === 'embers' && emb.embers >= emb.need - emb.v && emb.embers > 0 && emb.respawns > 0 && emb.mark, `the ember step had nothing to pick up: ${JSON.stringify(emb)}`);
+  assert(emb.next === 'card' && emb.offers > 0, `the ember step soft-locked: ${JSON.stringify(emb)}`);
+  assert(p4.errs.length === 0, p4.errs.join(' | '));
+  await p4.close();
+
   // ---------------------------------------------------------------- skipping
   const p2 = await newPage(browser, { width: 960, height: 540 });
   await openGame(p2, url, '#test-firstround');
@@ -249,7 +315,7 @@ exports.run = async ({ browser, url, log, args = [] }) => {
   assert(p2.errs.length === 0, p2.errs.join(' | '));
   assert(sk.shown, 'the pause menu has no Skip tutorial button in the tutorial');
   assert(!sk.after.fr && sk.after.title && sk.after.done, 'Skip tutorial (from #test-firstround) did not return to the title and mark it done');
-  assert(sk.again === 'leave' && !sk.r2.fr && sk.r2.title, 'the Tutorial button / skip back to the title failed');
+  assert(sk.again === 'goal' && !sk.r2.fr && sk.r2.title, 'the Tutorial button / skip back to the title failed');
   assert(!sk.r3.fr && sk.phase3 === 'walk' && sk.night === 1 && !sk.world3, 'skipping an auto-started tutorial did not start night 1');
   await p2.close();
 };

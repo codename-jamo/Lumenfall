@@ -117,7 +117,7 @@ function interactCandidates(G) {
   const b = W.beacon;
   if (G.phase === 'walk') {
     const d = Math.hypot(b.x - P.x, b.z - P.z) - b.r;
-    if (d < R + 0.6) out.push({ kind: 'beacon', obj: b, d, hold: DATA.beacon.startHold, label: W.isHarbour ? 'Light the harbour lighthouse' : 'Light the beacon' });
+    if (d < R + 0.6 && !b.locked) out.push({ kind: 'beacon', obj: b, d, hold: DATA.beacon.startHold, label: W.isHarbour ? 'Light the harbour lighthouse' : 'Light the beacon' });   // b.locked: the First Round, until its beacon step
   }
   // Prefer what the player is looking at, so a street lamp beside a door doesn't steal the house.
   const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw);

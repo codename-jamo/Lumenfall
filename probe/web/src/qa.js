@@ -16,7 +16,7 @@ import { relightCost, relightCostFor } from './rules/player.js';
 import { computeAllStats, depthOf, setPlayerClass, startNight, startStand, updateRun } from './rules/run.js';
 import { stationInfo } from './rules/stations.js';
 import { endTutorial } from './rules/tutorial.js';
-import { firstRoundInfo } from './rules/firstRound.js';
+import { firstRoundInfo, firstRoundGoto } from './rules/firstRound.js';
 import { feedbackUrl, runStats } from './ui/guide.js';
 import { teamDawn, teamTick } from './qaTeam.js';
 
@@ -131,6 +131,7 @@ export function installQA(ctx) {
     // ---- v8.10 the First Round tutorial (flag firstRound; #test-firstround starts in it)
     // firstRound(): where it is: { beat 1-11, id, step, caption, mark (the target), cutSeen, loopHeld, log, lamps A-K, ... }
     firstRound() { return firstRoundInfo(G); },
+    frGoto(id) { return firstRoundGoto(G, id); },   // v8.16: jump the First Round to a step (tests)
     startFirstRound(then = 'title') { startFirstRound(then); G.input.exitLock(); return firstRoundInfo(G); },
     skipFirstRound() { leaveFirstRound(G.fr && G.fr.then === 'run' ? 'run' : 'title'); return { phase: G.phase, fr: !!G.fr, title: !document.getElementById('title').classList.contains('hidden') }; },
     // the continue screen ("You're ready"); press its buttons: 'run' | 'title' | 'again'
