@@ -225,6 +225,21 @@ func announce(G_: Dictionary):
 	G_.stats.surges = JS.num(G_.stats, "surges") + 1
 
 
+# v8.10 the First Round tutorial: announce a surge of n Murk from (ox, oz) at a given light (no random draws)
+func announce_at(G_: Dictionary, tgt: Dictionary, ox: float, oz: float, n: float):
+	var dx: float = tgt.x - ox
+	var dz: float = tgt.z - oz
+	var len := GMath.hypot(dx, dz)
+	if len == 0: len = 1
+	cur = {phase = "warn", t = 0.0, warn = warn_time(G_), ox = ox, oz = oz, dx = dx / len, dz = dz / len, len = maxf(0, len - 7), front = 0.0, alpha = 0.0,
+		target = tgt, foes = [], n = n}
+	flickT = 0.4
+	nextT = 1e9
+	if G_.audio.has_method("surgeWarn"): G_.audio.surgeWarn()
+	G_.ui.toast("A surge is coming!", "bad")
+	G_.stats.surges = JS.num(G_.stats, "surges") + 1
+
+
 func release(G_: Dictionary, s: Dictionary):
 	s.phase = "roll"; s.t = GameData.DATA.surge.warn
 	var N: Dictionary = night

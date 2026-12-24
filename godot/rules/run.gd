@@ -14,6 +14,12 @@ static func compute_stats(cards = [], cls = null, team = null, solo = true) -> V
 	return Cards.compute_stats(cards, cls, team, solo)
 
 
+# this night's DATA.nights entry (the First Round tutorial has its own: FirstRound.NIGHT)
+static func night_data(G: Dictionary, idx = null) -> Dictionary:
+	if G.get("fr") != null: return FirstRound.NIGHT
+	return GameData.DATA.nights[int(G.night if idx == null else idx)]
+
+
 # Each player's stats: their class + their own cards + every TEAM card anyone holds (folded into everyone's stats).
 static func compute_all_stats(G: Dictionary):
 	G.computeAllStats = func(g): Run.compute_all_stats(g)
@@ -85,14 +91,16 @@ static func team_scales(G: Dictionary):
 			e.hp *= k; e.maxHp *= k
 
 
-static func new_run(G: Dictionary, seed: float):
+# fr: the First Round tutorial's state (FirstRound.make_first_round), else null
+static func new_run(G: Dictionary, seed: float, fr = null):
+	G.fr = fr
 	G.seed = seed
 	# every run starts its clock at 0 (G.time drives timers and some light flicker the rules read, so how long the title
 	# screen was up must not matter) and with no ability effects left over from the last run
 	if G.get("netRole") != "client": G.time = 0.0
 	G.flares = []; G.sanct = []; G.bells = []
 	# Ledger perks + Murk Pacts: DATA overrides, restored and re-applied every run (none in #test mode or co-op)
-	G.meta = Meta.apply_meta(G)
+	G.meta = Meta.apply_meta({testMode = true} if fr != null else G)   # (none in the First Round either)
 	G.daily = JS.same(seed, Meta.daily_seed())
 	G.runLog = {saved = [], lost = []}; G.metaRecorded = false
 	G.rng = Rng.new(GMath.hash_seed([seed, "run"]))
@@ -105,18 +113,23 @@ static func new_run(G: Dictionary, seed: float):
 	start_night(G, 0)
 
 
+# v8.10 FIRST ROUND (flag firstRound): the scripted tutorial street, solo. then: "run" or "title" (the screens decide).
+static func new_first_round(G: Dictionary, then := "run"):
+	new_run(G, 1.0, FirstRound.make_first_round(then))
+
+
 static func start_night(G: Dictionary, idx):
 	var DATA: Dictionary = GameData.DATA
 	var ii := int(idx)
 	G.night = float(idx)
-	var N: Dictionary = DATA.nights[ii]
+	var N: Dictionary = night_data(G, idx)
 	G.rng = Rng.new(GMath.hash_seed([G.seed, "nightplay", float(idx)]))
 	if JS.truthy(G.get("world")): G.worldView.hide(G.world)
 	for l in G.lamps.duplicate(): Lamps.remove_lamp(G, l, "quiet")
 	Enemies.clear_enemies(G, false)
 	G.pendingBursts.clear()
 	G.fx.reset()
-	G.world = World.generate_night(G.seed, ii, N)
+	G.world = FirstRound.first_round_world() if G.get("fr") != null else World.generate_night(G.seed, ii, N)
 	Nav.build_nav(G.world)
 	G.world.reach = Nav.check_reachable(G.world)
 	if not G.world.reach.ok: push_warning("district reachability check failed %s" % [G.world.reach.get("unreachable")])
@@ -153,6 +166,7 @@ static func start_night(G: Dictionary, idx):
 	G.ui.banner(String(N.name).to_upper(), N.title, 5)
 	G.ui.fade(false)
 	G.audio.nightStart()
+	if G.get("fr") != null: FirstRound.setup_first_round(G)
 	Tutorial.start_tutorial(G)
 	if not JS.truthy(G.get("tut")): G.ui.hint(DATA.hints.move, "move")
 	# co-op: night 1 is never the taught street; a few short captions instead
@@ -174,7 +188,7 @@ static func start_stand(G: Dictionary):
 	G.audio.beaconStart()
 	if G.audio.has_method("surgeWarn"): G.audio.surgeWarn()
 	G.ui.clearHints()
-	G.ui.banner("HOLD THE BEACON", "The harbour lighthouse" if JS.truthy(G.world.get("isHarbour")) else DATA.nights[int(G.night)].title, 1e9)
+	G.ui.banner("HOLD THE BEACON", "The harbour lighthouse" if JS.truthy(G.world.get("isHarbour")) else night_data(G).title, 1e9)
 	G.ui.hint(DATA.hints.stand, "stand", true)
 	if G.murkDebt > 0: G.ui.toast("The lost come back as Murk: +%s" % JS.str(G.murkDebt), "bad")
 
@@ -189,6 +203,8 @@ static func _finish_stand(G: Dictionary) -> void:
 	G.audio.burst(); G.audio.houseSaved()
 	Enemies.clear_enemies(G, true)
 	G.ui.clearHints()
+	if G.get("fr") != null:
+		FirstRound.finish_first_round(G); return
 	if JS.truthy(W.get("isHarbour")):
 		b.lighthouse = true
 		G.phase = "bossIntro"; G.phaseT = 0.0
@@ -264,7 +280,7 @@ static func _spawn_anchor(G: Dictionary) -> Dictionary:
 static func update_run(G: Dictionary, dt: float):
 	var DATA: Dictionary = GameData.DATA
 	var W = G.world
-	var N: Dictionary = DATA.nights[int(G.night)]
+	var N: Dictionary = night_data(G)
 	var K: float = JS.or_(G.get("coopScale"), 1.0)
 	var P: Dictionary = G.player
 	G.phaseT += dt
@@ -274,7 +290,7 @@ static func update_run(G: Dictionary, dt: float):
 
 	if G.phase == "walk":
 		# roaming Murk: more often, more at once and tougher the deeper you are; slower while you stand in connected light
-		var held := JS.truthy(Tutorial.tutorial_holds(G))
+		var held := JS.truthy(Tutorial.tutorial_holds(G)) or G.get("fr") != null   # the First Round sends its own Murk
 		# v8: a quiet spell after each spent surge (no roaming spawns)
 		if not held and not JS.truthy(G.surge.quiet(G)): G.spawnT -= dt
 		if G.spawnT <= 0:
@@ -358,6 +374,7 @@ static func update_run(G: Dictionary, dt: float):
 			e.scripted = lamp; e.rise = 0.6
 			return e
 		Tutorial.update_tutorial(G, dt, spawn_first, spawn_cutter)
+	if G.get("fr") != null and G.phase in ["walk", "stand"]: FirstRound.update_first_round(G, dt)
 	if G.phase == "walk":
 		_hints(G)
 	elif G.phase == "stand":
@@ -432,6 +449,11 @@ static func update_run(G: Dictionary, dt: float):
 				if _alive_count(G) < GMath.js_round(A.maxAlive * K) + 1:
 					var sp = spot_by_path(G, W.beacon.x, W.beacon.z, 10, 20)
 					if sp != null: Enemies.spawn_enemy(G, G.rng.weighted(A.weights), sp[0], sp[1])
+	elif G.phase == "frDone":
+		# the First Round is over ("You're ready"): the screens show the continue panel
+		if G.phaseT > 3:
+			G.phase = "frEnd"
+			if G.get("onFirstRoundEnd") != null: G.onFirstRoundEnd.call()
 	elif G.phase == "snuffed":
 		if G.phaseT > 2.6:
 			G.phase = "lose"; G.onEnd.call(false)
@@ -442,7 +464,7 @@ static func _hints(G: Dictionary) -> void:
 	var W: Dictionary = G.world
 	var H: Dictionary = GameData.DATA.hints
 	var ui = G.ui
-	if JS.truthy(G.get("tut")): return
+	if JS.truthy(G.get("tut")) or G.get("fr") != null: return
 	for l in W.streetLamps:
 		if not JS.truthy(l.get("lit")) and GMath.hypot(l.x - P.x, l.z - P.z) < 7:
 			ui.hint(H.relight, "relight", false, func(): return W.streetLamps.any(func(q): return not JS.truthy(q.get("lit")) and GMath.hypot(q.x - P.x, q.z - P.z) < 10))
@@ -500,6 +522,7 @@ static func set_player_class(G: Dictionary, P: Dictionary, cls) -> bool:
 static func snuffer_scale(G: Dictionary) -> float:
 	var nights: Array = GameData.DATA.nights
 	var ni := int(G.night)
-	var N = nights[ni].get("snuffers") if ni >= 0 and ni < nights.size() and JS.truthy(nights[ni]) else null
+	var nd = FirstRound.NIGHT if G.get("fr") != null else (nights[ni] if ni >= 0 and ni < nights.size() else null)
+	var N = nd.get("snuffers") if JS.truthy(nd) else null
 	if not JS.truthy(N) or G.phase != "walk": return 1.0
 	return maxf(0, minf(1, (G.phaseT - N.from) / N.ramp))

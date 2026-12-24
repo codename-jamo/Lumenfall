@@ -78,6 +78,7 @@ export function makeGame() {
   G.spawnNear = (t, x, z) => spawnEnemy(G, t, x, z);
   G.startStand = () => startStand(G);   // solo only here
   G.onSnuffed = (P = G.player) => {
+    if (G.fr) { P.oil = Math.max(P.oil, 10); return; }   // the First Round tutorial can't snuff you (its oil floor)
     if (!P.alive || !['walk', 'stand', 'boss', 'bossIntro'].includes(G.phase)) return;
     G.stats.downs = (G.stats.downs || 0) + 1;
     P.alive = false; P.oil = 0; P.glowR = 0; P.litR = 0; P.beamOn = false;
@@ -93,7 +94,7 @@ export function makeGame() {
 
   // ---- main.js simStep, solo host, without the view calls (drawLinks, drawTinker: view only; updateGuide: UI only)
   const STEP = 1 / 60;
-  const PLAYING = ['walk', 'stand', 'boss', 'bossIntro', 'dawnT', 'snuffed'];
+  const PLAYING = ['walk', 'stand', 'boss', 'bossIntro', 'dawnT', 'snuffed', 'frDone'];
   const ACT = ['walk', 'stand', 'boss', 'bossIntro'];
   function simStep(dt, first) {
     let inp = {};

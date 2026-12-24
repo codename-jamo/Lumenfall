@@ -68,6 +68,7 @@ static func _static_init() -> void:
 static func start_tutorial(G: Dictionary) -> void:
 	G.tut = null
 	if G.night != 0 or JS.truthy(G.get("coop")): return   # co-op never plays the taught street
+	if G.get("fr") != null or Flags.flag("firstRound"): return   # v8.10: the First Round tutorial replaces it (flag firstRound)
 	var want = G.get("tutorialInTest") if JS.truthy(G.get("testMode")) else not G.ui.hintShown.has("tutorialDone")
 	if not JS.truthy(want): return
 	G.tut = {i = 0.0, stepT = 0.0, t = 0.0, pressure = false, foeT = 0.0, surgeOk = false, surgeDone = false, cur = "leave"}

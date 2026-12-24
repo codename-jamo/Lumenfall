@@ -5,7 +5,7 @@ extends RefCounted
 ## through replay() and compares G with the web build's snapshots.
 
 const STEP := 1.0 / 60.0
-const PLAYING := ["walk", "stand", "boss", "bossIntro", "dawnT", "snuffed"]
+const PLAYING := ["walk", "stand", "boss", "bossIntro", "dawnT", "snuffed", "frDone"]
 const ACT := ["walk", "stand", "boss", "bossIntro"]
 
 var G: Dictionary
@@ -55,6 +55,8 @@ func _init() -> void:
 		if JS.truthy(G.get("coop")):   # co-op: you go down (GUTTERING), the team plays on (sim/coop.gd)
 			G.coopDown.call(P)
 			return
+		if G.get("fr") != null:   # the First Round tutorial can't snuff you (its oil floor)
+			P.oil = maxf(P.oil, 10); return
 		if not P.alive or not (G.phase in ["walk", "stand", "boss", "bossIntro"]): return
 		G.stats.downs = JS.num(G.stats, "downs") + 1
 		P.alive = false; P.oil = 0.0; P.glowR = 0.0; P.litR = 0.0; P.beamOn = false
@@ -271,6 +273,12 @@ func qa_skip_to(phase: String) -> void:
 			G.phaseT = 10.0; Run.update_run(G, 0.0)
 
 
+## #test-firstround (main.js): straight into the First Round tutorial street (tools/trace_fr.mjs records this first)
+func qa_first_round_boot() -> void:
+	G.testMode = true; G.tutorialInTest = false
+	Run.new_first_round(G, "title")
+
+
 ## One recorded call: ["step", 0.1], ["look", yaw, pitch], ["hold", {...}], ...
 func replay(call: Array) -> void:
 	var a := call.slice(1)
@@ -287,4 +295,5 @@ func replay(call: Array) -> void:
 		"navNext": qa_nav_next(a[0], a[1], a[2] if a.size() > 2 else null, a[3] if a.size() > 3 else null)
 		"pathDist": qa_path_dist(a[0], a[1], a[2], a[3])
 		"skipTo": qa_skip_to(a[0])
+		"firstRoundBoot": qa_first_round_boot()
 		_: push_error("replay: unknown call %s" % call[0])

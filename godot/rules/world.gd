@@ -36,6 +36,94 @@ static func _make_building(rng: Rng, x: float, z: float, face: String, w: float,
 	return b
 
 
+# tall back buildings closing one side of the district (same draws as ever: generate_night's order)
+static func _outer_ring(world: Dictionary, rng: Rng, side: String) -> void:
+	var E: float = world.E
+	var spans := _tile_span(rng, -10.0, E + 10.0, 7.0, 12.0)
+	for sp in spans:
+		var a0: float = sp[0]
+		var a1: float = sp[1]
+		var w := a1 - a0
+		var d := rng.range_(7, 10)
+		var h := rng.range_(9, 15)
+		var m := (a0 + a1) / 2.0
+		if side == "s": world.buildings.append(_make_building(rng, m, -d / 2.0, "n", w, d, h, "back"))
+		if side == "n": world.buildings.append(_make_building(rng, m, E + d / 2.0, "s", w, d, h, "back"))
+		if side == "w": world.buildings.append(_make_building(rng, -d / 2.0, m, "e", w, d, h, "back"))
+		if side == "e": world.buildings.append(_make_building(rng, E + d / 2.0, m, "w", w, d, h, "back"))
+
+
+# ---------------------------------------------------------------- authored districts (v8.10 First Round tutorial)
+# The same world shape generate_night returns, built from a hand-written layout instead of the seeded generator:
+#   L = {name, N, special: {"c,r": "hearth" | "beacon"}, custom: {"c,r": Callable(world, rng, blk, api)}, lamps: [[x, z, kind]], seed}
+# Every ordinary block is filled the generator's way from a fixed RNG; a custom block builds its own buildings
+# (api.makeBuilding / fillRow / fillCol) and may mark one savable house with api.house(b, name).
+static func authored_district(L: Dictionary) -> Dictionary:
+	var rng := Rng.new(GMath.hash_seed([JS.or_(L.get("seed"), "authored"), "district", 0.0]))
+	var D: Dictionary = GameData.DATA.district
+	var N := int(L.N)
+	var B: float = D.blockSize
+	var S: float = D.streetWidth
+	var pitch := B + S
+	var E := N * pitch + S
+	var world := {seed = JS.or_(L.get("seed"), 0.0), nightIndex = 0.0, isHarbour = false, N = N, B = B, S = S, pitch = pitch, E = E,
+		buildings = [], houses = [], streetLamps = [], obstacles = [], water = [], blocks = [], alleys = [], bridges = [], plazaBlock = null,
+		canalLine = -1.0, authored = JS.or_(L.get("name"), "authored")}
+	var line_mid := func(i: float) -> float: return i * pitch + S / 2.0
+	var blk0 := func(j: float) -> float: return j * pitch + S
+	var blk1 := func(j: float) -> float: return (j + 1) * pitch
+	world.lineMid = line_mid; world.blk0 = blk0; world.blk1 = blk1
+	var houses := []
+	var api := {
+		makeBuilding = func(r: Rng, x, z, face, w, d, h, kind, extra := {}): return _make_building(r, x, z, face, w, d, h, kind, extra),
+		fillRow = func(wo, r, x0, x1, z0, z1, face, blk): _fill_row(wo, r, x0, x1, z0, z1, face, blk),
+		fillCol = func(wo, r, x0, x1, z0, z1, face, blk): _fill_col(wo, r, x0, x1, z0, z1, face, blk),
+		house = func(b, name): houses.append([b, name]); return b,
+	}
+	var special: Dictionary = JS.or_(L.get("special"), {})
+	var custom: Dictionary = JS.or_(L.get("custom"), {})
+	for r in N:
+		for c in N:
+			var x0: float = blk0.call(c)
+			var x1: float = blk1.call(c)
+			var z0: float = blk0.call(r)
+			var z1: float = blk1.call(r)
+			var kind: String = special.get("%d,%d" % [c, r], "block")
+			var blk := {c = float(c), r = float(r), x0 = x0, x1 = x1, z0 = z0, z1 = z1, kind = kind, id = float(world.blocks.size())}
+			world.blocks.append(blk)
+			if kind != "block": continue
+			var own = custom.get("%d,%d" % [c, r])
+			if own != null:
+				own.call(world, rng, blk, api)
+				continue
+			var m := (z0 + z1) / 2.0
+			_fill_row(world, rng, x0, x1, z0, m, "s", blk)
+			_fill_row(world, rng, x0, x1, m, z1, "n", blk)
+	for side in ["s", "w", "e", "n"]: _outer_ring(world, rng, side)
+	var hb := _find_kind(world.blocks, "hearth")
+	world.hearth = {x = (hb.x0 + hb.x1) / 2.0, z = (hb.z0 + hb.z1) / 2.0, r = 1.6, block = hb}
+	world.obstacles.append({x = world.hearth.x, z = world.hearth.z, r = 1.7, tall = false})
+	var bb := _find_kind(world.blocks, "beacon")
+	var bx: float = (bb.x0 + bb.x1) / 2.0
+	var bz: float = (bb.z0 + bb.z1) / 2.0
+	world.plaza = {x = bx, z = bz, r = B / 2.0, tx = 0.0, tz = 1.0, block = bb}
+	world.beacon = {x = bx, z = bz, r = 1.3, progress = 0.0, lit = false}
+	world.beacon.useX = bx; world.beacon.useZ = bz - (world.beacon.r + 1.2)
+	world.obstacles.append({x = bx, z = bz, r = world.beacon.r + 0.3, tall = false})
+	for lp in L.lamps: world.streetLamps.append({x = float(lp[0]), z = float(lp[1]), lit = false, kind = lp[2] if lp.size() > 2 and lp[2] != null else "mid"})
+	for i in world.streetLamps.size(): world.streetLamps[i].id = float(i)
+	_build_solids(world)
+	for hp in houses:
+		var b: Dictionary = hp[0]
+		b.savable = true
+		var house := {id = float(world.houses.size()), b = b, name = hp[1], state = "dark", alley = -1.0}
+		world.houses.append(house)
+		b.house = house
+	_house_spots(world)
+	world.viewRng = rng
+	return world
+
+
 # tile the span [a0, a1] with widths in [lo, hi]
 static func _tile_span(rng: Rng, a0: float, a1: float, lo := 5.5, hi := 9.5) -> Array:
 	var L := a1 - a0
@@ -153,19 +241,7 @@ static func generate_night(seed: float, night_index: int, night_data: Dictionary
 				_fill_row(world, rng, x0, x1, m, z1, "n", blk)
 
 	# ---- outer ring: tall back buildings closing the district (the harbour night leaves the north side to the sea)
-	var ring := func(side: String) -> void:
-		var spans := _tile_span(rng, -10.0, E + 10.0, 7.0, 12.0)
-		for sp in spans:
-			var a0: float = sp[0]
-			var a1: float = sp[1]
-			var w := a1 - a0
-			var d := rng.range_(7, 10)
-			var h := rng.range_(9, 15)
-			var m := (a0 + a1) / 2.0
-			if side == "s": world.buildings.append(_make_building(rng, m, -d / 2.0, "n", w, d, h, "back"))
-			if side == "n": world.buildings.append(_make_building(rng, m, E + d / 2.0, "s", w, d, h, "back"))
-			if side == "w": world.buildings.append(_make_building(rng, -d / 2.0, m, "e", w, d, h, "back"))
-			if side == "e": world.buildings.append(_make_building(rng, E + d / 2.0, m, "w", w, d, h, "back"))
+	var ring := func(side: String) -> void: _outer_ring(world, rng, side)
 	ring.call("s")
 	ring.call("w")
 	ring.call("e")
