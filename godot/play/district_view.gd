@@ -269,7 +269,7 @@ func _ground(W: Dictionary) -> void:
 	pm.size = Vector2(E + 120, E + south + north)
 	ground.mesh = pm
 	ground.position = Vector3(E / 2, 0, (E + north - south) / 2)
-	ground.material_override = _tri("LF_Cobble", 0.33)   # generated rounded setts (tools/gen_cobble.py)
+	ground.material_override = _tri("PH_Cobble08", 0.5)   # Poly Haven "Cobblestone Floor 08" (CC0, 2 m tile), albedo darkened to 50% for the night streets
 	add_child(ground)
 	var P: Dictionary = W.plaza
 	var plaza := _cyl(Vector3(P.x, 0.01, P.z), P.r, P.r, 0.02, _tri("DC_Stone_Ground", 0.3), 48)
