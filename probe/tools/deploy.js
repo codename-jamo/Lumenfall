@@ -11,7 +11,9 @@
 //   5. cache busting: browsers cache ES modules and Pages sends max-age=600, so players kept running stale JS after
 //      deploys. Every .html with an import map gets one entry per src/**/*.js file -> "?v=<VERSION>-<sha>", and its
 //      module <script src> and stylesheet links get the same ?v=.
-//   6. boot the stamped build in headless Chromium: window.__game appears, no page errors, src requests carry ?v=
+//   6. boot the stamped build in headless Chromium: window.__game appears, no page errors, src requests carry ?v=;
+//      and with #flags=sfx every recorded sound in sfx/ fetches (sfx/manifest.json is fetched with ?v=<VERSION> and each
+//      file with ?h=<its content hash> by audio/samples.js, so those are cache-busted without stamping)
 //   7. replace origin/gh-pages content in a temp worktree (top-level folders the build doesn't have, e.g. preview
 //      folders like models/, are kept), commit "Deploy <VERSION> (<sha>)" and push, only with --push.
 'use strict';
@@ -98,6 +100,8 @@ async function verifyBuild(dir, stamp, htmls) {
   const srv = await lib.serve(path.resolve(dir)), browser = await lib.launch();
   const problems = [];
   const pages = [['index.html', '#test', () => !!window.__game]];
+  // v8.12: the recorded sounds (flag sfx, files in sfx/): the manifest and every file fetch from the build
+  if (fs.existsSync(path.join(dir, 'sfx', 'manifest.json'))) pages.push(['index.html', '#test&flags=sfx', () => { const s = window.__game && __game.sfx(); return !!s && s.files > 0 && s.fetched + s.errors.length >= s.files; }]);
   if (htmls.includes('gallery.html')) pages.push(['gallery.html', '', () => !!window.__gallery]);
   try {
     for (const [file, hash, ready] of pages) {
@@ -111,6 +115,8 @@ async function verifyBuild(dir, stamp, htmls) {
       const paths = reqs.map((u) => u.split('?')[0]);
       const dupes = paths.filter((p, i) => paths.indexOf(p) !== i);
       if (page.errs.length) problems.push(`${file}: ${page.errs.join(' | ')}`);
+      const sfx = hash.includes('sfx') ? await page.evaluate(() => window.__game && __game.sfx()) : null;
+      if (sfx) { if (sfx.errors.length) problems.push(`${file}${hash}: sfx: ${sfx.errors.join(' | ')}`); console.log(`  ${file}${hash}: sfx manifest + ${sfx.fetched}/${sfx.files} files fetched, ${sfx.errors.length} errors`); }
       if (!reqs.length) problems.push(`${file}: no src module requests seen`);
       if (unstamped.length) problems.push(`${file}: unstamped module requests: ${unstamped.join(', ')}`);
       if (dupes.length) problems.push(`${file}: modules loaded twice (stamped and unstamped?): ${[...new Set(dupes)].join(', ')}`);

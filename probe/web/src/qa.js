@@ -204,6 +204,10 @@ export function installQA(ctx) {
     jump() { if (G.forceInput) G.forceInput.jump = true; else G.forceInput = { moveX: 0, moveY: 0, jump: true }; return true; },
     playerY(id) { const P = id === undefined ? G.player : G.players.find((Q) => Q.id === id); return P ? +(P.y || 0).toFixed(3) : null; },
     coopState() { return { players: G.players.map((P) => ({ id: P.id, cls: P.cls, cards: P.cards.slice(), offers: (P.offers || []).map((o) => o.cards.slice()), y: +(P.y || 0).toFixed(2), oil: +P.oil.toFixed(1), lamps: P.lamps })), bar: this.bar(), flares: this.flares() }; },
+    audioInit() { realAudio.init(); return !!realAudio.ctx; },   // test mode never starts the audio on its own
+    // v8.12 flag sfx: the recorded sounds' loading and play counts (null without the flag)
+    sfx() { return realAudio.smp ? realAudio.smp.info() : null; },
+    sfxCoverage() { return realAudio.smp ? realAudio.smp.coverage() : null; },
     volume(v) { if (v !== undefined) setVolume(v); return realAudio.vol; },
     // v8.8 spectator view: who the camera follows (null = your own eyes) and where the camera is
     spectate() { const c = G.camera.position; return { ...G.spectate.info(), watching: G.watching ? G.watching.id : null, camX: +c.x.toFixed(2), camY: +c.y.toFixed(2), camZ: +c.z.toFixed(2) }; },
