@@ -5,6 +5,20 @@ import { DATA } from './data.js';
 const TK = DATA.classes.tinkerer.name;   // the 4th class's name lives in one place (data.js)
 export const CHANGELOG = [
   {
+    v: 'v8.16', date: '2026-12-24', title: 'A tutorial that explains the game, and a clearer oil gauge',
+    notes: [
+      'The tutorial can no longer get stuck at the embers: if they are gone before the ember lesson, fresh ones appear.',
+      'The beacon in the tutorial only lights at the end, when the tutorial asks you to.',
+      'Walls of Murk close the tutorial street ahead of you, so you can\'t run past a lesson. Each one lifts when you finish the lesson in front of it.',
+      'The tutorial text now sits at the top left on a dark plate, easy to read.',
+      'New tutorial lines: what a night is for, how lamps link (rings that touch), the light levels (Dim, Lit, Blazing) and what they do to your oil, and how to get more lamps.',
+      'A short tour of the screen: the tutorial lights up the map, the district reclaimed, the oil gauge, the ember bar, your lamps and your abilities as it talks about them.',
+      'The oil gauge on your lantern sits on a dark plate, so it stands out on bright Blazing ground too.',
+      'The pause screen fits on the screen again: its top is no longer cut off, and on small screens it scrolls.',
+      'The story line at the top no longer runs into the ember bar.',
+    ],
+  },
+  {
     v: 'v8.15', date: '2026-12-24', title: 'Real streets instead of a grid',
     notes: [
       'The districts are no longer a neat grid of identical blocks. Each night is a real street map: a winding high street, side streets and back streets, narrow lanes ending in little courts, terraces of houses that follow the street, and a market square.',

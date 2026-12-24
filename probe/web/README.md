@@ -25,7 +25,7 @@ From `probe/` (Node 18+; Playwright with Chromium, preinstalled in Claude's clou
 
 | Command | Does |
 | --- | --- |
-| `npm test` | version/syntax check (`npm run check`), smoke (boots on 4 URLs, 30 s of play, no errors), minimap orientation, golden (quick), firstround (a bot plays the whole First Round tutorial and tests Skip; v8.14: every caption stays up at least 2.5 s, the hold-E feedback, the first Wisp's burn callout, and that a Snuffer neither rises nor snuffs while the player looks away, with the edge arrow showing), intro (the opening scene: captions, prompt, skip, replay), murk (the bot plays 2 seeds x 6 min: fails if Gloams stand still for no reason, a watcher stands still over 1.5 s or waits over 25 s, or a Murk is stalled against a wall over 2 s; ~25 s) |
+| `npm test` | version/syntax check (`npm run check`), smoke (boots on 4 URLs, 30 s of play, no errors), minimap orientation, golden (quick), firstround (a bot plays the whole First Round tutorial and tests Skip; v8.14: every caption stays up at least 2.5 s, the hold-E feedback, the first Wisp's burn callout, and that a Snuffer neither rises nor snuffs while the player looks away, with the edge arrow showing), v8.16: the walls of Murk block running ahead and lift, the beacon stays locked until its step, and the ember step can't soft-lock; intro (the opening scene: captions, prompt, skip, replay), murk (the bot plays 2 seeds x 6 min: fails if Gloams stand still for no reason, a watcher stands still over 1.5 s or waits over 25 s, or a Murk is stalled against a wall over 2 s; ~25 s) |
 | `npm run check` | only the fast check: `VERSION` = newest changelog entry, every JS file parses |
 | `npm run test:full` | the above + 2-browser co-op over a local signaling server + the full golden set (~30 min) |
 | `npm run test:coop` | co-op only: `coop`, then `sfxcoop` (v8.12: two browsers with `#flags=sfx`; the client hears the Murk's footsteps, voices and loops from the replicated state, a broadcast world sound and a Wisp's tell; each player's hurt plays only on their own machine) |
@@ -81,6 +81,49 @@ URL hash options (only `#name` hashes pass through the claude.ai artifact host):
 If mouse capture is refused (sandboxed host, or Chrome's short re-lock cooldown after Esc), the probe falls back to
 plain mouse movement plus **edge turning** (hold the cursor in the outer 10% of the screen) and the left/right arrows,
 and asks for capture again on your next click. The game pauses when the window loses focus or the tab is hidden.
+
+## v8.16: First Round gating and lessons, caption top left, oil gauge plate, pause fit (feedback #35, #36)
+
+Gameplay outside the tutorial is unchanged (golden "same").
+
+**First Round** (`rules/firstRound.js`, `ui/firstRound.js`, `view/murkWall.js`; checked first that the tutorial street,
+which is still the authored 3 x 3 grid district, builds and plays the same after v8.15's street districts)
+- **Ember soft-lock** (#35, "the ember despawned and I couldn't continue"). Embers never expire (`DATA.bar.life` 0); the
+  real bug: the house's 3 embers could all be picked up while the save caption was still being read, and beat 7 -> 8 then
+  set the bar to *the embers left* (none) with `need` 1: nothing could fill it. Now `need` is at least
+  `DATA.bar.embers.house`, and while the ember step waits `keepEmbers` keeps enough embers on the ground to fill the bar
+  (at the saved house's warm ring, or by the player), pulling back any that drifted behind a wall. `fr.emberRespawns`.
+- **Beacon locked until its step** (#35): `W.beacon.locked` (set in `setupFirstRound`, cleared by the `beacon` step);
+  `rules/player.js` offers no beacon interaction while it is set (never set outside the tutorial).
+- **Walls of Murk** (#36, "nothing stopped them skipping steps"): `WALLS` in `rules/firstRound.js`, 15 segments across
+  the streets (building face to face). 7 lift as the route opens (north of lamp B at `relightC`, past C at `plant`, past
+  the broken post at `bridge`, round the block at `loop`, the beacon square at `beaconLamp`); 8 close the side streets
+  off the route until the tutorial ends. Walking into one keeps you 0.55 m from it with a small shove back and a toast
+  "The Murk is too thick. Finish here first." (every 3.5 s at most; `fr.wallHits`). They stop only the player (the Murk
+  walks through) and never re-arm, so nobody can be shut in. Drawn as short stretches of the surge's smog wall
+  (`tideMaterial`, 3 layers) that sink and fade when they lift.
+- **New lines** (#35, #36): `goal` (link lamps from the Hearth to the beacon, then light it), `district` (district
+  reclaimed), `rings` (rings that touch link; the lamps' rings are traced on the ground), `levels` (Dim / Lit / Blazing),
+  `levelsOil` (dark drains, Dim holds, Lit refills to half), `lampsMore` (pick yours back up with E; saved houses give
+  one). `lightBurns` names Blazing, `bridge` says the ring bridges the gap, `stand` says the beacon brings dawn. 33 steps,
+  still 11 beats; the bot's tutorial time 181 -> 214 s.
+- **HUD tour**: a step's `hud` lights that element with a pulsing gold outline (`.fr-hl`): minimap (`goal`), district
+  reclaimed (`district`), light chip (`levelsOil`), ability slots (`ability`), lamps (`plant`, `lampsMore`), ember bar
+  (`embers`). The oil gauge keeps its own callout (`leave`, `oil`, `lowOil`, `down`).
+- **Caption top left** (#35): on desktop the caption (`#hint` while `body.fr-on`) sits under the TUTORIAL chip on a dark
+  plate, 19 px, at most min(420 px, 34vw) wide; touch keeps its old spot. The story line narrows to stay clear of it.
+- QA: `__game.frGoto(id)` jumps to a step; `firstRound()` adds `hud`, `walls`, `wallHits`, `emberRespawns`, `beaconLocked`.
+  `tests/firstround.js` adds the wall (blocked, then lifted), the beacon lock, and the ember soft-lock.
+
+**Screens**
+- **Story line vs the ember bar**: story `top` 75 -> 74 (two lines fit above), ember bar 94 -> 116, stand bar 116 -> 140,
+  boss bar 150 -> 172, toasts 170 -> 202 (desktop; touch unchanged).
+- **Pause screen** (#36, top cut off at 2560x1305): `#pause` now lays out from the top (`justify-content: flex-start`, as
+  `#dawn`), so a tall guide scrolls instead of clipping its header; the Light section moved to the short third column,
+  and screens up to 1150 px tall use tighter rows. Fits 2560x1305 and 1920x1080; 1366x768 and 1280x720 scroll.
+- **Oil gauge** (#36, "blends in with the Blazing light"): a dark plate behind the arc (`gaugePlateMaterial`, a wider
+  ring sector), a crisper and more opaque track, a deeper fill (`uCol` squared) with a pale core line, and the rest
+  opacity when full and steady 0.45 -> 0.75 (`DATA.player.gaugeRestAlpha`). Teammates' arcs keep their class colours.
 
 ## v8.14: First Round fixes, quicker oil by the lamps (feedback #24, #26, #32)
 
