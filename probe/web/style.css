@@ -63,6 +63,15 @@ body.mm-small #hud { --mm: 170px; }
   background: radial-gradient(ellipse at center, rgba(0,0,0,0) 40%, rgba(20,70,66,0.45) 70%, rgba(4,22,22,0.9) 100%); }
 #fade { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: #040a0c; transition: opacity 1.2s; }
 
+/* the opening scene (flag intro): letterbox, caption, fades */
+#intro { position: fixed; inset: 0; z-index: 20; cursor: default; user-select: none; }
+#intro > div { position: absolute; pointer-events: none; }
+#intro-fade { inset: 0; opacity: 0; }
+#intro .bar { left: 0; right: 0; top: 0; height: 11vh; background: #020506; } #intro .bar.b { top: auto; bottom: 0; height: 15vh; }
+#intro-cap { left: 50%; bottom: 7.5vh; transform: translate(-50%, 50%); width: max-content; max-width: 90vw; font-size: clamp(18px, 2.3vw, 32px); font-style: italic; color: #f6ecd2; text-align: center; text-shadow: 0 1px 6px #000; opacity: 0; }
+#intro-go { left: 50%; top: 5.5vh; transform: translate(-50%, -50%); font-size: 13px; color: var(--amber2); opacity: 0; transition: opacity 1s; white-space: nowrap; }
+#intro-skip { position: absolute; right: 18px; top: 5.5vh; transform: translateY(-50%); margin: 0; opacity: 0.75; } #intro-skip:hover { opacity: 1; }
+
 /* ---------- screens ---------- */
 .screen { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column; text-align: center;
   background: radial-gradient(ellipse at 50% 40%, rgba(30, 62, 64, 0.6), rgba(4, 10, 12, 0.96) 70%); padding: 20px; overflow-y: auto; }

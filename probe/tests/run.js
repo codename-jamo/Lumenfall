@@ -1,15 +1,15 @@
 // One test command.  node tests/run.js [test ...] [--full] [--record]
-//   no test names: smoke, mapcheck, snuffer, golden (quick), firstround, murk, sfx.  --full also runs coop, sfxcoop and the full golden set.
+//   no test names: smoke, mapcheck, snuffer, golden (quick), firstround, intro, murk, sfx.  --full also runs coop, sfxcoop and the full golden set.
 //   Always starts with tools/check-version.js (VERSION = newest changelog entry, every JS file parses), which fails fast.
 const lib = require('./lib');
-const ALL = { smoke: './smoke', mapcheck: './mapcheck', snuffer: './snuffer', golden: './golden', coop: './coop', firstround: './firstround', murk: './murk', sfx: './sfx', sfxcoop: './sfxcoop' };
+const ALL = { smoke: './smoke', mapcheck: './mapcheck', snuffer: './snuffer', golden: './golden', coop: './coop', firstround: './firstround', intro: './intro', murk: './murk', sfx: './sfx', sfxcoop: './sfxcoop' };
 (async () => {
   if (require('child_process').spawnSync(process.execPath, [require('path').join(__dirname, '..', 'tools', 'check-version.js')], { stdio: 'inherit' }).status !== 0) {
     console.log('FAIL check-version (fix it before the browser tests run)'); process.exit(1);
   }
   const argv = process.argv.slice(2), args = argv.filter((a) => a.startsWith('--')), full = args.includes('--full');
   let names = argv.filter((a) => !a.startsWith('--'));
-  if (!names.length) names = full ? ['smoke', 'mapcheck', 'snuffer', 'golden', 'firstround', 'murk', 'sfx', 'coop', 'sfxcoop'] : ['smoke', 'mapcheck', 'snuffer', 'golden', 'firstround', 'murk', 'sfx'];
+  if (!names.length) names = full ? ['smoke', 'mapcheck', 'snuffer', 'golden', 'firstround', 'intro', 'murk', 'sfx', 'coop', 'sfxcoop'] : ['smoke', 'mapcheck', 'snuffer', 'golden', 'firstround', 'intro', 'murk', 'sfx'];
   const srv = await lib.serve(), browser = await lib.launch();
   const results = [];
   for (const n of names) {

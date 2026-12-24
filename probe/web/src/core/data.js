@@ -628,6 +628,14 @@ export const DATA = {
   story: {
     hold: 7,                      // s a line stays up
     once: ['cut', 'saved', 'snuffer', 'taken'],
+    // the opening scene's captions (flag intro): seconds on screen; the shots are timed in view/introScene.js
+    opening: [
+      { at: 1.0, to: 5.9, text: 'For forty years, Lumenport had no night.' },
+      { at: 7.0, to: 10.8, text: 'We were proud of that.' },
+      { at: 14.2, to: 18.2, text: 'Now every one of them has come back.' },
+      { at: 20.6, to: 23.7, text: 'One fire never ran on their Engine.' },
+      { at: 26.3, to: 1e9, text: 'Take your lantern. Bring them home.' },
+    ],
     lines: {
       night1: 'The Guild\u2019s first route. Every apprentice learned it blindfold, for a joke.',
       night2: 'The stokers lived here. They hung blankets over the windows to sleep.',

@@ -125,6 +125,11 @@ export function installQA(ctx) {
     // the continue screen ("You're ready"); press its buttons: 'run' | 'title' | 'again'
     frScreen() { return !document.getElementById('frdone').classList.contains('hidden'); },
     frPress(b = 'run') { document.getElementById(b === 'run' ? 'fr-go' : b === 'title' ? 'fr-title' : 'fr-again').click(); return { phase: G.phase, fr: !!G.fr }; },
+    // ---- the opening scene (flag intro): introAt(t) stops its clock and draws that moment; introStep(dt) moves it on
+    playIntro() { G.intro.play(() => G.ui.screen('title')); G.intro.manual = true; return G.intro.info(); },
+    introAt(t) { G.intro.manual = true; G.intro.seek(t); renderNow(); return G.intro.info(); },
+    introStep(dt) { G.intro.manual = true; for (let i = 0; i < Math.round(dt * 20); i++) { G.intro.t += 0.05; G.intro.frame(0); } renderNow(); return G.intro.info(); },
+    introInfo() { return G.intro.info(); },
     frCaption() { const h = document.getElementById('hint'); return { text: h.textContent, shown: Number(h.style.opacity) > 0 }; },
     hintText() { return document.getElementById('hint').style.opacity > 0 ? document.getElementById('hint').textContent : ''; },
     feedbackUrl: () => feedbackUrl(G), runStats: () => runStats(G),

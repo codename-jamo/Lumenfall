@@ -25,14 +25,14 @@ From `probe/` (Node 18+; Playwright with Chromium, preinstalled in Claude's clou
 
 | Command | Does |
 | --- | --- |
-| `npm test` | version/syntax check (`npm run check`), smoke (boots on 4 URLs, 30 s of play, no errors), minimap orientation, golden (quick), firstround (a bot plays the whole First Round tutorial and tests Skip), murk (the bot plays 2 seeds x 6 min: fails if Gloams stand still for no reason, a watcher stands still over 1.5 s or waits over 25 s, or a Murk is stalled against a wall over 2 s; ~25 s) |
+| `npm test` | version/syntax check (`npm run check`), smoke (boots on 4 URLs, 30 s of play, no errors), minimap orientation, golden (quick), firstround (a bot plays the whole First Round tutorial and tests Skip), intro (the opening scene: captions, prompt, skip, replay), murk (the bot plays 2 seeds x 6 min: fails if Gloams stand still for no reason, a watcher stands still over 1.5 s or waits over 25 s, or a Murk is stalled against a wall over 2 s; ~25 s) |
 | `npm run check` | only the fast check: `VERSION` = newest changelog entry, every JS file parses |
 | `npm run test:full` | the above + 2-browser co-op over a local signaling server + the full golden set (~30 min) |
 | `npm run test:coop` | co-op only: `coop`, then `sfxcoop` (v8.12: two browsers with `#flags=sfx`; the client hears the Murk's footsteps, voices and loops from the replicated state, a broadcast world sound and a Wisp's tell; each player's hurt plays only on their own machine) |
 | `npm run test:sfx` | v8.12 recorded sounds only (tests/sfx.js, also part of `npm test`): with the flag off no `sfx/` file is fetched; with `#flags=sfx` the manifest (with `?v=`) and all 373 files load and decode, loops are seamless at their loop points, every manifest key is mapped, a short play starts recordings for a sampled set of calls, the beds, footsteps, Murk voices and a presence loop with no synth fallbacks, the music still ducks under a recorded cue, and the low-oil heartbeat keeps its energy above 150 Hz |
 | `npm run test:firstround` | First Round only. `node tests/run.js firstround --shots[=DIR]` also saves a screenshot of every beat |
 | `npm run test:murk` | Murk movement only (tests/murk.js) |
-| `node tests/run.js <names...>` | any of `smoke`, `mapcheck`, `snuffer`, `golden`, `coop`, `firstround`, `murk`, `sfx`, `sfxcoop` |
+| `node tests/run.js <names...>` | any of `smoke`, `mapcheck`, `snuffer`, `golden`, `coop`, `firstround`, `intro`, `murk`, `sfx`, `sfxcoop` |
 | `npm run serve` | serve the game locally and print the URL |
 | `npm run deploy [-- --push]` | build, cache-bust and boot-check the GitHub Pages build; dry run unless `--push` (see Releasing) |
 
@@ -51,6 +51,7 @@ URL hash options (only `#name` hashes pass through the claude.ai artifact host):
 | `#test-firstround` | QA mode that turns the `firstRound` flag on and starts the **First Round** tutorial at once (Skip goes to the title). QA hooks: `__game.firstRound()`, `startFirstRound()`, `skipFirstRound()` |
 | `#flags=aidebug` | AI debug view (flag `aidebug`, off by default; view only): a label over each Murk with its type and what it is doing (`gloam · hunt`, `gloam · between swings`, `wisp · watch`, `snuffer · → lamp 12`, `· path` when it follows the nav field, `· stalled` in red) and a thin line to the point it steers at (amber: straight, teal: along the nav field) |
 | `#flags=firstRound` | Preview of the First Round tutorial (flag `firstRound`, off by default). It is a short, hand-made solo level that plays by itself on your first Play (until you finish or skip it), can be skipped at any time (the Skip button, or Esc and then Skip tutorial), and is replayed from the **Tutorial** button on the title screen. While the flag is on, the old night 1 taught street is not shown |
+| `#flags=intro` | Preview of the opening scene (flag `intro`, off by default): plays once, before your first solo Play, and from the **Opening scene** button on the title. Skip or Esc ends it. QA hooks: `__game.playIntro()`, `introAt(seconds)`, `introStep(dt)`, `introInfo()` |
 | `#flags=sfx` | (v8.12) Recorded sound effects (flag `sfx`, off by default): the recordings made for the Godot build play in place of the synthesised sounds, plus footsteps and Murk voices. See "v8.12: recorded sounds" below |
 | `#join-ABCDE` | Invite link: opens straight into joining co-op game `ABCDE` |
 | `#signal=host:port[/path][,secure]` | Co-op: use your own PeerJS signaling server instead of the public one (e.g. `#signal=127.0.0.1:9000`); combine with a join code as `#join-ABCDE&signal=...` |
