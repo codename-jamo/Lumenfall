@@ -1,10 +1,20 @@
-# Handoff: where things stand (2026-12-23)
+# Handoff: where things stand (2026-12-24)
 
 Read this after `CLAUDE.md` when starting a new session. Update it when you stop.
 
 ## Live
 - **Live**: https://codename-jamo.github.io/Lumenfall/ (gh-pages; check `core/data.js` VERSION on `lamplighters` for what is built). The model gallery preview is at `/models/gallery.html` there.
 - Working branch is `lamplighters`. `main` is the dormant Unity project.
+
+## v8.11: live (2026-12-24): Murk AI ("The Murk moves better")
+- Gloams always hunt; watching is Wisp-only. Watchers pace the dark edge (`darkSpot`), never freeze, attack after at most
+  `DATA.watchers.maxWait` 22 s or 1.2 s with no dark spot. Murk walk during the last 40% of their rise; separation
+  slides round neighbours; scatter bug fixed; `nav.lookAhead` (string-pulling) + `clearPath`; Gloams sidestep between swings.
+- `#flags=aidebug`: labels and steering lines over the Murk (host/solo only). `tests/murk.js` is in `npm test`.
+- Bot balance (seeds 1-6 x 4 classes): damage taken +17%, wins/losses unchanged, left untuned. If players find it
+  harder: lower `DATA.enemies.gloam.attackDamage` or Gloam spawn weight.
+- Known: a watcher with no dark spot charges into the light (no slink-away/despawn yet). Frame cost unchanged (~2.2 ms median, 20 Murk).
+- Playwright in this container needs `NODE_PATH=/opt/node22/lib/node_modules`.
 
 ## v8.10.2: live (2026-12-23): First Round tutorial ON by default
 - New players get it on first Play solo; Tutorial button on the title. Old night 1 lesson only with `#flags=-firstRound`.
