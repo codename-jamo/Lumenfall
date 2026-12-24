@@ -6,6 +6,12 @@ Read this after `CLAUDE.md` when starting a new session. Update it when you stop
 - **Live**: https://codename-jamo.github.io/Lumenfall/ (gh-pages; check `core/data.js` VERSION on `lamplighters` for what is built). The model gallery preview is at `/models/gallery.html` there.
 - Working branch is `lamplighters`. `main` is the dormant Unity project.
 
+## v8.12.1: live (2026-12-24): louder recorded sounds (playtest: "enemy sounds quiet, heartbeat quiet")
+- `samples.js` MURK_K 2 -> 3.5; recorded heartbeat g p*2 -> p*4.5; recorded choir/whisper beds now get the low-oil duck
+  (recorded beds bypass `amb`); pour bed 0.045 -> 0.13, whistle 0.045 -> 0.072. Wind-up telegraphs still non-positional
+  (offered to make positional; user hasn't decided).
+- Class concept-art prompts for ChatGPT were given in chat (from avatars.py looks + class data).
+
 ## v8.12: live (2026-12-24): recorded sounds preview (`#flags=sfx`, off by default)
 - All 373 recordings from the godot branch (`godot/audio/override/`, ChatGPT-made, see `art/audio/README.md` there)
   converted to MP3 in `probe/web/sfx/` (5.2 MB) by `probe/tools/sfx/convert.mjs`; played by `audio/samples.js`, synth is
