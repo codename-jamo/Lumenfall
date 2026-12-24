@@ -6,6 +6,18 @@ Read this after `CLAUDE.md` when starting a new session. Update it when you stop
 - **Live**: https://codename-jamo.github.io/Lumenfall/ (gh-pages; check `core/data.js` VERSION on `lamplighters` for what is built). The model gallery preview is at `/models/gallery.html` there.
 - Working branch is `lamplighters`. `main` is the dormant Unity project.
 
+## v8.12.2: live (2026-12-24): recorded sounds ON by default (`#flags=-sfx` for synth); wind-up telegraphs and the
+Lamp-Eater's wind-up growl are positional (playAt, ref 14 m).
+
+## Feedback #24-#33 (triaged 2026-12-24)
+- Web, in progress as v8.13 (agent/v813): co-op avatar "spinning" (#33); co-op too easy + boss too easy (#32, #33:
+  3 players won 36/36, 100%); low-oil warning: own footsteps drown the heartbeat, add visual cue (#30, #31).
+- Web, next: tutorial (#24, #26): text waits for you, intro/story reason, Snuffer snuffs out of sight, "charging the lamp"
+  unclear, teach going down, first Wisp burned by lamp light reads as random, edge arrow may be too subtle.
+  Also: oil refill next to a lit lamp slow (#32); music "more Victorian" (#32).
+- Godot PTR (PC session; #27, #28, #31): glowing power-line links, lit vs dim readability, down timer, spectator mode,
+  bug: can't advance after someone dies, maximized window cut off, controls screen / remap, Hearth lamp cooldown display.
+
 ## v8.12.1: live (2026-12-24): louder recorded sounds (playtest: "enemy sounds quiet, heartbeat quiet")
 - `samples.js` MURK_K 2 -> 3.5; recorded heartbeat g p*2 -> p*4.5; recorded choir/whisper beds now get the low-oil duck
   (recorded beds bypass `amb`); pour bed 0.045 -> 0.13, whistle 0.045 -> 0.072. Wind-up telegraphs still non-positional
