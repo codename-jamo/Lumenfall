@@ -5,6 +5,14 @@ import { DATA } from './data.js';
 const TK = DATA.classes.tinkerer.name;   // the 4th class's name lives in one place (data.js)
 export const CHANGELOG = [
   {
+    v: 'v8.12.1', date: '2026-12-24', title: 'Recorded sounds: louder Murk and heartbeat',
+    notes: [
+      'With the recorded sounds preview on (#flags=sfx): the Murk\'s voices, footsteps, growls and deaths are clearly louder.',
+      'The low-oil heartbeat is louder, and the Murk\'s whispers and choir now fade back when your oil is nearly gone so you can hear it.',
+      'The pour of oil at a refill station and the steam whistle warning are louder.',
+    ],
+  },
+  {
     v: 'v8.12', date: '2026-12-24', title: 'Recorded sounds (preview)',
     notes: [
       'An opt-in preview of real recorded sound effects in place of the made-on-the-fly ones: add #flags=sfx to the end of the game\'s address and reload. Nothing changes if you leave it off.',

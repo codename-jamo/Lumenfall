@@ -14,7 +14,7 @@
 // Godot's level lift for the Murk (MURK_K, "you could hardly hear the Murk" in the playtest) is copied.
 import { VERSION } from '../core/data.js';
 
-const MURK_K = 2;
+const MURK_K = 3.5;   // v8.12.1: 2 (Godot) was still quiet on the web (playtest); about +5 dB
 const MURK_KEYS = ['skitter', 'growl', 'enemyDie', 'snufferHiss', 'telegraph_', 'slam', 'gulp', 'roar', 'watcher', 'murk_', 'step_hound', 'step_snuffer', 'step_lampEater'];
 // footsteps: m of ground per step, take key, gain, spatial ref (Godot STEP). Wisps float.
 const STEP = {
