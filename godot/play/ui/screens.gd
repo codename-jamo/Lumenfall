@@ -56,12 +56,28 @@ func setup(h: Node) -> void:
 			var ft := VBoxContainer.new()
 			ft.add_theme_constant_override("separation", 0)
 			ft.anchor_top = 1; ft.anchor_bottom = 1; ft.anchor_right = 1
-			ft.offset_top = -140; ft.offset_bottom = 0
-			ft.alignment = BoxContainer.ALIGNMENT_CENTER
+			ft.offset_top = -140; ft.offset_bottom = -6
+			ft.grow_vertical = Control.GROW_DIRECTION_BEGIN   # (#28) grows up with its contents, never off the bottom
+			ft.alignment = BoxContainer.ALIGNMENT_END
 			root.add_child(ft)
 			pages[n].footer = ft
+			# the guide scrolls in whatever is left above the footer
+			ft.minimum_size_changed.connect(func(): sc.offset_bottom = -(ft.get_combined_minimum_size().y + 12))
 		# keep the page as tall as the screen so short pages centre (the dawn page starts at the top)
-		sc.resized.connect(func(): cc.custom_minimum_size = Vector2(sc.size.x, sc.size.y if n != "dawn" else 0))
+		# (height only: the width comes from the scroll area, and feeding its width back in grew it without end on a resize, #28)
+		sc.resized.connect(func(): cc.custom_minimum_size = Vector2(0, sc.size.y if n != "dawn" else 0))
+
+
+## (#28) the screens are laid out for the window's size when they open: when it changes (maximized, resized),
+## the open one is rebuilt for the new size
+func _ready() -> void:
+	get_viewport().size_changed.connect(func():
+		if _relayout_queued: return
+		_relayout_queued = true
+		(func():
+			_relayout_queued = false
+			if cur in ["title", "pause", "coop", "frdone"] and pages.has(cur) and pages[cur].root.visible: show_screen(cur)).call_deferred())
+var _relayout_queued := false
 
 
 func show_screen(name) -> void:

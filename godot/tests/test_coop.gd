@@ -119,11 +119,22 @@ func _init() -> void:
 	Player.revive_player(gH.G, hp, 35)
 	_pump(1, func(): return cp.get("state") == "up", true)
 	_ok("revived on both", hp.state == "up" and cp.get("state") == "up")
+	# feedback #28: someone runs out of time while guttering (out until dawn), the others carry the night
+	gH.G.withCtx.call(hp, func(): gH.G.onSnuffed.call(hp))
+	_pump(1, func(): return hp.get("state") == "down", true)
+	hp.downT = 0.05
+	var outd := _pump(2, func(): return cp.get("state") == "out", true)
+	_ok("client runs out of time: out until dawn on both", outd and hp.get("state") == "out" and gH.G.phase == "walk", [hp.get("state"), cp.get("state"), gH.G.phase])
+	_pump(1, Callable(), true)
+	_ok("the host plays on while the client is out", gH.G.phase == "walk", gH.G.phase)
 
 	print("dawn")
-	gH.G.phase = "dawn"
-	gH.G.onDawn.call()
-	var dawned := _pump(3, func(): return gC.G.phase == "dawn" and gC.G.get("draft") != null)
+	# the night ends the real way: the beacon stand finishes, DAWN, then the draft (feedback #28: with the client out)
+	Run.start_stand(gH.G)
+	gH.G.world.beacon.progress = 0.999
+	Run._finish_stand(gH.G)
+	var dawned := _pump(8, func(): return gC.G.phase == "dawn" and gC.G.get("draft") != null, true)
+	_ok("dawn comes on the host with the client out", gH.G.phase == "dawn", gH.G.phase)
 	_ok("client gets its own draft", dawned and gC.G.draft.size() > 0)
 	Cl.pick_dawn(0)
 	_pump(1)
@@ -133,6 +144,9 @@ func _init() -> void:
 	var next := _pump(3, func(): return float(gC.G.night) == n0 + 1)
 	_ok("next night starts on both", next and float(gH.G.night) == n0 + 1 and gH.G.phase == "walk", [gH.G.night, gC.G.night, gH.G.phase])
 	_ok("each took a card", gH.G.players[1].cards.size() > Cards.start_cards("keeper").size())
+	_pump(1, Callable(), true)
+	_ok("the client is back up for the new night, on both", hp.get("state") == "up" and hp.alive and cp.get("state") == "up" and JS.truthy(cp.alive), [hp.get("state"), cp.get("state")])
+	_ok("the client's lamplighter has oil and light again", float(cp.oil) > 0 and float(hp.glowR) > 0, [cp.oil, hp.glowR])
 
 	print("leaving")
 	Cl.leave()

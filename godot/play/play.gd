@@ -104,6 +104,25 @@ func _ready() -> void:
 		hud.screens.show_coop("join"); coop.join_lobby(str(args.join))
 	if args.has("host") or args.has("join"): pass
 	else: hud.boot()   # the title screen, unless a shot / skip / replay asked for the game (or --screen=...)
+	if args.has("coopview"):   # --coopview=down|out|mate (for shots): a stand-in teammate ahead; you guttering / out, or them down
+		var me: Dictionary = G.player
+		var T: Dictionary = me.duplicate(true)
+		T.id = 1.0; T.name = "Wren"; T.color = "#7fd6c8"; T.remote = true; T.net = {b = 0.0, u = 0.0, s = 0.0, my = 0.0, pl = 0, cy = 0}
+		T.x = me.x + 1.5; T.z = me.z - 6.0; T.oil = 64.0
+		me.id = 0.0; me.name = "You"
+		T.uiSink = G.ui; T.audioSink = G.audio
+		if G.get("audioOut") == null: G.audioOut = G.audio
+		if G.get("uiOut") == null: G.uiOut = G.ui
+		G.players = [me, T]; G.coop = true; G.netRole = "host"; G.local = me
+		var cv := str(args.coopview)
+		if cv == "mate":
+			T.alive = false; T.state = "down"; T.downT = 17.0; T.downAt = G.time - 1.0; T.reviveP = 0.0; T.oil = 0.0
+			T.x = me.x + 16.0; T.z = me.z - 3.0
+		else:
+			me.alive = false; me.state = cv; me.downT = 17.0 if cv == "down" else 0.0; me.downAt = G.time; me.reviveP = 0.35; me.oil = 0.0
+	if args.has("resize"):   # --resize=WxH (for shots): the player maximizes the window after the game has started
+		var wh: PackedStringArray = str(args.resize).split("x")
+		get_tree().create_timer(0.4).timeout.connect(func(): get_window().size = Vector2i(int(wh[0]), int(wh[1])))
 	if args.has("beam"): G.forceInput = {beam = true}   # --beam (for shots): hold the beam on
 	if args.has("shot"):
 		get_window().unfocusable = true
@@ -227,6 +246,22 @@ func _unhandled_input(e: InputEvent) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT: input.focus_lost()
 
+## spectator input edges for this frame (main.js specInput): click = next teammate, V = toggle, movement keys = back to
+## your own view (while guttering)
+var _spec_prev_b := false
+var _spec_prev_v := false
+func _spec_input() -> Dictionary:
+	var on: bool = input.enabled
+	var b: bool = on and input.mouse_beam
+	var v: bool = on and input.keys.has("KeyV")
+	var k: Dictionary = input.keys
+	var moving: bool = on and (k.has("KeyW") or k.has("KeyA") or k.has("KeyS") or k.has("KeyD") or k.has("ArrowUp") or k.has("ArrowDown"))
+	var q = G.get("specQ")   # (tests / shots: "next" / "toggle")
+	var ev := {next = (b and not _spec_prev_b) or q == "next", toggle = (v and not _spec_prev_v) or q == "toggle", moving = moving}
+	_spec_prev_b = b; _spec_prev_v = v; G.specQ = null
+	return ev
+
+
 func _on_key(code: String) -> void:
 	hud.on_key(code)   # Esc pause menu, H, M, dawn keys (hud.gd)
 
@@ -244,10 +279,16 @@ func _sync(dt: float) -> void:
 	camera.position = Vector3(P.x, D.player.eyeHeight + JS.num(P, "y") + bob_y - dead_drop, P.z)
 	camera.rotation = Vector3(P.pitch + (hurt * 0.08 if hurt > 0 else 0.0), P.yaw,
 		0.0 if JS.truthy(P.alive) else (0.25 * down_k if coop_on else minf(0.5, G.phaseT * 0.3)))
+	# v8.8 co-op spectator view: guttering / out, the camera can follow a standing teammate (view only)
+	var sp: Spectate = hud.ui.spectate
+	var watch = sp.update(G, _spec_input())
+	if watch != null: sp.pose(G, watch, dt, camera)
+	G.watching = watch
+	if vm.vm_box != null: vm.vm_box.visible = watch == null
 	if args.has("view"):
 		var v: PackedStringArray = String(args.view).split(",")
 		camera.rotation = Vector3(float(v[1]), float(v[0]), 0)
-	camera.position += fx.shake_offset()
+	if watch == null: camera.position += fx.shake_offset()
 	lights.sync(camera, dt)
 	enemies.sync()
 	avatars.sync(camera, dt)

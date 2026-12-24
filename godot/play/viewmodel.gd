@@ -18,6 +18,7 @@ const PLAYING := ["walk", "stand", "boss", "bossIntro"]
 var G: Dictionary
 var VM: Dictionary
 var vp: SubViewport
+var vm_box: SubViewportContainer   # hidden while you watch a teammate (main.js render: !G.watching)
 var cam: Camera3D
 var root := Node3D.new()         # the viewmodel root (web: g)
 var L := Node3D.new()            # the lantern group
@@ -70,6 +71,7 @@ func setup(g: Dictionary, main_cam: Camera3D, parent: Node) -> void:
 	layer.layer = -1                     # over the 3D view, under the HUD
 	parent.add_child(layer)
 	var box := SubViewportContainer.new()
+	vm_box = box
 	box.stretch = true
 	box.set_anchors_preset(Control.PRESET_FULL_RECT)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE

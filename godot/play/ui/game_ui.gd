@@ -57,6 +57,8 @@ var stand_fill: FillBar
 var bossbar: VBoxContainer
 var boss_fill: FillBar
 var crosshair: Crosshair
+var coop_hud: CoopHud               # main.js updateCoopHud + the spectator label (v8 / v8.8)
+var spectate := Spectate.new()
 var interact: Interact
 var hint_box: PanelContainer
 var hint_lbl: Label
@@ -208,6 +210,8 @@ func screen(name) -> void:
 # ================================================================ per frame (ui.js update)
 func update(dt: float) -> void:
 	if fr_ui != null: fr_ui.update(screen_name == null)
+	if coop_hud != null: coop_hud.update(screen_name == null and hud_root.visible)
+	crosshair.visible = not spectate.watching   # (body.spectating #crosshair)
 	var P: Dictionary = G.player
 	var D: Dictionary = GameData.DATA
 	var now := JS.num(G, "time")
@@ -444,6 +448,9 @@ func _build() -> void:
 	hud_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(hud_root)
+	coop_hud = CoopHud.new()
+	coop_hud.setup(G, G.get("audio"), spectate)
+	hud_root.add_child(coop_hud)
 	fr_ui = FirstRoundUI.new()
 	fr_ui.setup(G)
 	hud_root.add_child(fr_ui)

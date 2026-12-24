@@ -2,6 +2,18 @@
   "note": "The Godot PTR's own versions, newest first. tools/release.mjs builds the top entry; its notes become the GitHub release text and the Discord post. Add a new entry above the last before each release.",
   "releases": [
     {
+      "v": "0.2.1",
+      "date": "2026-12-24",
+      "title": "Down but not out",
+      "notes": [
+        "Co-op: when you're guttering, a countdown and revive bar show how long you have. Out until dawn says so.",
+        "Co-op: while you're down or out, the camera follows a teammate (click for the next one, V for your own view).",
+        "Co-op: teammates are listed under the map with their oil and guttering timers. When one goes down you get an alert and an arrow pointing to them.",
+        "Screens no longer break or get cut off when you maximize or resize the window.",
+        "The pause menu's buttons and settings always fit on screen; the field guide scrolls above them."
+      ]
+    },
+    {
       "v": "0.2.0",
       "date": "2026-12-23",
       "title": "Level with Live (v8.11)",
