@@ -86,7 +86,7 @@ const STEPS = [
   { id: 'relightA', beat: 2,
     cap: (G) => key(G, 'Hold E at the marked lamp to relight it.', 'Hold USE at the marked lamp to relight it.'),
     mark: (G) => lampMark(G, 'A', 'Relight'), done: (G) => on(G, 'A') },
-  { id: 'linked', beat: 2, hold: 3,
+  { id: 'linked', beat: 2, hold: 3, enter: (G) => G.ui.story('firstLamp'),
     cap: () => 'Linked to the chain. Its light stops the drain.' },
   { id: 'relightB', beat: 2, enter: (G) => unlock(G, 'B'),
     cap: () => 'Relight the next lamp along the street.', mark: (G) => lampMark(G, 'B', 'Relight'), done: (G) => on(G, 'B') },

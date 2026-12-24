@@ -140,6 +140,7 @@ export function startNight(G, idx) {
   }
   G.ui.clearHints(); G.ui.sticky = null;
   G.ui.banner(N.name.toUpperCase(), N.title, 5);
+  if (!G.fr) G.ui.story('night' + (idx + 1));
   G.ui.fade(false);
   G.audio.nightStart();
   if (G.fr) setupFirstRound(G);
@@ -162,6 +163,7 @@ export function startStand(G) {
   G.audio.surgeWarn && G.audio.surgeWarn();
   G.ui.clearHints();
   G.ui.banner('HOLD THE BEACON', G.world.isHarbour ? 'The harbour lighthouse' : nightData(G).title, 1e9);
+  if (!G.fr) G.ui.story('beacon');
   G.ui.hint(DATA.hints.stand, 'stand', true);
   if (G.murkDebt > 0) G.ui.toast(`The lost come back as Murk: +${G.murkDebt}`, 'bad');
 }
@@ -180,11 +182,13 @@ function finishStand(G) {
     b.lighthouse = true;
     G.phase = 'bossIntro'; G.phaseT = 0;
     G.ui.banner('THE LAMP-EATER', 'Burn its core with Blazing light', 1e9);
+    G.ui.story('boss');
   } else {
     for (const h of W.houses) if (h.state === 'dark') loseHouse(G, h, 'dawn');
     tallyNight(G);
     G.phase = 'dawnT'; G.phaseT = 0;
     G.ui.banner('DAWN', `The district is yours \u00B7 ${Math.round(G.nightStats.reclaimed * 100)}% reclaimed`, 1e9);
+    G.ui.story('dawn');
     G.audio.dawn();
   }
 }

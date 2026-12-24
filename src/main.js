@@ -33,6 +33,7 @@ import { drawBar } from './view/barView.js';
 import { newRun, newFirstRound, startNight, startStand, updateRun, draftChoices, takeCard, computeStats, computeAllStats, teamScales } from './rules/run.js';
 import { markTutorialDone } from './rules/firstRound.js';
 import { updateFirstRoundUI } from './ui/firstRound.js';
+import { IntroPlayer } from './ui/intro.js';
 import { clampWalkable } from './rules/world.js';
 import { Net, cleanCode } from './net/net.js';
 import { installQA } from './qa.js';
@@ -401,10 +402,12 @@ function specInput() {
   specPrev = { b, u }; specKeyV = false; G.specQ = null;
   return ev;
 }
+const intro = G.intro = new IntroPlayer(G, renderer, realAudio);   // the opening scene (flag intro)
 function render() {
   renderer.info.reset();
   const pp = flag('post');
   if (pp) post.begin();
+  if (intro.on) { intro.render(); if (pp) post.end(); return; }
   renderer.clear();
   renderer.render(scene, camera);
   if (G.world && G.phase !== 'title' && !G.watching) { renderer.clearDepth(); renderer.render(G.vm.scene, G.vm.cam); }
@@ -415,6 +418,7 @@ function resize() {
   const w = innerWidth, h = innerHeight;
   renderer.setSize(w, h, false);
   post.setSize(w, h);
+  intro.resize();
   const aspect = w / h;
   camera.aspect = aspect;
   camera.fov = aspect < 1 ? 82 : 72;
@@ -438,6 +442,13 @@ function frame(now) {
       if (G.fps < 40) G.slowT = (G.slowT || 0) + 0.5; else G.slowT = 0;
       if (G.slowT >= 2 && pixelRatio > 0.7) { pixelRatio = Math.max(0.7, pixelRatio - 0.15); renderer.setPixelRatio(pixelRatio); resize(); G.slowT = 0; }
     }
+  }
+  // the opening scene has the screen to itself: the game behind it holds still
+  if (intro.on) {
+    intro.frame(dt); realAudio.update(G);
+    if (realAudio.ctx && !G.noMusic) { initMusic(realAudio.ctx, realAudio.musicBus, { verb: realAudio.verb, audio: realAudio }); updateMusic(gameMusicState(G, realAudio), dt); }
+    if (intro.on && !G.qaNoRender) render();
+    return;
   }
   // v8.2 solo: a fresh hand of cards pauses the night briefly while you choose (1/2/3, X for later)
   if (G.pickPause) {
@@ -539,6 +550,8 @@ document.getElementById('fr-again').addEventListener('click', () => { if (G.fr) 
 document.getElementById('skip-tut').addEventListener('click', () => leaveFirstRound(G.fr && G.fr.then === 'run' ? 'run' : 'title'));
 document.getElementById('frskip').addEventListener('click', () => leaveFirstRound(G.fr && G.fr.then === 'run' ? 'run' : 'title'));
 document.getElementById('play-tut').addEventListener('click', () => startFirstRound('title', null));
+document.getElementById('play-intro').addEventListener('click', () => { G.audio.init(); intro.play(() => G.ui.screen('title')); });
+document.getElementById('play-intro').classList.toggle('hidden', !flag('intro'));
 document.getElementById('play-tut').classList.toggle('hidden', !flag('firstRound'));
 { const rt = document.getElementById('replay-tut'); if (rt && flag('firstRound')) rt.classList.add('hidden'); }
 // ---- v8.2 class pick: solo on the title (remembered), co-op in the lobby (one lamplighter per class)
@@ -571,8 +584,9 @@ document.getElementById('start').addEventListener('click', () => {
   const s = parseInt(seedInput.value, 10) || randomSeed();
   if (G.input.isTouch) { try { document.documentElement.requestFullscreen && document.documentElement.requestFullscreen().catch(() => {}); } catch (e) { /* ignore */ } }
   // v8.10 (flag firstRound): a first-time player plays the First Round tutorial first, then night 1 on this seed
-  if (flag('firstRound') && !G.ui.hintShown.has('tutorialDone')) { startFirstRound('run', s); return; }
-  startRun(s);
+  const go = () => { if (flag('firstRound') && !G.ui.hintShown.has('tutorialDone')) startFirstRound('run', s); else startRun(s); };
+  if (flag('intro') && !G.ui.hintShown.has('introSeen')) { G.audio.init(); intro.play(go); return; }   // once per player
+  go();
 });
 document.getElementById('again').addEventListener('click', () => startRun(randomSeed()));
 document.getElementById('same').addEventListener('click', () => startRun(G.seed));
@@ -686,7 +700,7 @@ const BROADCAST = new Set(['playAt', 'relight', 'plant', 'snuff', 'houseSaved', 
   'growl', 'telegraph', 'mirror', 'phase', 'slam', 'gulp', 'snufferHiss', 'beaconStart', 'beaconBell', 'dawn', 'surgeWarn', 'win', 'ledger',
   'watcherCue', 'watcherScatter', 'watcherCommit', 'surgeSpent', 'emberSpawn', 'barFull', 'mend', 'sanctuary', 'flare', 'bellAbility', 'flash', 'lampPickup',
   'ratchet', 'springThunk', 'steamHiss', 'splice', 'decoyBurst', 'tripZap']);
-const UI_EVENTS = ['toast', 'hint', 'caption', 'hurt', 'flash', 'pulseOil', 'oilSpent', 'banner', 'fade', 'clearHints'];
+const UI_EVENTS = ['toast', 'hint', 'caption', 'hurt', 'flash', 'pulseOil', 'oilSpent', 'banner', 'fade', 'clearHints', 'story'];
 const $ = (id) => document.getElementById(id);
 const net = new Net(G, {
   onStatus: () => renderCoop(), onLobby: () => renderCoop(), onFail: () => renderCoop(),
@@ -710,10 +724,10 @@ function setupHostOutputs() {
     return (...a) => { const r = v.apply(t, a); net.event(['a', name, ...a]); return r; };
   } });
   G.audio = G.audioOut;
-  // banners and fades are always world news; a toast is when it happens outside any one player's update
-  for (const m of ['toast', 'banner', 'fade']) {
+  // banners and fades are always world news; a toast or story line is when it happens outside any one player's update
+  for (const m of ['toast', 'banner', 'fade', 'story']) {
     const f = realUI['_' + m] = realUI[m].bind(realUI);
-    realUI[m] = (...a) => { f(...a); if (G.netRole === 'host' && (m !== 'toast' || !G.ctxP)) net.event(['u', m, ...a]); };
+    realUI[m] = (...a) => { f(...a); if (G.netRole === 'host' && ((m !== 'toast' && m !== 'story') || !G.ctxP)) net.event(['u', m, ...a]); };
   }
 }
 // a remote player's sinks: their captions / toasts / own sounds go into their outbox (sent with the next snapshot)

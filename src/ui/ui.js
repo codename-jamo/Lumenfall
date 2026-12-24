@@ -128,6 +128,13 @@ export class UI {
   flash(a) { this.flashA = Math.min(0.6, this.flashA + a); }
   pulseOil() { this.flash(0.15); }
   banner(title, sub, hold = 4) { $('night-title').textContent = title; $('night-sub').textContent = sub; $('banner').style.opacity = 1; this.bannerT = hold; }
+  // a story line under the night banner (DATA.story, docs/LORE.md). Its own slot: it never queues with or hides a hint.
+  story(id) {
+    const S = DATA.story, text = S.lines[id], key = 'story:' + id;
+    if (!text) return;
+    if (S.once.includes(id)) { if (this.hintShown.has(key)) return; this.hintShown.add(key); this.persist(); }
+    $('story').textContent = text; $('story').style.opacity = 1; this.storyT = S.hold;
+  }
   fade(on) { $('fade').style.opacity = on ? 1 : 0; }
 
   update(dt) {
@@ -149,6 +156,8 @@ export class UI {
       } else if (this.hintCur) { this.hintCur = null; h.style.opacity = 0; }
     }
     if (this.bannerT !== undefined) { this.bannerT -= dt; if (this.bannerT < 0) $('banner').style.opacity = G.phase === 'stand' || G.phase === 'boss' ? 1 : 0.0; }
+
+    if (this.storyT > 0) { this.storyT -= dt; if (this.storyT <= 0) $('story').style.opacity = 0; }
 
     this.hurtA = Math.max(0, this.hurtA - dt * 1.6);
     this.flashA = Math.max(0, this.flashA - dt * 3);
@@ -323,7 +332,7 @@ export class UI {
       return u.length > 7 ? [...u.slice(0, 6), `${u.length - 6} more`] : u;
     };
     const list = (arr) => (arr.length < 2 ? arr.join('') : arr.slice(0, -1).join(', ') + ' and ' + arr[arr.length - 1]);
-    const fam = [];
+    const fam = [`<span class="story">${esc(DATA.story.lines[won ? 'won' : 'lost'])}</span>`];
     if (R.saved.length) fam.push(`The ${list(names(R.saved))} household${R.saved.length > 1 ? 's are' : ' is'} safe.`);
     else fam.push('No window was relit this time. The street will wait for you.');
     if (R.lost.length) fam.push(`<span class="lost">The Murk took the ${list(names(R.lost))} household${R.lost.length > 1 ? 's' : ''}.</span>`);

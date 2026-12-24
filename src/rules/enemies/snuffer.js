@@ -83,7 +83,7 @@ export function updateSnuffer(G, e, sv) {
       else markSnuff(G, e.id, e.target.obj.lanternX ?? e.target.obj.x, e.target.obj.lanternZ ?? e.target.obj.z, Math.min(1, e.snuffT / (D.snuffTimeHouse * snuffSlow(G, 'house'))));
       if (e.snuffT > 0.3 && !e.announced) {
         e.announced = true;
-        if (dP < 35) { G.ui.hint(DATA.hints.snuffer, 'snuffer', true); G.audio.playAt('snufferHiss', e.x, e.z); }
+        if (dP < 35) { G.ui.hint(DATA.hints.snuffer, 'snuffer', true); if (!G.fr) G.ui.story('snuffer'); G.audio.playAt('snufferHiss', e.x, e.z); }
         else G.ui.toast(e.target.kind === 'house' ? 'A house is going dark: see the map' : 'A lamp is going out: see the map', 'bad');
         G.audio.playAt('telegraph', e.x, e.z, 'snuffer', (e.target.kind === 'house' ? (D.snuffTimeHouse * snuffSlow(G, 'house')) : (D.snuffTimeLamp * snuffSlow(G))) - 0.3);
       }
