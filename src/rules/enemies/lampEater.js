@@ -10,9 +10,12 @@ export function updateLampEater(G, e, sv) {
   e.spawnT -= dt;
   e.lungeCd = (e.lungeCd || 0) - dt;
   if (e.phase2) sv.speed *= D.phase2Speed;
+  // v8.13 co-op pressure (#33 "the boss needs to be harder to kill"): every extra lamplighter adds coopWisps to each
+  // spawn and coopPhase2Wisps to the roar's ring, and a drunk lamp heals in proportion to its team-scaled health
+  const extra = Math.max(0, ((G.players && G.players.length) || 1) - 1);
   if (e.spawnT <= 0) {
     e.spawnT = D.spawnWispEvery;
-    for (let k = 0; k < 2; k++) G.spawnNear('wisp', e.x + (G.rng() - 0.5) * 4, e.z + (G.rng() - 0.5) * 4);
+    for (let k = 0; k < 2 + extra * (D.coopWisps || 0); k++) G.spawnNear('wisp', e.x + (G.rng() - 0.5) * 4, e.z + (G.rng() - 0.5) * 4);
   }
   // phase change at half health: it roars, throws out a ring of wisps, then drinks faster and walks faster
   if (!e.phase2 && e.hp < e.maxHp * D.phase2At) {
@@ -21,8 +24,9 @@ export function updateLampEater(G, e, sv) {
     G.audio.growl(true); sfx(G, 'phase');
     G.ui.toast('The Lamp-Eater roars: it hungers faster now!', 'bad');
     G.fx.puff(e.x, 0.3, e.z, 24, 3, true, 1.5);
-    for (let k = 0; k < D.phase2Wisps; k++) {
-      const ang = k / D.phase2Wisps * Math.PI * 2;
+    const ring = D.phase2Wisps + extra * (D.coopPhase2Wisps || 0);
+    for (let k = 0; k < ring; k++) {
+      const ang = k / ring * Math.PI * 2;
       const w = G.spawnNear('wisp', e.x + Math.sin(ang) * 4.5, e.z + Math.cos(ang) * 4.5);
       if (w) w.rise = 0.5;
     }
@@ -42,7 +46,7 @@ export function updateLampEater(G, e, sv) {
       if (G.fx.rng() < dt * (e.phase2 ? 60 : 30)) G.fx.glow.emit(l.x, 2.4, l.z, (e.x - l.x) * 1.2, 0.8, (e.z - l.z) * 1.2, 0.6, 1, 0.75, 0.4, 1, 0.3, 0.05, 0);
       if (e.t > e.drinkEnd) {
         if (l.kind === 'planted') removeLamp(G, l); else snuffStreetLamp(G, l);
-        e.hp = Math.min(e.maxHp, e.hp + D.drinkHeal); // heals, but never past its starting health
+        e.hp = Math.min(e.maxHp, e.hp + D.drinkHeal * (extra && D.coopDrinkScale ? G.bossHp || 1 : 1)); // heals, but never past its starting health
         e.scale = Math.min(1.6, e.scale + D.drinkGrow);
         G.audio.playAt('gulp', e.x, e.z); G.ui.toast('The Lamp-Eater drinks a lamp and grows', 'bad');
         e.state = 'approach';

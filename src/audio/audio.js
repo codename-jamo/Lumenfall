@@ -590,7 +590,9 @@ export class Audio {
       // (v8.12 flag sfx: the recorded lub and dub, recorded at half level as Godot plays them, replace these two thumps)
       const dub = d + Math.min(0.3, 0.2 + 0.08 * (1 - k));
       const S = this.smp, rec = !!S && S.has('heart_lub') && S.has('heart_dub');
-      if (rec) { S.play('heart_lub', { g: p * 4.5, delay: d }); S.play('heart_dub', { g: p * 4.5, delay: dub }); }   // v8.12.1: was p*2, too quiet (playtest)
+      // v8.12.1: was p*2, too quiet (playtest); v8.13: x(4.5 + 1.5k), a little more as oil runs out (footsteps duck too, samples.js)
+      const hg = p * (4.5 + 1.5 * k);
+      if (rec) { S.play('heart_lub', { g: hg, delay: d }); S.play('heart_dub', { g: hg, delay: dub }); }
       else {
         this.T({ f: 58, to: 40, dur: 0.17, peak: p, delay: d, a: 0.012, lp: 180 });
         this.Nz({ type: 'lowpass', f: 150, to: 80, dur: 0.12, peak: p * 0.5, delay: d, a: 0.01, buf: this.brownBuf });

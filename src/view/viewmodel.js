@@ -8,6 +8,7 @@ import { clamp, lerp } from '../core/math.js';
 import { radialTexture } from './geom.js';
 import { flag } from '../core/flags.js';
 import { viewmodelLantern } from './models/avatarModels.js';
+import { lowOilPulse } from './lowOilFx.js';
 
 // ------------------------------------------------------------------ viewmodel lantern + beam cone
 export class Viewmodel {
@@ -208,8 +209,11 @@ export class Viewmodel {
     U2.uFill.value = f; U2.uAlpha.value = a;
     U2.uTick.value.set(clamp(DATA.streetLamps.relightCost / max, 0, 1), DATA.player.oilTrickleCap);
     U2.uMode.value = mode === 'low' ? 3 : mode === 'drain' ? 2 : mode === 'refill' ? 1 : 0;
+    // v8.13 under 10 oil the gauge beats red with the heartbeat (a small swell, no flashing of the screen)
+    const LP = playing ? lowOilPulse(G) : { crit: 0, pulse: 0 };
+    U2.uPulse.value = LP.crit > 0 ? (0.3 + 0.7 * LP.pulse) * (0.55 + 0.45 * LP.crit) : 0;
     this.gauge.visible = a > 0.01;
-    this.gauge.scale.setScalar(flash ? 1 + 0.12 * (0.5 + 0.5 * Math.sin(G.time * 9)) : 1);
-    Object.assign(this.gaugeState, { alpha: +a.toFixed(3), fill: +f.toFixed(3), mode, visible: a > 0.05, ticks: [+U2.uTick.value.x.toFixed(3), +U2.uTick.value.y.toFixed(3)] });
+    this.gauge.scale.setScalar(flash ? 1 + 0.12 * (0.5 + 0.5 * Math.sin(G.time * 9)) : 1 + 0.09 * LP.crit * LP.pulse);
+    Object.assign(this.gaugeState, { alpha: +a.toFixed(3), fill: +f.toFixed(3), mode, pulse: +U2.uPulse.value.toFixed(3), visible: a > 0.05, ticks: [+U2.uTick.value.x.toFixed(3), +U2.uTick.value.y.toFixed(3)] });
   }
 }
