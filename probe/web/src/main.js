@@ -482,12 +482,13 @@ setInterval(() => {
 }, 100);
 
 // ------------------------------------------------------------------ screens / flow
-function enterPlay(fromClick) {
+// direct = false: started by a network message, not a click of this player's (v8.13: see ui/input.js requestLock)
+function enterPlay(fromClick, direct = true) {
   G.paused = false;
   G.ui.screen(null);
   G.input.enabled = true;
   G.input.clear();
-  if (fromClick && !G.input.isTouch && !G.testMode) G.input.requestLock();
+  if (fromClick && !G.input.isTouch && !G.testMode) G.input.requestLock(direct);
 }
 function parseHash() {
   const h = decodeURIComponent(location.hash || '').replace(/^#/, '');
@@ -502,13 +503,13 @@ const seedInput = document.getElementById('seed');
 seedInput.value = hashOpts.seed || randomSeed();
 document.getElementById('reseed').addEventListener('click', () => { seedInput.value = randomSeed(); });
 
-function startRun(seed) {
+function startRun(seed, direct = true) {
   G.audio.init();
   G.paused = false;
   G.bossDeadT = 0;
   newRun(G, seed);
   G.phaseT = 0;
-  enterPlay(true);
+  enterPlay(true, direct);
 }
 // v8.10 FIRST ROUND (flag firstRound): the scripted tutorial street. then = where its end leads by default:
 // 'run' (it auto-started from Play solo: night 1 next, on the seed the player chose) or 'title' (the Tutorial button).
@@ -841,7 +842,7 @@ function dawnAdvance() {
   G.cardsDirty = true;
   startNight(G, G.night + 1);
   net.broadcast({ k: 'night', idx: G.night, cards: Object.fromEntries(G.players.map((P) => [P.id, P.cards])) });
-  enterPlay(true);
+  enterPlay(true, false);   // the last pick may be a teammate's (a network message)
 }
 function markPicked(id) {
   document.querySelectorAll('#cards .card').forEach((d) => { d.classList.toggle('picked', d.dataset.card === id); d.classList.toggle('dim', d.dataset.card !== id); });
@@ -857,7 +858,7 @@ function clientStart(m) {
   G.coop = true; G.netRole = 'client'; G.localId = net.localId;
   G.roster = m.roster.map((r) => ({ ...r, replica: r.id !== net.localId }));
   G.avatars.clear();
-  startRun(m.seed);
+  startRun(m.seed, false);
 }
 function applyCards(cards) {
   for (const P of G.players) {
@@ -881,7 +882,7 @@ function clientNight(m) {
   if (m.cards) applyCards(m.cards);
   G.draft = null;
   startNight(G, m.idx);
-  enterPlay(true);
+  enterPlay(true, false);
 }
 function clientEnd(m) {
   G.input.enabled = false; G.input.exitLock(); G.input.clear();
@@ -1012,7 +1013,7 @@ function updateCoopHud() {
 
 // ------------------------------------------------------------------ QA hooks
 function renderNow(dt = 0.016) { if (G.qaNoRender) return; syncVisuals(dt); G.ui.update(dt); updateFirstRoundUI(G); render(); }
-installQA({ G, STEP, afterPick, leaveToTitle, startFirstRound, leaveFirstRound, chooseCoopClass, coopStart, enterPlay, markPicked, net, pause, pickCard, realAudio, renderCoop, renderNow, renderer, setMusicVol, setVolume, showCoop, simStep, startRun, getPixelRatio: () => pixelRatio });
+installQA({ G, STEP, makeSinks, afterPick, leaveToTitle, startFirstRound, leaveFirstRound, chooseCoopClass, coopStart, enterPlay, markPicked, net, pause, pickCard, realAudio, renderCoop, renderNow, renderer, setMusicVol, setVolume, showCoop, simStep, startRun, getPixelRatio: () => pixelRatio });
 
 // ------------------------------------------------------------------ boot
 if (hashOpts.test && hashOpts.firstRound) {
