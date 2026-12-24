@@ -6,8 +6,20 @@ Read this after `CLAUDE.md` when starting a new session. Update it when you stop
 - **Live**: https://codename-jamo.github.io/Lumenfall/ (gh-pages; check `core/data.js` VERSION on `lamplighters` for what is built). The model gallery preview is at `/models/gallery.html` there.
 - Working branch is `lamplighters`. `main` is the dormant Unity project.
 
-## v8.12.3: opening scene + story text, released without waiting for v8.13 (2026-12-24)
-- v8.13 (`agent/v813`, not on GitHub) must merge the latest `lamplighters` before it ships: its changelog entry goes above this one.
+## v8.13: live (2026-12-24): harder co-op, tougher co-op boss, co-op spin fix, low-oil warning (#30-#33)
+- Spin (#33): a network-started night asked for pointer lock without a click; the refusal switched on edge-turning
+  (`input.noLock`), so the client's view spun with the cursor near an edge. Now `requestLock(false)` just shows
+  "Click to look around". Regression check in `tests/coop.js`. Known: that first click also fires the beam briefly.
+- Co-op scaling (solo golden unchanged): `coop.scalePerExtraPlayer` 0.7->0.8, `coop.hpPerExtraPlayer` 0.1->0.2,
+  `lampEater.hpPerExtraPlayer` 0.5->1.0 (3p: 6000 HP), +1 boss wisp / +3 phase-2 wisps per extra player, lamp drink
+  heal x bossHp; revive hold 3 s, 25 oil after revive, self-revive 18 s. Bot-team numbers (`__game.botTeam(n)`,
+  `src/qaTeam.js`) rest on seeds 42 and 25362 only: 3p boss ~85 s -> ~330-400 s, still wins. **Needs a real 3p playtest.**
+- Low oil: `view/lowOilFx.js` (`#lowoil` vignette pulses with the heartbeat under 25 oil, red rim + red gauge under 10);
+  `samples.js` `lowOilDuck` ducks footsteps (to x0.3) and Murk beds/voices (to x0.65); heartbeat over own steps at
+  k=1 now 19.5 dB (was 6.6). `mixProbe` in `tests/sfx.js` asserts it.
+- Deployed gh-pages 6cf1bdf (announce OK); claude.ai copy updated (1798094309-034d).
+
+## v8.12.3: opening scene + story text (2026-12-24, PC session)
 
 ## Opening scene: released in v8.12.3, flag `intro` ON by default (2026-12-24, feedback #26)
 - Plays on the first solo Play after the release, once per player (returning players too), before First Round, or from the "Opening scene" button on the title.
@@ -27,7 +39,7 @@ Read this after `CLAUDE.md` when starting a new session. Update it when you stop
 Lamp-Eater's wind-up growl are positional (playAt, ref 14 m).
 
 ## Feedback #24-#33 (triaged 2026-12-24)
-- Web, in progress as v8.13 (agent/v813): co-op avatar "spinning" (#33); co-op too easy + boss too easy (#32, #33:
+- Web, done in v8.13: co-op view "spinning" (#33); co-op too easy + boss too easy (#32, #33:
   3 players won 36/36, 100%); low-oil warning: own footsteps drown the heartbeat, add visual cue (#30, #31).
 - Web, next: tutorial (#24, #26): text waits for you, intro/story reason, Snuffer snuffs out of sight, "charging the lamp"
   unclear, teach going down, first Wisp burned by lamp light reads as random, edge arrow may be too subtle.
