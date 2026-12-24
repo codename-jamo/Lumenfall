@@ -123,6 +123,23 @@ its file with a trace. M3 onward needs the lead.
   ENet: lobby, class pick, start, moves both ways, Murk and lamps, GUTTERING and revive, the dawn draft, leaving;
   26 checks) and two windows on one machine (`--host --autostart` and `--join=127.0.0.1`). Not yet: Steam,
   relay / NAT traversal, a hand-played session between two machines.
+## Catching up with Live (2026-12-23: v8.9.4 -> v8.11)
+
+The PTR follows Live's rules. To catch up after Live ships gameplay changes:
+1. Merge `origin/lamplighters` into `godot` (the web code is the reference; conflicts are usually only `data.js`
+   VERSION/CHANNEL, `flags.js`, `changelog.js`).
+2. `node godot/tools/export_data.mjs`, then every trace tool (`trace.mjs`, `trace_enemies.mjs`, `trace_player.mjs`,
+   `trace_chain.mjs`, `trace_classes.mjs`, `trace_econ.mjs`), the two run traces in Chromium
+   (`NODE_PATH=<ptr worktree>/probe/node_modules OUT=godot/tests/traces/run_<cls>_3.json node godot/tools/browser_check.mjs <cls> 3 300 10`;
+   the last argument is steps of 0.1 s) and the First Round play-through (`node godot/tools/trace_fr.mjs`).
+3. Run the tests: whatever fails points at the rules to port. `git diff <old base> origin/lamplighters -- probe/web/src/rules`
+   lists them. Port line for line, then the screens.
+
+v8.11 brought: the Murk AI (string-pulled paths, prowling watchers, the Gloam's sidestep, sliding separation) and the
+First Round tutorial (`rules/first_round.gd`, `World.authored_district`, `play/ui/first_round_ui.gd`, the Tutorial
+button, the "You're ready" screen). `core/flags.gd` holds the web flags the rules read (`--flags=-firstRound` turns
+the tutorial off). `run_firstround.json` is the tutorial played by the web test's driver; `test_run.gd` replays it.
+
 ## Releasing the PTR (M7)
 
 - Versions are the Godot PTR's own (`PTR 0.1.0`), in `godot/release/changelog.json`, newest first. The title and pause

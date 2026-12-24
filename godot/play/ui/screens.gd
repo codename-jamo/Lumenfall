@@ -27,7 +27,7 @@ func setup(h: Node) -> void:
 	G = h.G
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for n in ["title", "pause", "dawn", "end", "coop"]:
+	for n in ["title", "pause", "dawn", "end", "coop", "frdone"]:
 		var root := Control.new()
 		root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		root.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -70,6 +70,7 @@ func show_screen(name) -> void:
 	if name == "title": _build_title()
 	if name == "pause": _build_pause()
 	if name == "coop": render_coop()
+	if name == "frdone": _build_frdone()
 
 
 # ---------------------------------------------------------------- helpers
@@ -271,6 +272,8 @@ func _build_title() -> void:
 	for k in D.classOrder: classpick.add_child(_class_button(k))
 	v.add_child(_margin(classpick, 10, 12))
 	v.add_child(_btn("Play solo", false, _start_solo))
+	if Flags.flag("firstRound"):
+		v.add_child(_margin(_btn("Tutorial  ·  First Round, about 5 minutes", true, func(): G.audio.click(); hud.start_first_round("title", null), 14, Vector2(16, 8)), 6, 0))
 	var co := _row()
 	co.add_child(_btn("Host co-op", true, func(): G.audio.click(); show_coop("host"); hud.play.coop.host_lobby(), 15, Vector2(18, 9)))
 	co.add_child(_btn("Join co-op", true, func(): G.audio.click(); hud.play.coop.leave(); show_coop("join"), 15, Vector2(18, 9)))
@@ -280,6 +283,7 @@ func _build_title() -> void:
 	v.add_child(meta)
 	var mini := _row()
 	var rt := S.button("Replay tutorial", true, 12, Vector2(10, 5))
+	rt.visible = not Flags.flag("firstRound")   # the Tutorial button replaces it
 	rt.pressed.connect(func(): hud.ui.resetHints(); rt.text = "TUTORIAL WILL PLAY NEXT RUN")
 	var m := MarginContainer.new()
 	for kk in ["left", "right", "top", "bottom"]: m.add_theme_constant_override("margin_" + kk, 4)
@@ -366,7 +370,28 @@ func _controls_line() -> Control:
 
 func _start_solo() -> void:
 	var s := int(seed_edit.text) if seed_edit.text.is_valid_int() and int(seed_edit.text) > 0 else randi_range(1, 99999)
+	# v8.10 (flag firstRound): a first-time player plays the First Round tutorial first, then night 1 on this seed
+	if Flags.flag("firstRound") and not hud.ui.hintShown.has("tutorialDone"):
+		hud.start_first_round("run", float(s))
+		return
 	hud.start_run(G.cls, float(s))
+
+
+# v8.10 the First Round's continue screen (index.html #frdone)
+func _build_frdone() -> void:
+	var v := _clear("frdone")
+	v.add_child(_h1("YOU’RE READY"))
+	v.add_child(_sub("First Round complete"))
+	v.add_child(_p("Relight, link, loop, save, refill, hold the beacon. Three nights are waiting."))
+	var row := _row(8)
+	var then_run: bool = G.get("fr") != null and G.fr.then == "run"
+	row.add_child(_btn("Start night 1" if then_run else "Play solo", false, func(): hud.leave_first_round("run")))
+	row.add_child(_btn("Title", true, func(): hud.leave_first_round("title")))
+	row.add_child(_btn("Play the tutorial again", true, func():
+		var th: String = G.fr.then if G.get("fr") != null else "title"
+		if G.get("fr") != null: FirstRound.mark_tutorial_done(G)
+		hud.start_first_round(th, G.get("frSeed"))))
+	v.add_child(_margin(row, 18, 0))
 
 
 # ---------------------------------------------------------------- co-op lobby (index.html #coop, main.js renderCoop)
@@ -657,7 +682,8 @@ func _build_pause() -> void:
 	var Gd: Dictionary = D.guide
 	var v := _clear("pause")
 	var coop: bool = JS.truthy(G.get("coop"))
-	v.add_child(_margin(_h2("MENU" if coop else "PAUSED"), 6, 0))
+	var fr: bool = G.get("fr") != null
+	v.add_child(_margin(_h2("MENU" if coop else "TUTORIAL PAUSED" if fr else "PAUSED"), 6, 0))
 	if coop: v.add_child(_p("Co-op: the night keeps going while this menu is open. Resume quickly!", S.AMBER2, 13))
 	v.add_child(_sub("Field guide", 2, 8))
 	var fg := HBoxContainer.new()
@@ -720,7 +746,8 @@ func _build_pause() -> void:
 	v.add_child(_margin(opts, 4, 8))   # the settings stay on screen with the buttons, under the scrolling guide
 	var row := _row()
 	row.add_child(_btn("Resume", false, func(): hud.enter_play(), 15, Vector2(20, 9)))
-	if not coop: row.add_child(_btn("Restart run", true, func(): hud.start_run(G.cls, float(G.seed)), 15, Vector2(20, 9)))
+	if fr: row.add_child(_btn("Skip tutorial", true, func(): hud.skip_first_round(), 15, Vector2(20, 9)))
+	elif not coop: row.add_child(_btn("Restart run", true, func(): hud.start_run(G.cls, float(G.seed)), 15, Vector2(20, 9)))
 	elif G.get("netRole") == "host": row.add_child(_btn("Restart run", true, func(): hud.play.coop.host_start(float(G.seed)), 15, Vector2(20, 9)))
 	row.add_child(_btn("Main menu", true, func(): leave_row.visible = true; row.visible = false, 15, Vector2(20, 9)))
 	v.add_child(row)

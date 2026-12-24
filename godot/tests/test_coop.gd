@@ -71,12 +71,17 @@ func _init() -> void:
 	var x0: float = cp.x
 	var z0: float = cp.z
 	gC.G.forceInput = {moveY = 1.0, beam = true}
-	_pump(4, Callable(), true)   # ~ a few hundred sim steps on both
+	# (the beam may overheat inside the 4 s, which are wall-clock time: so ask whether the host saw it on at any point)
+	var seen := [false]
+	_pump(4, func():
+		var q = gH.G.players[1] if gH.G.players.size() > 1 else null
+		if q != null and (JS.truthy(q.get("beamOn")) or JS.truthy(q.beam.on)): seen[0] = true
+		return false, true)   # ~ a few hundred sim steps on both
 	var hp = gH.G.players[1]
 	var moved := GMath.hypot(cp.x - x0, cp.z - z0)
 	_ok("client walks (client-owned movement)", moved > 2, moved)
 	_ok("host has the client where it is", GMath.hypot(hp.x - cp.x, hp.z - cp.z) < 1.5, [hp.x, hp.z, cp.x, cp.z])
-	_ok("host sees the client's beam", JS.truthy(hp.get("beamOn")) or JS.truthy(hp.beam.on))
+	_ok("host sees the client's beam", seen[0])
 	_ok("snapshots arrive", Cl.net.lastSnap != null and int(Cl.net.lastSnap.q) > 20, Cl.net.lastSnap.q if Cl.net.lastSnap else null)
 	_ok("client's oil is the host's", absf(float(cp.oil) - float(hp.oil)) < 3, [cp.oil, hp.oil])
 	# a few Murk, then check the client draws the same ones

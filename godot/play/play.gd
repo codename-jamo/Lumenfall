@@ -84,6 +84,7 @@ func _ready() -> void:
 	G.cls = args.get("class", "lamplighter")
 	new_run(G.cls, float(args.get("seed", randi() % 100000)))
 	if args.has("skip"): game.qa_skip_to(args.skip)
+	if args.has("firstround"): new_first_round(G.cls, "title")   # --firstround (for shots): the tutorial street
 	if args.has("replay"): _fast_forward(args.replay, float(args.get("at", 60)))
 	if args.has("house"): _face_house(int(args.house))
 	if args.has("pos"):   # --pos=x,z (for shots): stand there, paused
@@ -133,6 +134,15 @@ func new_run(cls: String, seed: float) -> void:
 	game.qa_class(cls)
 	G.cls = cls
 	game.start_run(seed)
+	input.enabled = true
+
+
+## v8.10 the First Round tutorial street (main.js startFirstRound)
+func new_first_round(cls: String, then: String) -> void:
+	game.qa_class(cls)
+	G.cls = cls
+	Run.new_first_round(G, then)
+	G.phaseT = 0.0
 	input.enabled = true
 
 

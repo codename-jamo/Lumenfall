@@ -60,6 +60,10 @@ func _hook_flow() -> void:
 			G.audio.snuffedOut()
 			ui.banner("SNUFFED", "The Murk closes in", 1e9)
 			_fade_at = Time.get_ticks_msec() / 1000.0 + 0.9
+	G.onFirstRoundEnd = func():   # "You're ready" has played: the continue screen
+		input.enabled = false; input.clear()
+		ui.screen("frdone")
+		_free_mouse()
 	var on_taken: Callable = G.onCardTaken
 	G.onCardTaken = func(P = null, c = null, r = null):
 		if c is Dictionary and r is Dictionary:
@@ -151,6 +155,33 @@ func start_run(cls: String, seed: float) -> void:
 	enter_play()
 
 
+## v8.10 FIRST ROUND (flag firstRound): the scripted tutorial street. then = where its end leads by default: "run"
+## (it auto-started from Play solo: night 1 next, on the seed the player chose) or "title" (the Tutorial button).
+func start_first_round(then := "title", seed = null) -> void:
+	_fade_at = -1.0
+	G.paused = false; G.pickPause = null; G.pickPauseWant = null; G.draft = null
+	G.bossDeadT = 0.0; G.coop = false
+	G.frSeed = seed
+	play.new_first_round(G.cls, then)
+	enter_play()
+
+
+## leave the tutorial: skip (any time) or the continue screen. "run": night 1 of a fresh run; "title": the title.
+func leave_first_round(to: String) -> void:
+	if G.get("fr") != null: FirstRound.mark_tutorial_done(G)
+	var seed = G.get("frSeed")
+	if seed == null and screens.seed_edit != null and screens.seed_edit.text.is_valid_int() and int(screens.seed_edit.text) > 0: seed = float(screens.seed_edit.text)
+	if seed == null: seed = float(randi_range(1, 99999))
+	G.fr = null; ui.sticky = null
+	if to == "run": start_run(G.cls, float(seed))
+	else: to_title()
+
+
+## where a skip goes: back where the tutorial was started from
+func skip_first_round() -> void:
+	leave_first_round("run" if G.get("fr") != null and G.fr.then == "run" else "title")
+
+
 func enter_play() -> void:
 	G.paused = false
 	ui.screen(null)
@@ -160,7 +191,7 @@ func enter_play() -> void:
 
 
 func pause() -> void:
-	if not (G.phase in ["walk", "stand", "boss", "bossIntro", "dawnT"]): return
+	if not (G.phase in ["walk", "stand", "boss", "bossIntro", "dawnT", "frDone"]): return
 	G.paused = not JS.truthy(G.get("coop"))   # co-op: the night goes on under the menu
 	input.enabled = false
 	input.clear()

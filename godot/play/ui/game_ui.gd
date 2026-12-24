@@ -40,6 +40,7 @@ var tray_on := false                # hud82: the tray is up (the hint line moves
 
 # ---- nodes
 var hud_root: Control               # #hud: hidden under every screen
+var fr_ui: FirstRoundUI             # ui/firstRound.js: the tutorial's bar, target marker and oil callout
 var banner_box: VBoxContainer
 var banner_t: Label
 var banner_s: Label
@@ -125,7 +126,7 @@ func clearHints(..._a: Array) -> void:
 
 ## one hint at a time; key = shown once per player. valid(): checked again when it reaches the front; stale ones drop.
 func hint(text = null, key = null, force = false, valid = null) -> void:
-	if not JS.truthy(text): return
+	if not JS.truthy(text) or G.get("fr") != null: return   # the First Round tutorial speaks alone (its caption is G.ui.sticky)
 	if key != null and hintShown.has(key) and not force: return
 	if key != null:
 		hintShown[key] = true; persist()
@@ -142,7 +143,7 @@ func hint(text = null, key = null, force = false, valid = null) -> void:
 
 ## a once-per-player explanation that jumps the queue and stays up a little longer
 func caption(text = null, key = null) -> void:
-	if not JS.truthy(text) or (key != null and hintShown.has(key)): return
+	if not JS.truthy(text) or G.get("fr") != null or (key != null and hintShown.has(key)): return
 	if key != null:
 		hintShown[key] = true; persist()
 	var i := -1
@@ -206,6 +207,7 @@ func screen(name) -> void:
 
 # ================================================================ per frame (ui.js update)
 func update(dt: float) -> void:
+	if fr_ui != null: fr_ui.update(screen_name == null)
 	var P: Dictionary = G.player
 	var D: Dictionary = GameData.DATA
 	var now := JS.num(G, "time")
@@ -295,7 +297,7 @@ func update(dt: float) -> void:
 	# ---- controls strip: night 1 only (hidden under 1100 px like the web)
 	var vw := get_viewport_rect().size.x
 	var show_strip: bool = playing and int(G.night) == 0 and hudMode != 2 and vw >= 1100
-	ctlstrip.visible = show_strip
+	ctlstrip.visible = show_strip and G.get("fr") == null   # (body.fr-on #ctlstrip: hidden in the First Round)
 	if show_strip:
 		var multi: bool = G.unlockedLamps.size() > 1
 		var k := "%d|%s|%s" % [int(P.lamps), multi, P.lampType]
@@ -427,6 +429,9 @@ func _build() -> void:
 	hud_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(hud_root)
+	fr_ui = FirstRoundUI.new()
+	fr_ui.setup(G)
+	hud_root.add_child(fr_ui)
 	# banner
 	banner_box = VBoxContainer.new()
 	banner_box.mouse_filter = Control.MOUSE_FILTER_IGNORE

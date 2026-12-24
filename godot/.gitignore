@@ -6,3 +6,4 @@
 tests/traces/run_*.json
 !tests/traces/run_keeper_3.json
 !tests/traces/run_lamplighter_3.json
+!tests/traces/run_firstround.json
