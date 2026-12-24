@@ -6,6 +6,16 @@ Read this after `CLAUDE.md` when starting a new session. Update it when you stop
 - **Live**: https://codename-jamo.github.io/Lumenfall/ (gh-pages; check `core/data.js` VERSION on `lamplighters` for what is built). The model gallery preview is at `/models/gallery.html` there.
 - Working branch is `lamplighters`. `main` is the dormant Unity project.
 
+## v8.17: live (2026-12-24): a tutorial that waits for you (#37)
+- Info steps are paused click-to-continue cards (`__game.frContinue()` for bots); action steps need the real action
+  with hints, never timeouts. HUD tour = 7 spotlight cards; light-levels card with diagram; first-link card; beacon
+  stand card + "Back inside the ring!" (tutorial stand 15 s).
+- Bugs fixed: snuffed-lamp relight now remembered (`T.cSnuffed`) and the bridge lamp is kept (`lamp.frKeep`); free-lamp
+  refill removed (297 plants); `house.locked` until its step; feedback button on "You're ready" (`#fb-frdone`);
+  tutorial Murk only die to beam/burst (`e.frShield`).
+- Deployed gh-pages 955d0b6 (announce OK); claude.ai copy updated (1798151823-5600).
+- Rough edges: light-levels card overlaps the minimap ~30 px at 1280 wide; map card mentions M on touch.
+
 ## v8.16: live (2026-12-24): tutorial round 2 (#34-#36), oil gauge plate, pause screen fit
 - First Round: ember soft-lock fixed (`keepEmbers`, target >= 3); beacon locked until its step; 15 Murk walls
   (`WALLS` in `rules/firstRound.js`, drawn by `view/murkWall.js`; hard-coded to the authored 3x3 tutorial map, update
