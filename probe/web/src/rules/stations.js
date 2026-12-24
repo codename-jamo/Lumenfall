@@ -51,6 +51,7 @@ export function stationAt(G, x, z, P = null) {
 
 // draw oil from the station P stands in. Returns the oil moved (0 if none / dry / full).
 export function drawStation(G, P, dt, maxOil) {
+  if (G.fr && G.fr.holdOil) { P.station = null; P.stationDry = false; return 0; }   // First Round: the low-oil lesson
   const s = stationAt(G, P.x, P.z, P);
   P.station = s ? s.kind : null; P.stationDry = false;
   if (!s) return 0;
