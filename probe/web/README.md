@@ -90,7 +90,7 @@ Add `#flags=sfx` to the address. The recorded sound effects made for the Godot b
   0.2 s again at the end and play from 0.1 s in, so they loop sample-exact whatever padding a browser's MP3 decoder
   leaves at the start.
 - **Loading** (`src/audio/samples.js`): 1.2 s after boot the manifest (`sfx/manifest.json?v=<VERSION>`) and the files
-  (`?h=<content hash>`, so a changed file is never served stale) are fetched in the background, 4 at a time, and decoded
+  (`?h=<content hash>`, so a changed file is never served stale) are fetched in the background, 6 at a time, and decoded
   once the audio has started. Nothing waits for them: every sound plays its synth version until its recording has
   decoded, and for good if a file fails to load.
 - **Mapping:** every `G.audio.*` sound with a recording (player, abilities and traps, district and night, menu and

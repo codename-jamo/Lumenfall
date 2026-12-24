@@ -101,15 +101,15 @@ async function verifyBuild(dir, stamp, htmls) {
   const problems = [];
   const pages = [['index.html', '#test', () => !!window.__game]];
   // v8.12: the recorded sounds (flag sfx, files in sfx/): the manifest and every file fetch from the build
-  if (fs.existsSync(path.join(dir, 'sfx', 'manifest.json'))) pages.push(['index.html', '#test&flags=sfx', () => { const s = window.__game && __game.sfx(); return !!s && s.files > 0 && s.fetched + s.errors.length >= s.files; }]);
+  if (fs.existsSync(path.join(dir, 'sfx', 'manifest.json'))) pages.push(['index.html', '#test&flags=sfx', () => { const s = window.__game && __game.sfx(); return !!s && s.files > 0 && s.fetched + s.errors.length >= s.files; }, 120000]);   // slow under swiftshader rendering
   if (htmls.includes('gallery.html')) pages.push(['gallery.html', '', () => !!window.__gallery]);
   try {
-    for (const [file, hash, ready] of pages) {
+    for (const [file, hash, ready, timeout = 30000] of pages) {
       const page = await lib.newPage(browser);
       const reqs = [];
       page.on('request', (r) => { const u = new URL(r.url()); if (/\/src\/.*\.js$/.test(u.pathname)) reqs.push(u.pathname + u.search); });
       await page.goto(srv.base + file + hash);
-      try { await page.waitForFunction(ready, null, { timeout: 30000 }); } catch (e) { problems.push(`${file}: did not boot (${ready.toString()} never became true)`); }
+      try { await page.waitForFunction(ready, null, { timeout }); } catch (e) { problems.push(`${file}: did not boot (${ready.toString()} never became true)`); }
       await page.waitForTimeout(1500);
       const unstamped = reqs.filter((u) => !u.endsWith('?v=' + stamp));
       const paths = reqs.map((u) => u.split('?')[0]);

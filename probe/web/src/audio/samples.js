@@ -150,7 +150,7 @@ export class Samples {
       const worker = () => { if (next >= jobs.length) return Promise.resolve(); const j = jobs[next++];
         return fetch(`${this.base}${j.t.f}?h=${j.t.h}`).then((r) => { if (!r.ok) throw new Error(r.status + ''); return r.arrayBuffer(); })
           .then((ab) => { this.stats.fetched++; j.ab = ab; this.raw.push(j); this.tick(); }, (e) => this.fail(j, e)).then(worker); };
-      for (let i = 0; i < 4; i++) worker();
+      for (let i = 0; i < 6; i++) worker();
     }).catch((e) => { this.stats.errors.push('manifest: ' + e.message); console.warn('sfx: no recorded sounds (' + e.message + '): the synthesised ones play'); });
   }
   fail(j, e) { this.stats.errors.push(`${j.t.f}: ${e && e.message ? e.message : e}`); if (!this._warned) { this._warned = true; console.warn('sfx: a recording failed to load, its synth sound plays instead:', j.t.f, e); } }
