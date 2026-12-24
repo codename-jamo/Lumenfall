@@ -29,6 +29,7 @@ const SPATIAL_REF = {
   springThunk: 12, decoyBurst: 14, splice: 14, lampPickup: 7, emberSpawn: 10, mend: 12, sanctuary: 14, flare: 14,
   flash: 12, bellAbility: 22, enemyDie: 9, burst: 12, crit: 9, sizzle: 8, snufferHiss: 14, slam: 14, growl: 16, gulp: 14,
   watcherCue: 10, watcherScatter: 10, watcherCommit: 10, wispTell: 10,
+  telegraph: 14,   // v8.12.2: wind-ups come from the Murk winding up (loud up close, faint across the map)
 };
 
 export class Audio {

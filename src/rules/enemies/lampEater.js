@@ -98,10 +98,10 @@ export function updateLampEater(G, e, sv) {
       else if (dL < reach) { e.state = 'drink'; e.drinkLamp = lamp; e.drinkEnd = e.t + D.drinkTime * (e.phase2 ? D.phase2DrinkMult : 1); G.audio.playAt('growl', e.x, e.z, true); }
       else if (dL < D.lungeRange && e.lungeCd <= 0) {
         e.state = 'lampTell'; e.lungeLamp = lamp; e.tellDur = D.lungeTell * (e.phase2 ? 0.7 : 1); e.tellEnd = e.t + e.tellDur;
-        G.audio.growl(true); sfx(G, 'telegraph', 'lampEater', e.tellDur);
+        G.audio.playAt('growl', e.x, e.z, true); G.audio.playAt('telegraph', e.x, e.z, 'lampEater', e.tellDur);
       }
     } else if (dP < D.slamRange * e.scale * 0.85 && e.cd <= 0) {
-      e.state = 'windup'; e.windEnd = e.t + D.windup; G.audio.growl(true); sfx(G, 'telegraph', 'lampEater', D.windup);
+      e.state = 'windup'; e.windEnd = e.t + D.windup; G.audio.playAt('growl', e.x, e.z, true); G.audio.playAt('telegraph', e.x, e.z, 'lampEater', D.windup);
     }
   }
 }
