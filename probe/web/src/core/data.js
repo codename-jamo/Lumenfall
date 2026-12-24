@@ -687,6 +687,7 @@ export const DATA = {
     chip: {
       up: 'Connected light: trickles back to half',
       upPost: 'By the lamp: refilling quickly, to half',
+      frHold: 'Low on purpose: the tutorial holds your oil',
       upFast: 'Two lights overlap: refilling faster, to 3/4',
       station: 'Station: refilling from its reservoir',
       hearth: 'The Hearth: refilling \u00B7 it never runs dry',

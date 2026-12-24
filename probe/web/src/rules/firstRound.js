@@ -274,7 +274,8 @@ export function updateFirstRound(G, dt) {
 
   let s = STEPS[T.i];
   if (s && s.update) s.update(G, T);
-  if (s && s.pinOil && P.oil > LOW_OIL) P.oil = LOW_OIL;
+  T.holdOil = !!(s && s.pinOil);   // (rules/player.js and stations.js: no refill while the low-oil lesson is up)
+  if (T.holdOil && P.oil > LOW_OIL) P.oil = LOW_OIL;
   let guard = 0;
   // a step is done once (T.ready latches: onDone runs then), and moves on only after its caption had time to be read
   while (s && guard++ < 4) {
@@ -282,7 +283,7 @@ export function updateFirstRound(G, dt) {
     if (!T.ready || T.stepT < T.readT) break;
     T.i++;
     s = STEPS[T.i];
-    if (s) { enter(G, T); if (s.update) s.update(G, T); }
+    if (s) { enter(G, T); if (s.update) s.update(G, T); T.holdOil = !!s.pinOil; }
   }
   if (!s) return;
   T.gauge = !!s.gauge;

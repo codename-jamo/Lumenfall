@@ -225,6 +225,7 @@ export function updatePlayer(G, dt, input) {
   if (P.shutT > G.time) doil = Math.max(doil, 0);   // Shutter: a closed lantern burns nothing
   if (G.phase === 'bossIntro' || G.phase === 'boss') doil = Math.max(doil, 0); // the lit lighthouse holds the harbour
   if (G.god) doil = Math.max(doil, 0);
+  if (G.fr && G.fr.holdOil) doil = Math.min(doil, 0);   // First Round (v8.14): the low-oil lesson keeps your oil low
   if (doil > 0 && !(P.lifelineT === G.time)) doil = Math.min(doil, Math.max(0, cap - P.oil) / dt);
   const fromStation = drawStation(G, P, dt, st.maxOil) / dt;
   if (fromStation > 0) doil = Math.max(0, doil) + fromStation;

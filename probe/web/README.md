@@ -109,7 +109,8 @@ Golden re-recorded.
   for saving the house). `T.fill` reads `P.interact.progress`.
 - New info step `lightBurns` after the first Wisp. While it burns in Blazing light (lamp core + lantern core) the caption
   and its marker say "burning in the lamp's light" (`e.burnT`, set by `damageEnemy` for `burn`; `e.killedBy`).
-- New info steps `lowOil` and `down` before the station refill (oil held at 20 so the heartbeat plays): at 0 oil your
+- New info steps `lowOil` and `down` before the station refill (oil held at 20 so the heartbeat plays; `G.fr.holdOil`
+  stops the light trickle and station draws meanwhile, and the chip says so): at 0 oil your
   lantern gutters out; alone that ends the run; in co-op you go down, then crawl into lamplight or a friend holds E.
   (Solo has no getting back up except the Keeper's Second Wind.)
 - The edge arrow (target off screen) is a 48 px ringed arrow that glows in and out, with its label on a dark plate; a
