@@ -3,6 +3,7 @@
 // Read them anywhere with `import { flag } from './flags.js'` and `if (flag('newModels')) ...`.
 // When a flag has been on by default for a release, delete it and the old code path.
 export const FLAGS = {
+  streets: true,      // v8.14: street-network districts (rules/streets.js): a winding high street, side streets, lanes, the beacon hidden off the main road; #flags=-streets for the old 6x6 grid
   newModels: true,
   sfx: true,          // v8.12: recorded sound effects (audio/samples.js, files in sfx/) in place of the synthesised ones, plus footsteps and Murk voices; synth stays the fallback
   aidebug: false,     // v8.11: AI debug view (view/aiDebug.js): a label over each Murk (type · what it is doing) and a line to where it steers

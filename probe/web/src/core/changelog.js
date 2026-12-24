@@ -5,6 +5,15 @@ import { DATA } from './data.js';
 const TK = DATA.classes.tinkerer.name;   // the 4th class's name lives in one place (data.js)
 export const CHANGELOG = [
   {
+    v: 'v8.14', date: '2026-12-24', title: 'Real streets instead of a grid',
+    notes: [
+      'The districts are no longer a neat grid of identical blocks. Each night is a real street map: a winding high street, side streets and back streets, narrow lanes ending in little courts, terraces of houses that follow the street, and a market square.',
+      'The beacon is no longer at the end of a straight road. It hides in a corner of the district, down one or two crooked back streets, so reaching it means finding your way and lighting the streets as you go.',
+      'Canal nights have a proper winding canal now, crossed by two or three bridges.',
+      'The map shows the street network, and reclaimed ground turns amber street by street.',
+    ],
+  },
+  {
     v: 'v8.13', date: '2026-12-24', title: 'Harder co-op, a tougher Lamp-Eater, and a clearer low-oil warning',
     notes: [
       'Co-op is harder: each extra lamplighter now brings more Murk at once, bigger surges and tougher Murk than before. A team that sticks together and works for it still wins, but losing a house or a lamp is normal now.',

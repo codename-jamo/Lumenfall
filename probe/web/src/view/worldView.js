@@ -5,6 +5,7 @@
 // seeds come out exactly as when layout and meshes were one pass.
 import * as THREE from 'three';
 import { paint, merge, PartList, place } from './geom.js';
+import { makeRng, hashSeed } from '../core/math.js';
 import { groundMaterial, wallMaterial, glassMaterial } from './shaders.js';
 // art3: house / prop / skyline builders (look only)
 import { buildRoof, windowTrim, paneId, doorLantern } from './houseModels.js';
@@ -101,15 +102,49 @@ function buildMeshes(world, rng) {
     const col = new THREE.CylinderGeometry(0.3, 0.45, 2.2, 8).toNonIndexed(); place(col, F.x, 1.4, F.z); walls.push(col);
     const top = new THREE.CylinderGeometry(0.9, 0.4, 0.3, 8).toNonIndexed(); place(top, F.x, 2.5, F.z); walls.push(top);
   }
-  // canal: kerbs along the water, rails on the bridges
-  for (const w of world.water) {
+  // v8.14 street districts: the backs of the terraces (solid yard cells) as low walls and outbuildings, row runs
+  if (world.yard) {
+    const n = world.yardN, Y = world.yard, yr = makeRng(hashSeed('yards', world.seed, world.nightIndex));
+    for (let j = 0; j < n; j++) {
+      let run = -1;
+      for (let i = 0; i <= n; i++) {
+        const on = i < n && Y[j * n + i];
+        if (on && run < 0) run = i;
+        if (!on && run >= 0) { const h = 3.4 + yr() * 0.6; const g = box(i - run, h, 1); place(g, (run + i) / 2, h / 2, j + 0.5); walls.push(g); run = -1; }
+      }
+    }
+  }
+  // v8.14 street districts: the canal is a winding channel (water in row runs, stone kerbs along both banks)
+  if (world.canal) {
+    for (const w of world.water) {
+      const water = new THREE.Mesh(new THREE.PlaneGeometry(w.x1 - w.x0, w.z1 - w.z0), new THREE.MeshBasicMaterial({ color: 0x050f12 }));
+      water.rotation.x = -Math.PI / 2; water.position.set((w.x0 + w.x1) / 2, 0.03, (w.z0 + w.z1) / 2);
+      group.add(water);
+    }
+    const C = world.canal;
+    for (let i = 0; i + 1 < C.pts.length; i++) {
+      const a = C.pts[i], b = C.pts[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), tx = (b[0] - a[0]) / L, tz = (b[1] - a[1]) / L;
+      for (const sd of [1, -1]) for (let u = 0; u < L; u += 2) {
+        const seg = Math.min(2, L - u), mx = a[0] + tx * (u + seg / 2) - tz * sd * (C.w / 2 + 0.15), mz = a[1] + tz * (u + seg / 2) + tx * sd * (C.w / 2 + 0.15);
+        if (world.bridges.some((br) => segD(mx, mz, br) < br.w / 2 + 0.3)) continue;
+        const k = box(seg + 0.05, 0.45, 0.3); place(k, mx, 0.22, mz, Math.atan2(tx, tz) + Math.PI / 2); walls.push(k);
+      }
+    }
+    for (const br of world.bridges) {
+      const L = Math.hypot(br.x2 - br.x, br.z2 - br.z), tx = (br.x2 - br.x) / L, tz = (br.z2 - br.z) / L;
+      for (const sd of [1, -1]) {
+        const ox = -tz * sd * (br.w / 2 - 0.15), oz = tx * sd * (br.w / 2 - 0.15);
+        const rail = box(0.15, 0.9, L); place(rail, (br.x + br.x2) / 2 + ox, 0.45, (br.z + br.z2) / 2 + oz, Math.atan2(tx, tz)); walls.push(rail);
+      }
+    }
+  } else for (const w of world.water) {
     for (const zz of [w.z0 + 0.15, w.z1 - 0.15]) { const k = box(w.x1 - w.x0, 0.45, 0.3); place(k, (w.x0 + w.x1) / 2, 0.22, zz); walls.push(k); }
     const water = new THREE.Mesh(new THREE.PlaneGeometry(w.x1 - w.x0, w.z1 - w.z0 - 0.6), new THREE.MeshBasicMaterial({ color: 0x050f12 }));
     water.rotation.x = -Math.PI / 2; water.position.set((w.x0 + w.x1) / 2, 0.03, (w.z0 + w.z1) / 2);
     group.add(water);
   }
   streetDressing(world, walls); // art3: kerbs, canal railings, bridge arches, square bollards
-  for (const bi of world.bridges) {
+  if (world.canalLine >= 0) for (const bi of world.bridges) {
     const z0 = world.canalLine * world.pitch, z1 = z0 + world.S;
     for (const xx of [bi * world.pitch + 0.15, bi * world.pitch + world.S - 0.15]) {
       if (xx < 0.5 || xx > world.E - 0.5) continue;
@@ -149,4 +184,11 @@ function buildMeshes(world, rng) {
   // art3: city beyond the district, drifting smog bands, chimney smoke (3 draw calls)
   group.add(buildSkyline(world), buildSmog(world), buildSmoke(world, deco.smoke));
   world.group = group;
+}
+
+// distance from (x, z) to a bridge's centre segment
+function segD(x, z, br) {
+  const abx = br.x2 - br.x, abz = br.z2 - br.z, l2 = abx * abx + abz * abz;
+  let t = l2 > 0 ? ((x - br.x) * abx + (z - br.z) * abz) / l2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
+  return Math.hypot(br.x + abx * t - x, br.z + abz * t - z);
 }
