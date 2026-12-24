@@ -527,38 +527,38 @@ body.fr-on:not(.touch) #story { max-width: min(calc(100vw - 540px), calc(100vw -
 #frspot { position: fixed; z-index: 4; pointer-events: none; box-shadow: 0 0 0 200vmax rgba(2, 5, 6, 0.74); border: 2px solid #ffd98a;
   animation: frspot 0.8s ease-in-out infinite alternate; }
 @keyframes frspot { from { border-color: rgba(255, 217, 138, 0.55); outline: 0 solid rgba(255, 210, 120, 0); } to { border-color: #fff0c8; outline: 6px solid rgba(255, 210, 120, 0.25); } }
-#frcallout { position: fixed; left: 0; top: 0; z-index: 5; pointer-events: none; width: 0; height: 0; }
-#frcallout .arr { position: absolute; font-size: 34px; line-height: 1; color: #ffe6b0; text-shadow: 0 0 12px #ffb54a, 0 0 2px #000; }
-#frcallout .lbl { position: absolute; white-space: nowrap; font-size: 17px; letter-spacing: 0.16em; color: #fff0c8; padding: 4px 12px;
+#frcallout { position: fixed; left: 0; top: 0; z-index: 5; pointer-events: none; width: 0; height: 0; font-size: max(17px, 0.95vw); }
+#frcallout .arr { position: absolute; font-size: 2em; line-height: 1; color: #ffe6b0; text-shadow: 0 0 12px #ffb54a, 0 0 2px #000; }
+#frcallout .lbl { position: absolute; white-space: nowrap; font-size: 1em; letter-spacing: 0.16em; color: #fff0c8; padding: 0.25em 0.7em;
   background: rgba(24, 14, 4, 0.9); border: 1px solid #c98a35; border-radius: 3px; text-shadow: 0 1px 3px #000; }
-#frcallout.to-r .arr { right: 0; top: -17px; animation: frpokeR 0.6s ease-in-out infinite alternate; }
-#frcallout.to-r .lbl { right: 44px; top: -15px; }
-#frcallout.to-l .arr { left: 0; top: -17px; animation: frpokeL 0.6s ease-in-out infinite alternate; }
-#frcallout.to-l .lbl { left: 44px; top: -15px; }
-#frcallout.to-b .arr { left: -14px; bottom: 0; animation: frpokeB 0.6s ease-in-out infinite alternate; }
-#frcallout.to-b .lbl { left: 0; bottom: 42px; transform: translateX(-50%); }
-#frcallout.to-t .arr { left: -14px; top: 0; animation: frpokeT 0.6s ease-in-out infinite alternate; }
-#frcallout.to-t .lbl { left: 0; top: 42px; transform: translateX(-50%); }
+#frcallout.to-r .arr { right: 0; top: -0.5em; animation: frpokeR 0.6s ease-in-out infinite alternate; }
+#frcallout.to-r .lbl { right: 2.6em; top: -0.9em; }
+#frcallout.to-l .arr { left: 0; top: -0.5em; animation: frpokeL 0.6s ease-in-out infinite alternate; }
+#frcallout.to-l .lbl { left: 2.6em; top: -0.9em; }
+#frcallout.to-b .arr { left: -0.4em; bottom: 0; animation: frpokeB 0.6s ease-in-out infinite alternate; }
+#frcallout.to-b .lbl { left: 0; bottom: 2.5em; transform: translateX(-50%); }
+#frcallout.to-t .arr { left: -0.4em; top: 0; animation: frpokeT 0.6s ease-in-out infinite alternate; }
+#frcallout.to-t .lbl { left: 0; top: 2.5em; transform: translateX(-50%); }
 @keyframes frpokeR { from { margin-right: 10px; } to { margin-right: 0; } }
 @keyframes frpokeL { from { margin-left: 10px; } to { margin-left: 0; } }
 @keyframes frpokeB { from { margin-bottom: 10px; } to { margin-bottom: 0; } }
 @keyframes frpokeT { from { margin-top: 10px; } to { margin-top: 0; } }
-#frcard { position: fixed; z-index: 6; pointer-events: none; left: 50%; top: 21vh; transform: translateX(-50%); width: min(540px, 90vw); box-sizing: border-box;
+#frcard { position: fixed; z-index: 6; pointer-events: none; left: 50%; top: 21vh; transform: translateX(-50%); width: min(max(540px, 30vw), 90vw); box-sizing: border-box;
   padding: 16px 22px 14px; background: rgba(8, 11, 12, 0.94); border: 1px solid rgba(230, 166, 74, 0.55); border-top: 3px solid var(--amber); border-radius: 4px;
   box-shadow: 0 6px 30px rgba(0, 0, 0, 0.7); text-shadow: 0 1px 3px #000; animation: frcardin 0.22s ease-out; }
-#frcard.wide { width: min(820px, 94vw); top: 17vh; }
-body:not(.touch) #frcard.side { left: 14px; top: 54px; transform: none; width: min(460px, 38vw); }
+#frcard.wide { width: min(max(820px, 46vw), 94vw); top: 17vh; }
+body:not(.touch) #frcard.side { left: 14px; top: 54px; transform: none; width: min(max(460px, 24vw), 38vw); }
 @keyframes frcardin { from { opacity: 0; margin-top: -8px; } to { opacity: 1; margin-top: 0; } }
-#frcard .fc-t { font-family: "Cinzel", Georgia, serif; font-size: 15px; letter-spacing: 0.2em; color: var(--amber2); margin-bottom: 8px; }
+#frcard .fc-t { font-family: "Cinzel", Georgia, serif; font-size: max(15px, 0.8vw); letter-spacing: 0.2em; color: var(--amber2); margin-bottom: 8px; }
 #frcard .fc-row { display: flex; gap: 18px; align-items: flex-start; }
 #frcard .fc-d:empty { display: none; }
-#frcard .fc-svg { width: 250px; height: auto; display: block; }
-#frcard .fc-b { flex: 1; font-size: 19px; line-height: 1.4; color: #fff2d6; }
-#frcard .fc-go { margin-top: 12px; font-size: 14px; letter-spacing: 0.14em; color: #ffe6b0; text-align: right; animation: pulse2 0.9s ease-in-out infinite alternate; }
+#frcard .fc-svg { width: max(250px, 14vw); height: auto; display: block; }
+#frcard .fc-b { flex: 1; font-size: max(19px, 1.05vw); line-height: 1.4; color: #fff2d6; }
+#frcard .fc-go { margin-top: 12px; font-size: max(14px, 0.75vw); letter-spacing: 0.14em; color: #ffe6b0; text-align: right; animation: pulse2 0.9s ease-in-out infinite alternate; }
 #frcard .fc-go b { font-size: 16px; }
 #frcard .fc-p { float: left; font-size: 11px; letter-spacing: 0.2em; color: var(--amber); opacity: 0.8; padding-top: 3px; }
-#frcard .fc-rows { margin-top: 10px; border-collapse: collapse; width: 100%; font-size: 15px; line-height: 1.3; }
-#frcard .fc-rows th { text-align: left; vertical-align: top; padding: 5px 12px 5px 0; font-size: 14px; letter-spacing: 0.14em; white-space: nowrap; font-weight: normal; }
+#frcard .fc-rows { margin-top: 10px; border-collapse: collapse; width: 100%; font-size: max(15px, 0.82vw); line-height: 1.3; }
+#frcard .fc-rows th { text-align: left; vertical-align: top; padding: 5px 12px 5px 0; font-size: max(14px, 0.75vw); letter-spacing: 0.14em; white-space: nowrap; font-weight: normal; }
 #frcard .fc-rows th small { display: block; font-size: 11px; letter-spacing: 0.06em; text-transform: none; color: #b9a887; }
 #frcard .fc-rows td { padding: 5px 0; color: #f3e3c0; border-top: 1px solid rgba(230, 166, 74, 0.15); }
 #frcard .fc-rows td span { color: #d9c08a; }

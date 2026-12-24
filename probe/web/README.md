@@ -25,7 +25,7 @@ From `probe/` (Node 18+; Playwright with Chromium, preinstalled in Claude's clou
 
 | Command | Does |
 | --- | --- |
-| `npm test` | version/syntax check (`npm run check`), smoke (boots on 4 URLs, 30 s of play, no errors), minimap orientation, golden (quick), firstround (a bot plays the whole First Round tutorial and tests Skip; v8.14: every caption stays up at least 2.5 s, the hold-E feedback, the first Wisp's burn callout, and that a Snuffer neither rises nor snuffs while the player looks away, with the edge arrow showing), v8.16: the walls of Murk block running ahead and lift, the beacon stays locked until its step, and the ember step can't soft-lock; intro (the opening scene: captions, prompt, skip, replay), murk (the bot plays 2 seeds x 6 min: fails if Gloams stand still for no reason, a watcher stands still over 1.5 s or waits over 25 s, or a Murk is stalled against a wall over 2 s; ~25 s) |
+| `npm test` | version/syntax check (`npm run check`), smoke (boots on 4 URLs, 30 s of play, no errors), minimap orientation, golden (quick), firstround (a bot plays the whole First Round tutorial, pressing on through every info card, and tests Skip; v8.17: cards hold the game still until a click / Space (the click never fires the beam), the first Wisp lives through 20 s of lamplight without the beam, the Q step waits 40 s for Q with a hint, no free lamps, the bridging lamp stays, the house is locked until its step, relighting the snuffed lamp counts even when relit early, the surge only dies to the beam, Send feedback on the end screen; v8.14: the hold-E feedback, the first Wisp's burn callout, and that a Snuffer neither rises nor snuffs while the player looks away, with the edge arrow showing), v8.16: the walls of Murk block running ahead and lift, the beacon stays locked until its step, and the ember step can't soft-lock; intro (the opening scene: captions, prompt, skip, replay), murk (the bot plays 2 seeds x 6 min: fails if Gloams stand still for no reason, a watcher stands still over 1.5 s or waits over 25 s, or a Murk is stalled against a wall over 2 s; ~25 s) |
 | `npm run check` | only the fast check: `VERSION` = newest changelog entry, every JS file parses |
 | `npm run test:full` | the above + 2-browser co-op over a local signaling server + the full golden set (~30 min) |
 | `npm run test:coop` | co-op only: `coop`, then `sfxcoop` (v8.12: two browsers with `#flags=sfx`; the client hears the Murk's footsteps, voices and loops from the replicated state, a broadcast world sound and a Wisp's tell; each player's hurt plays only on their own machine) |
@@ -48,7 +48,7 @@ URL hash options (only `#name` hashes pass through the claude.ai artifact host):
 | `#seed-123` | Pre-fills the seed (or type it on the title screen) |
 | `#test` | QA mode: skips the title, seed 1, deterministic, no saved hint state, **no night 1 tutorial** (so bots play the normal night). `#test-seed-7` for another seed |
 | `#test-tutorial` | QA mode with the old night 1 taught street switched on (only with `#flags=-firstRound`) |
-| `#test-firstround` | QA mode that turns the `firstRound` flag on and starts the **First Round** tutorial at once (Skip goes to the title). QA hooks: `__game.firstRound()`, `startFirstRound()`, `skipFirstRound()` |
+| `#test-firstround` | QA mode that turns the `firstRound` flag on and starts the **First Round** tutorial at once (Skip goes to the title). QA hooks: `__game.firstRound()`, `startFirstRound()`, `skipFirstRound()`, `frGoto(id)`, `frContinue()` (v8.17: press on through an info card) |
 | `#flags=aidebug` | AI debug view (flag `aidebug`, off by default; view only): a label over each Murk with its type and what it is doing (`gloam · hunt`, `gloam · between swings`, `wisp · watch`, `snuffer · → lamp 12`, `· path` when it follows the nav field, `· stalled` in red) and a thin line to the point it steers at (amber: straight, teal: along the nav field) |
 | `#flags=firstRound` | Preview of the First Round tutorial (flag `firstRound`, off by default). It is a short, hand-made solo level that plays by itself on your first Play (until you finish or skip it), can be skipped at any time (the Skip button, or Esc and then Skip tutorial), and is replayed from the **Tutorial** button on the title screen. While the flag is on, the old night 1 taught street is not shown |
 | `#flags=-streets` | (v8.15) The old 6x6 grid district instead of the street network (flag `streets`, on by default). Street districts (`src/rules/streets.js`): a winding high street north from the Hearth that leaves the district on the far side from the beacon, side streets, back streets, lanes and courts, a market square, a winding canal with 2-3 bridges on canal nights; the beacon hides in a north corner behind one or two crooked back streets, and a layout is kept only if the walk to the beacon is at least 1.45x the straight line with no straight stretch over 55 m |
@@ -81,6 +81,65 @@ URL hash options (only `#name` hashes pass through the claude.ai artifact host):
 If mouse capture is refused (sandboxed host, or Chrome's short re-lock cooldown after Esc), the probe falls back to
 plain mouse movement plus **edge turning** (hold the cursor in the outer 10% of the screen) and the left/right arrows,
 and asks for capture again on your next click. The game pauses when the window loses focus or the tab is hidden.
+
+## v8.17: a First Round that waits for the player (feedback #37)
+
+Gameplay outside the tutorial is unchanged (golden "same"). The playtester's lesson: timed lines don't work, so every
+teaching step now waits for the player, either a click to continue or the real action.
+
+**Two kinds of step** (`rules/firstRound.js` STEPS, `ui/firstRound.js`)
+- **Info cards** (`card: true`, 23 of them): the game pauses behind a card (`frPaused(G)`; `main.js` `simStep` then only
+  runs the tutorial's clock, its markers and the drawn links: no Murk, oil, timers or surge move) until the player clicks,
+  taps, or presses Space / Enter (`continueFirstRound`, at least 0.35 s after the card appeared so the click that finished
+  an action can't also dismiss the next card). `bindFirstRoundInput` catches that click / key in the capture phase, so it
+  never fires the beam or jumps; on desktop the click also asks for mouse capture. The card shows "Paused" and
+  "Click or press Space to continue" ("Tap to continue" on touch). Cards about something in the world sit top left and leave
+  the world undimmed; the rest sit top centre over a light veil. The read timers (`readTime`) are gone.
+- **Actions**: done only by the real action, never by a timeout. After `hintAfter` s (15 by default; 10 for the first
+  Wisp, 30 for the loop) the caption turns into a plainer hint. A done action shows a tick for 0.8 s.
+- Solo only (the tutorial never runs in co-op); a real pause (Esc) still opens the pause screen over a card.
+
+**HUD tour** (after the first relight): seven paused cards, each dimming the screen except a cut-out spotlight round one HUD
+element (`#frspot`, a box-shadow cut-out; the oil gauge is found by projecting the lantern's gauge), with an arrow and a label
+on the side facing the middle of the screen (`#frcallout`; beside the element for the corners) and the card moved clear of
+both: oil gauge, map (M opens the big map; touch: the pause menu's Minimap size), district reclaimed, ember bar, lamps,
+ability slots Q / F, light chip. The ability and planting cards spotlight their slots again.
+
+**Explained**: the first link (a card points at the link from lamp A to the Hearth, traced brighter on the ground, with the
+map outlined); light levels on their own card with a rings diagram (Dark, Dim edge, Lit inside, Blazing where your
+lantern's core meets a lamp's) and one line each for the Murk and your oil, numbers from `DATA` (drain 2.25/s, beam x2 in
+Lit, x3 in Blazing, Lit refills to half, two cores to 3/4); the beacon card (stay inside its ring while it fills: 15 s here,
+30 s on a real night; step out and it stops; burn the Murk), then the stand caption shows the percentage and says "Back
+inside the ring!" when you leave it (the stand bar is outlined).
+
+**Flow** (43 steps, 11 beats): goal, leave, oil, relightA, linked, the tour (7), relightB, relightC, rings, levels, wisp
+(card), beam, beamDone, abilityCard, ability (Q), plantCard, plant, bridge, lampsMore, snuffer, cut, loop, strike,
+loopsProtect, house, saved, embers, card, lowOil, down, station, beaconLamp, surgeCard, surge, beaconCard, beacon, stand.
+Bot time 153 s of game time (incl. ~0.5 s per card; was 214 s with read timers). `lightBurns`, `district`, `levelsOil`
+became cards or folded into the tour and the levels card.
+
+**Bugs from #37**
+- *Stuck after relighting the snuffed lamp.* Two causes, both reproduced: (1) the "cut" step needed `T.cutSeen` (the lamps
+  past the gap seen flickering during that step), but the Snuffer step's 2.5 s read time let the player relight the lamp
+  before "cut" began, so the flicker never happened inside it; (2) the "cut" step also needed the lamps past the gap
+  connected, and the step before ("lampsMore") invited the player to pick up their lamps: picking up the one on the amber
+  spot cut lamp E off for good. Now the lamp going out is latched (`T.cSnuffed`) from the Snuffer step on, and "cut" is done
+  once it is lit and linked again, by any means, at any time; the lamp planted on the spot is kept (`lamp.frKeep`:
+  `rules/player.js` offers no pick-up, holding E says "Leave this lamp: it holds the gap").
+- *Infinite lamps (297 planted).* The plant step handed a lamp back whenever you had none and none sat on the spot, and
+  planting has a 0.4 s cooldown and no place rule, so planting anywhere else was an endless loop. Removed: you have your real
+  lamps; out of them, the caption and marker send you to take one back with E (the real rule).
+- *House saved early.* `house.locked` (set in `setupFirstRound`, cleared by the `house` step); `rules/player.js` offers no
+  save while it is set. Holding E there says "Not yet — close the loop first." (beacon: "Not yet — the beacon is
+  the last lesson.").
+- *First Wisp and surge Murk died without the beam.* The Wisp came into Blazing (lamp core + lantern core: 10 burn/s, a
+  Wisp has 20 HP) and the surge Wisps burned the same way while they hit you at lamp J (reproduced: all four `killedBy`
+  "burn"). Tutorial Murk now carry `e.frShield` (`rules/enemies/index.js` `damageEnemy`: only `beam` and `burst` hurt
+  them; never set outside the tutorial). The first Wisp rises ~6 m ahead of you, in view, already risen for the paused card.
+- *No feedback button at the end.* `#fb-frdone` on the "You're ready" screen, filled like the others (`refreshFeedbackLinks`).
+
+QA: `__game.frContinue(force = true)`; `firstRound()` adds `card`, `paused`, `hintOn`, `continues`, `cSnuffed`, `lockHits`,
+`houseLocked`, `surgeKills` (drops `readT`, `burned`).
 
 ## v8.16: First Round gating and lessons, caption top left, oil gauge plate, pause fit (feedback #35, #36)
 
