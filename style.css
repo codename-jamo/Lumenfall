@@ -17,7 +17,7 @@ canvas#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block;
 #banner .t:before, #banner .t:after { content: ""; width: 70px; height: 1px; background: var(--gold); opacity: 0.7; }
 #banner .s { font-family: "Cinzel", Georgia, serif; font-size: 14px; color: var(--amber2); margin-top: 4px; text-shadow: 0 1px 4px #000; }
 /* story lines (docs/LORE.md): one line between the banner and the ember bar */
-#story { position: absolute; top: 75px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 540px); text-align: center; font-size: 16px; line-height: 18px; font-style: italic;
+#story { position: absolute; top: 74px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 540px); text-align: center; font-size: 16px; line-height: 18px; font-style: italic;
   color: #f3e6c4; text-shadow: 0 1px 4px #000, 0 0 8px #000; opacity: 0; transition: opacity 0.8s; }
 @media (max-width: 1100px) { body:not(.touch) #story { font-size: 14px; } }
 #end-families .story { font-style: italic; }
@@ -39,16 +39,16 @@ body.mm-small #hud { --mm: 170px; }
 #interact .key { display: inline-block; border: 1px solid var(--amber); border-radius: 4px; padding: 0 6px; margin-right: 6px; color: var(--amber2); }
 #hint { position: absolute; bottom: 92px; left: 50%; transform: translateX(-50%); font-size: 18px; max-width: 86vw; text-align: center;
   color: var(--gold); text-shadow: 0 1px 6px #000, 0 0 2px #000; transition: opacity 0.4s; background: rgba(5, 12, 14, 0.6); border-bottom: 1px solid #e6a64a80; padding: 6px 14px; border-radius: 4px 4px 0 0; }
-#toasts { position: absolute; top: 170px; left: 50%; transform: translateX(-50%); text-align: center; }
+#toasts { position: absolute; top: 202px; left: 50%; transform: translateX(-50%); text-align: center; }
 .toast { font-size: 15px; margin: 4px 0; padding: 3px 12px; text-shadow: 0 1px 4px #000; animation: toast 3.2s forwards; }
 .toast.good { color: var(--amber2); } .toast.bad { color: var(--bad); }
 @keyframes toast { 0% { opacity: 0; transform: translateY(-6px); } 10% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; } }
-#standbar { position: absolute; top: 116px; left: 50%; transform: translateX(-50%); width: min(380px, 70vw); white-space: nowrap; text-align: center; font-size: 13px; color: var(--amber2); }
+#standbar { position: absolute; top: 140px; left: 50%; transform: translateX(-50%); width: min(380px, 70vw); white-space: nowrap; text-align: center; font-size: 13px; color: var(--amber2); }
 #standlbl small { display: block; font-size: 11px; color: var(--bad); margin-top: 2px; }
 #standbar .bar, #bossbar .bar { height: 8px; border: 1px solid var(--amber); margin-top: 4px; background: rgba(0,0,0,0.4); }
 #standbar .fill { height: 100%; background: linear-gradient(90deg, #b47a2e, #ffe3a0); width: 0; }
 #standbar.out .fill { background: #50605e; }
-#bossbar { position: absolute; top: 150px; left: 50%; transform: translateX(-50%); width: min(460px, 76vw); text-align: center; font-size: 13px; color: var(--bad); }
+#bossbar { position: absolute; top: 172px; left: 50%; transform: translateX(-50%); width: min(460px, 76vw); text-align: center; font-size: 13px; color: var(--bad); }
 #bossbar .fill { height: 100%; background: linear-gradient(90deg, #1b4a46, #7fffe0); width: 100%; }
 #debug { position: absolute; top: 14px; left: 14px; font: 12px/1.45 ui-monospace, Menlo, monospace; color: #cfe; background: rgba(0,0,0,0.55); padding: 8px 10px; border-radius: 4px; white-space: pre; }
 #vignette { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, rgba(0,0,0,0) 45%, rgba(10,60,60,0.55) 75%, rgba(0,10,12,0.95) 100%); }
@@ -80,7 +80,7 @@ body.mm-small #hud { --mm: 170px; }
   background: radial-gradient(ellipse at 50% 40%, rgba(30, 62, 64, 0.6), rgba(4, 10, 12, 0.96) 70%); padding: 20px; overflow-y: auto; }
 /* long screens (dawn with 4 cards at 800x600) scroll from the top instead of clipping the header */
 .screen > :first-child { margin-top: auto; } .screen > :last-child { margin-bottom: auto; }
-#dawn { justify-content: flex-start; }
+#dawn, #pause { justify-content: flex-start; }   /* v8.16 (#36): the pause screen's top was cut off too */
 .screen h1, .screen h2 { font-family: "Cinzel", Georgia, serif; }
 .screen h1 { font-size: clamp(34px, 7vw, 68px); margin: 0; font-weight: normal; letter-spacing: 0.12em; color: var(--gold); text-shadow: 0 0 30px rgba(255, 190, 90, 0.35); }
 .screen h2 { font-size: clamp(20px, 4vw, 32px); margin: 0 0 6px; font-weight: normal; letter-spacing: 0.16em; color: var(--gold); }
@@ -244,6 +244,9 @@ b.fam, #ledger-street .fn, .mile b { font-family: "Cinzel", Georgia, serif; font
 #fieldguide .fg-note { margin: 4px 0; line-height: 1.4; }
 #fieldguide .fg-ctl { grid-column: 1 / -1; color: #b9ab89; border-top: 1px solid rgba(230, 166, 74, 0.3); padding-top: 6px; font-size: 12px; }
 #pause h2 { margin-top: 6px; } #pause .sub { margin: 2px 0 8px; }
+/* v8.16 (#36): a little tighter on screens up to 1150 px tall, so it fits 1920x1080 without scrolling (smaller ones scroll from the top) */
+@media (max-height: 1150px) { #pause { padding-top: 12px; } #pause h2 { font-size: 26px; margin: 0; } #pause .sub { margin: 0 0 4px; }
+  #fieldguide .fg-row { margin: 1px 0; line-height: 1.27; } #fieldguide .fg-h { margin: 6px 0 3px; } }
 @media (max-width: 1000px) { #fieldguide { grid-template-columns: 1fr 1fr; } #fieldguide .fg-map { grid-column: 1 / -1; } }
 @media (max-width: 700px) { #fieldguide { grid-template-columns: 1fr; font-size: 12px; } }
 body.touch #chip { bottom: auto; top: 112px; left: 10px; max-width: 46vw; font-size: 11px; }
@@ -338,7 +341,7 @@ body.touch .classpick .cp { flex-basis: calc(50% - 5px); max-width: none; paddin
 body.touch .classpick .cp .bl { display: none; }
 
 /* v8.2 HUD: ember bar, card tray, ability slots, team overlay */
-#emberbar { position: absolute; top: 94px; left: 50%; transform: translateX(-50%); width: 260px; display: flex; align-items: center; gap: 8px;
+#emberbar { position: absolute; top: 116px; left: 50%; transform: translateX(-50%); width: 260px; display: flex; align-items: center; gap: 8px;
   font-size: 11px; color: var(--amber2); text-shadow: 0 1px 3px #000; }
 #emberbar .eb-l { letter-spacing: 0.16em; font-size: 10px; color: #ffb35c; }
 #emberbar .eb-bar { flex: 1; height: 6px; border: 1px solid rgba(255,170,80,0.6); background: rgba(0,0,0,0.45); border-radius: 3px; overflow: hidden; }
@@ -503,6 +506,17 @@ body.touch #tray.big .mcard .delta { display: block; }
   right: 39%; bottom: 30%; animation: pulse2 0.8s ease-in-out infinite alternate; }
 @keyframes pulse2 { from { opacity: 0.55; } to { opacity: 1; } }
 body.fr-on #ctlstrip { display: none; }
+/* v8.16 (#35: "the tutorial text at the bottom is hard to see, move it to the top left"): the First Round caption sits on
+   a dark plate under the TUTORIAL chip (desktop; touch keeps its own spot); the story line narrows to stay clear of it */
+body.fr-on:not(.touch) #hint { top: 54px; left: 14px; bottom: auto; transform: none; max-width: min(420px, 34vw); text-align: left;
+  font-size: 19px; line-height: 1.35; color: #fff2d6; background: rgba(6, 10, 12, 0.86); border: none; border-left: 3px solid var(--amber);
+  border-radius: 0 4px 4px 0; padding: 10px 16px 11px 14px; box-shadow: 0 2px 14px rgba(0, 0, 0, 0.55); text-shadow: 0 1px 3px #000; }
+body.fr-on:not(.touch) #story { max-width: min(calc(100vw - 540px), calc(100vw - 2 * min(420px, 34vw) - 80px)); }
+/* v8.16 the HUD tour: the element a step talks about pulses gold */
+.fr-hl { outline: 2px solid #ffd98a; outline-offset: 5px; border-radius: 4px; animation: frhl 0.8s ease-in-out infinite alternate; }
+@keyframes frhl { from { outline-color: rgba(255, 217, 138, 0.45); box-shadow: 0 0 0 0 rgba(255, 200, 100, 0); }
+  to { outline-color: #fff0c8; box-shadow: 0 0 18px 6px rgba(255, 200, 100, 0.55); } }
+#houses.fr-hl, #lamps.fr-hl { background: rgba(6, 10, 12, 0.55); }
 #play-tut { display: block; margin: 8px auto 0; }
 #play-tut.hidden { display: none; }
 /* v8.13 the mouse waits to be captured (a co-op night the host started): click to look around */

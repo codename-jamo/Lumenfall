@@ -8,6 +8,7 @@ import { authoredDistrict } from './world.js';
 import { spawnEnemy } from './enemies/index.js';
 import { CARD, abilitySlots } from './cards.js';
 import { segmentBlocked } from './light.js';
+import { spawnBarEmbers } from './bar.js';
 
 const OIL_FLOOR = 10;        // the tutorial can't snuff you
 const RELIGHT_COST = 8;      // relights are cheaper here and always affordable (the floor is above it): nobody waits for the trickle
@@ -38,6 +39,29 @@ export const LETTERS = ORDER;
 const SPOT = { x: 32, z: 55 };          // the broken post's gap: plant here (the amber spot)
 const WISP_AT = [31, 51];               // beat 3: the first Wisp comes down the street from here
 const SURGE_FROM = [81.5, 57];          // beat 10: the surge rolls in from the east street
+// v8.16 (feedback #36: "nothing stopped them from skipping steps, maybe put up a wall of Murk"): walls of Murk across the
+// streets. Each runs from building face to building face (x0, z0)-(x1, z1); (nx, nz) points to the side you may be on.
+// A wall stands until its `lift` step starts (null: until the tutorial ends: the side streets off the route). They only
+// stop the player (rules/firstRound.js keepBehindWalls); the Murk walks through, and view/murkWall.js draws them.
+const WALLS = [
+  { id: 'toC', x0: 25.5, z0: 33.5, x1: 33.5, z1: 33.5, nx: 0, nz: -1, lift: 'relightC' },      // north of lamp B
+  { id: 'toCorner', x0: 25.5, z0: 50.5, x1: 33.5, z1: 50.5, nx: 0, nz: -1, lift: 'plant' },   // past lamp C, to the broken post
+  { id: 'toE', x0: 36.5, z0: 51.5, x1: 36.5, z1: 59.5, nx: -1, nz: 0, lift: 'bridge' },       // past the broken post, to lamp E
+  { id: 'toF', x0: 50.5, z0: 51.5, x1: 50.5, z1: 59.5, nx: -1, nz: 0, lift: 'loop' },         // past lamp E, round the block
+  { id: 'toI', x0: 34, z0: 25.5, x1: 34, z1: 33.5, nx: -1, nz: 0, lift: 'loop' },             // east of lamp B, round the block
+  { id: 'beaconE', x0: 58.5, z0: 51.5, x1: 58.5, z1: 60.5, nx: -1, nz: 0, lift: 'beaconLamp' }, // the beacon square
+  { id: 'beaconN', x0: 51.5, z0: 59.5, x1: 59.5, z1: 59.5, nx: 0, nz: -1, lift: 'beaconLamp' },
+  { id: 'hearthE', x0: 34, z0: -0.5, x1: 34, z1: 7.5, nx: -1, nz: 0, lift: null },            // the side streets
+  { id: 'hearthN', x0: -0.5, z0: 34, x1: 7.5, z1: 34, nx: 0, nz: -1, lift: null },
+  { id: 'cornerW', x0: 25.5, z0: 51.5, x1: 25.5, z1: 59.5, nx: 1, nz: 0, lift: null },
+  { id: 'cornerN', x0: 25.5, z0: 59.5, x1: 33.5, z1: 59.5, nx: 0, nz: -1, lift: null },
+  { id: 'southS', x0: 51.5, z0: 25.5, x1: 59.5, z1: 25.5, nx: 0, nz: 1, lift: null },
+  { id: 'southE', x0: 59.5, z0: 25.5, x1: 59.5, z1: 33.5, nx: -1, nz: 0, lift: null },
+  { id: 'beaconS', x0: 77.5, z0: 51.5, x1: 85.5, z1: 51.5, nx: 0, nz: 1, lift: null },
+  { id: 'beaconW', x0: 51.5, z0: 78.5, x1: 51.5, z1: 85.5, nx: 1, nz: 0, lift: null },
+];
+const WALL_KEEP = 0.55, WALL_BAND = 3;   // m the player keeps from a wall; how far past it a step can be pushed back
+const WALL_LINE = 'The Murk is too thick. Finish here first.';
 export const LEVEL = {
   name: 'firstRound', seed: 'firstRound', N: 3,
   special: { '0,0': 'hearth', '2,2': 'beacon' },
@@ -106,6 +130,9 @@ const burning = (G, e) => !!(e && e.burnT > G.time - 0.4);
 // enter(G, T): once when the step starts. done(G, T): true when it is done. hold: an info step that moves on after
 // `hold` s. gauge: flash the oil gauge (view/viewmodel.js reads G.fr.gauge).
 const STEPS = [
+  // v8.16 (#35, #36: "explain the objective"): what a night is for, with the minimap lit up
+  { id: 'goal', beat: 1, hold: 2.5, hud: 'minimap',
+    cap: () => 'Your work tonight: link lamps from the Hearth to the beacon \u2737 on your map, then light it.' },
   { id: 'leave', beat: 1, gauge: true,
     cap: (G) => key(G, 'WASD to walk. Walk out into the dark.', 'Left thumb to walk. Walk out into the dark.'),
     mark: () => ({ x: 22, z: 31, y: 0.2, label: 'Into the dark', kind: 'spot' }),
@@ -119,27 +146,40 @@ const STEPS = [
     mark: (G, T) => lampMark(G, 'A', T.fill ? 'Filling' : 'Hold E here'), done: (G) => on(G, 'A') },
   { id: 'linked', beat: 2, hold: 3, enter: (G) => G.ui.story('firstLamp'),
     cap: () => 'Linked to the chain. Its light stops the drain.' },
+  { id: 'district', beat: 2, hold: 2.5, hud: 'houses',
+    cap: () => 'Top right: how much of the district your light has reclaimed.' },
   { id: 'relightB', beat: 2, enter: (G) => unlock(G, 'B'),
     cap: () => 'Relight the next lamp along the street.', mark: (G) => lampMark(G, 'B', 'Relight'), done: (G) => on(G, 'B') },
   { id: 'relightC', beat: 2, enter: (G) => unlock(G, 'C'),
     cap: () => 'And the next one, round the corner.', mark: (G) => lampMark(G, 'C', 'Relight'), done: (G) => on(G, 'C') },
+  // v8.16 (#35, #36: "explain how linking the posts works", "the rings of light"): the rings drawn on the ground
+  { id: 'rings', beat: 2, hold: 2.5, rings: ['A', 'B', 'C'],
+    cap: () => 'Every light has a ring. Where rings touch, lamps link: the gold lines.' },
   { id: 'beam', beat: 3,
     enter: (G, T) => { T.k0 = G.stats.kills; T.foe = spawnEnemy(G, 'wisp', WISP_AT[0], WISP_AT[1]); },
     cap: (G, T) => (burning(G, liveFoe(G, T)) ? 'It\u2019s burning in the lamp\u2019s light! Finish it off.' : key(G, 'A Wisp! Hold left mouse to burn it.', 'A Wisp! Hold BEAM to burn it.')),
     mark: (G, T) => { const e = liveFoe(G, T); return e ? { x: e.x, z: e.z, y: (e.y || 0) + 1.2, label: burning(G, e) ? 'Burning in the light' : 'Burn it', kind: 'foe' } : null; },
     done: (G, T) => G.stats.kills > T.k0 || !liveFoe(G, T) },
   { id: 'lightBurns', beat: 3, hold: 3.5,
-    cap: (G, T) => (T.burned ? 'The lamp\u2019s light burned it! Where lamp and lantern glow meet, the Murk burns.'
-      : 'Lamplight burns the Murk too, where it meets your lantern\u2019s glow.') },
-  { id: 'ability', beat: 3, enter: (G, T) => { T.a0 = G.player.abUsed || 0; },
+    cap: (G, T) => (T.burned ? 'The lamp\u2019s light burned it! Where lamp and lantern cores meet it\u2019s Blazing: the Murk burns.'
+      : 'Lamplight burns the Murk too: where it meets your lantern\u2019s core it\u2019s Blazing.') },
+  // v8.16 (#36: "explain the different levels of light"): DATA.guide.tiers in two lines
+  { id: 'levels', beat: 3, hold: 2.5, rings: ['C'],
+    cap: () => 'Light has levels: Dim at a ring\u2019s faint edge, Lit inside it, Blazing where cores overlap.' },
+  { id: 'levelsOil', beat: 3, hold: 2.5, hud: 'chip',
+    cap: () => 'In the dark your oil drains. Dim holds it. Lit refills it to half.' },
+  { id: 'ability', beat: 3, hud: 'abil', enter: (G, T) => { T.a0 = G.player.abUsed || 0; },
     cap: (G) => { const a = CARD[abilitySlots(G.player)[0]]; const n = a ? a.name : 'your ability'; return key(G, `Press Q: ${n}, your class ability.`, `Tap ${n.toUpperCase()}: your class ability.`); },
     done: (G, T) => (G.player.abUsed || 0) > T.a0 || T.stepT > 25 },
-  { id: 'plant', beat: 4,
+  { id: 'plant', beat: 4, hud: 'lamps',
     cap: (G) => key(G, 'A broken post. Right-click to plant a lamp on the amber spot.', 'A broken post. Tap LAMP on the amber spot.'),
     mark: () => ({ x: SPOT.x, z: SPOT.z, y: 0.2, label: 'Plant here', kind: 'spot' }),
     done: (G) => planted(G).some((l) => l.connected) },
   { id: 'bridge', beat: 4, enter: (G) => unlock(G, 'E'),
-    cap: () => 'It bridges the gap. Relight the lamp past it.', mark: (G) => lampMark(G, 'E', 'Relight'), done: (G) => on(G, 'E') },
+    cap: () => 'Its ring bridges the gap. Relight the lamp past it.', mark: (G) => lampMark(G, 'E', 'Relight'), done: (G) => on(G, 'E') },
+  // v8.16 (#35: "it doesn't explain how to get more lamps to put down")
+  { id: 'lampsMore', beat: 4, hold: 2.5, hud: 'lamps',
+    cap: (G) => key(G, 'More lamps: hold E on one of yours to take it back. Saved houses give one too.', 'More lamps: hold USE on one of yours to take it back. Saved houses give one too.') },
   { id: 'snuffer', beat: 5, enter: (G, T) => { T.foe = null; T.cutLamp = lamp(G, 'C'); },
     update: (G, T) => stageSnuffer(G, T, 'C'),
     cap: (G, T) => snufferCap(G, T, 'Something stirs by the middle lamp. Turn and watch it.', 'A Snuffer! It creeps to a lamp and snuffs it out.'),
@@ -169,7 +209,7 @@ const STEPS = [
     done: (G) => house(G).state === 'saved' },
   { id: 'saved', beat: 7, hold: 3.5,
     cap: () => 'Saved: oil, a lamp, and an anchor for your chain.' },
-  { id: 'embers', beat: 8,
+  { id: 'embers', beat: 8, hud: 'emberbar',
     cap: () => 'Embers! Walk into them to fill the ember bar.',
     mark: (G) => { const P = G.player; let b = null, bd = Infinity; for (const e of G.barEmbers || []) { const d = Math.hypot(e.x - P.x, e.z - P.z); if (d < bd) { bd = d; b = e; } } return b ? { x: b.x, z: b.z, y: 1.1, label: 'Embers', kind: 'ember' } : null; },
     done: (G) => (G.player.offers || []).length > 0 || (G.barPicks || 0) > 0 },
@@ -192,12 +232,12 @@ const STEPS = [
   { id: 'surge', beat: 10, enter: (G, T) => { T.s0 = G.surge.count; startSurge(G); },
     cap: () => 'A surge! Burn the Wisps before they reach the teal lamp.',
     done: (G, T) => G.surge.count > T.s0 },
-  { id: 'beacon', beat: 11,
+  { id: 'beacon', beat: 11, enter: (G) => { G.world.beacon.locked = false; },
     cap: (G) => (G.world.beacon.connected || on(G, 'J') || on(G, 'K') ? key(G, 'Light the beacon: hold E at its foot.', 'Light the beacon: hold USE at its foot.') : 'Relight the lamp by the beacon first.'),
     mark: (G) => { const b = G.world.beacon; return (b.connected || on(G, 'J') || on(G, 'K')) ? { x: b.x, z: b.z, y: 3.2, label: 'Light it', kind: 'beacon' } : lampMark(G, 'J', 'Relight'); },
     done: (G) => G.phase === 'stand' },
   { id: 'stand', beat: 11,
-    cap: (G) => (G.world.beacon.connected ? 'Stay inside the ring until the beacon blazes.' : 'The beacon is cut off: relight the lamp beside it.'),
+    cap: (G) => (G.world.beacon.connected ? 'Stay inside the ring until the beacon blazes: that brings dawn.' : 'The beacon is cut off: relight the lamp beside it.'),
     mark: (G) => (G.world.beacon.connected ? null : lampMark(G, 'J', 'Relight')),
     done: (G) => G.world.beacon.lit },
 ];
@@ -222,7 +262,8 @@ function startSurge(G) {
 // ------------------------------------------------------------------ lifecycle
 // then: where the player goes after it ('run' = night 1 of a fresh run, 'title' = back to the title)
 export function makeFirstRound(then = 'run') {
-  return { i: 0, stepT: 0, t: 0, then, beat: 1, id: STEPS[0].id, log: [], cutSeen: false, loopHeld: null, gauge: false, mark: null, done: false };
+  return { i: 0, stepT: 0, t: 0, then, beat: 1, id: STEPS[0].id, log: [], cutSeen: false, loopHeld: null, gauge: false, mark: null, done: false,
+    walls: WALLS.map((w) => ({ ...w, len: Math.hypot(w.x1 - w.x0, w.z1 - w.z0), active: true })), wallHits: 0, wallT: -1e9, emberRespawns: 0, hud: null };
 }
 
 // after startNight built the authored street: lock every lamp but the first, no embers from relights until beat 8
@@ -230,6 +271,7 @@ export function setupFirstRound(G) {
   const T = G.fr, W = G.world;
   W.steadyHearth = true;   // the Hearth never burns lower here (rules/chain.js)
   for (const l of W.streetLamps) { l.locked = true; l.barDone = true; }
+  W.beacon.locked = true;   // v8.16 (#35: "was able to light the beacon before done with the tutorial"): until its step
   unlock(G, 'A');
   G.player.lamps = Math.max(G.player.lamps, 2);
   enter(G, T);
@@ -240,7 +282,58 @@ function enter(G, T) {
   T.stepT = 0; T.id = s.id; T.beat = s.beat; T.ready = false; T.fill = null; T.lastFill = 0;
   T.log.push({ id: s.id, beat: s.beat, t: +T.t.toFixed(2) });
   if (s.enter) s.enter(G, T);
+  liftWalls(T);
   T.readT = readTime(s.cap(G, T));
+}
+
+// ------------------------------------------------------------------ the walls of Murk (v8.16)
+// a wall stands until its lift step has started (lift null: until the end)
+function liftWalls(T) {
+  for (const w of T.walls || []) {
+    const k = w.lift ? STEP_IDS.indexOf(w.lift) : -1;
+    w.active = !T.done && (k < 0 || T.i < k);
+  }
+}
+// where (x, z) sits against an active wall: the wall and the signed distance (negative = the wrong side), or null.
+// Only within the wall's span (+ a little, so two walls meeting at a corner leave no gap) and WALL_BAND past it.
+function wallAt(T, x, z, keep) {
+  for (const w of T.walls || []) {
+    if (!w.active) continue;
+    const ux = (w.x1 - w.x0) / w.len, uz = (w.z1 - w.z0) / w.len, s = (x - w.x0) * ux + (z - w.z0) * uz;
+    if (s < -0.6 || s > w.len + 0.6) continue;
+    const d = (x - w.x0) * w.nx + (z - w.z0) * w.nz;
+    if (d < keep && d > -WALL_BAND) return { w, d };
+  }
+  return null;
+}
+// is (x, z) on the open side of every wall? (embers that drift must stay where the player can reach them)
+const openAt = (T, x, z) => !wallAt(T, x, z, 0);
+// the player walked into a wall: back to WALL_KEEP m from it, a gentle shove away, and one short line now and then
+function keepBehindWalls(G, T, dt) {
+  const P = G.player;
+  for (let k = 0; k < 2; k++) {   // twice: a corner where two walls meet
+    const hit = wallAt(T, P.x, P.z, WALL_KEEP);
+    if (!hit) break;
+    const { w, d } = hit, push = WALL_KEEP - d + Math.min(0.25, dt * 2.5);
+    P.x += w.nx * push; P.z += w.nz * push;
+    if (T.t - T.wallT > 0.6) T.wallHits++;
+    if (T.t - T.wallT > 3.5) { G.ui.toast(WALL_LINE, 'bad'); G.fx.puff(P.x - w.nx * 1.2, 1.1, P.z - w.nz * 1.2, 6, 1.6, true, 0.6); }
+    T.wallT = T.t;
+  }
+}
+// #35 ("the ember despawned and I wasn't able to continue"): the house's embers could all be picked up while the save
+// caption was still being read, before beat 8 set the bar to them: nothing was left to fill it. While the ember step
+// waits, there are always enough embers on the ground (near the saved house's warm ring, or the player) to fill the bar.
+function keepEmbers(G, T) {
+  if (T.id !== 'embers' || T.ready || (G.player.offers || []).length) return;
+  const B = G.bar, left = Math.max(0, B.need - B.v);
+  // an ember that drifted behind a wall of Murk comes back out
+  for (const e of G.barEmbers) if (!openAt(T, e.tx, e.tz)) { e.tx = e.sx; e.tz = e.sz; }
+  if (left <= 0 || G.barEmbers.length >= left) return;
+  const at = station(G) || { x: G.player.x, z: G.player.z };
+  spawnBarEmbers(G, at.x, at.z, left - G.barEmbers.length, 'tutorial');
+  for (const e of G.barEmbers) if (!openAt(T, e.tx, e.tz)) { e.tx = e.sx; e.tz = e.sz; }
+  T.emberRespawns++;
 }
 
 export function updateFirstRound(G, dt) {
@@ -262,7 +355,8 @@ export function updateFirstRound(G, dt) {
   // beat 6: the loop has to hold through the whole caption
   if (T.id === 'loopsProtect' && T.stepT > 0.4 && !beyond(G).every((l) => l.lit && l.connected)) T.loopHeld = false;
   // beat 7 -> 8: the saved house's embers fill the bar exactly (and no sooner)
-  if (T.id === 'saved' && !T.barSet) { T.barSet = true; G.bar.v = 0; G.bar.need = Math.max(1, (G.barEmbers || []).length); }
+  // (v8.16: if they were all picked up already, keepEmbers lays fresh ones in the ember step)
+  if (T.id === 'saved' && !T.barSet) { T.barSet = true; G.bar.v = 0; G.bar.need = Math.max(DATA.bar.embers.house, (G.barEmbers || []).length); }
   // the fixed card offer
   for (const of of P.offers || []) if (!of.fixed) { of.fixed = true; const ids = FIXED_OFFER.filter((id) => CARD[id]); if (ids.length) of.cards = ids; G.offersDirty = true; }
 
@@ -271,6 +365,9 @@ export function updateFirstRound(G, dt) {
   T.fill = fp > (T.lastFill || 0) + 1e-6 ? 'filling' : fp > 0.02 ? 'paused' : null; T.lastFill = fp;
   // beat 3: did the light burn the Wisp?
   if (T.id === 'beam') { const e = T.foe; if (e && (e.burnT || e.killedBy === 'burn' || e.killedBy === 'burst')) T.burned = true; }
+
+  keepBehindWalls(G, T, dt);
+  keepEmbers(G, T);
 
   let s = STEPS[T.i];
   if (s && s.update) s.update(G, T);
@@ -287,6 +384,8 @@ export function updateFirstRound(G, dt) {
   }
   if (!s) return;
   T.gauge = !!s.gauge;
+  T.hud = s.hud || null;
+  if (s.rings) drawRings(G, s.rings);
   T.mark = s.mark && !(T.ready && !s.hold) ? s.mark(G, T) : null;
   T.cap = s.cap(G, T);
   if (T.ready && !s.hold) T.cap = '\u2714 ' + T.cap;
@@ -309,11 +408,22 @@ function drawMark(G, m) {
   fx.dashLine(m.x + 0.35, cy + 0.3, m.z, m.x, cy, m.z, 0.1, 1, 0.9, 0.6, 0.9, 50, 0, false);
 }
 
+// v8.16 the rings step: each named lamp's ring of light traced on the ground, breathing (visual only, through G.fx)
+function drawRings(G, ks) {
+  const t = G.time, p = 0.5 + 0.5 * Math.sin(t * 3), R = DATA.streetLamps.dimRadius * (G.stats0 ? G.stats0.lampRadius || 1 : 1);
+  for (const k of ks) {
+    const l = lamp(G, k);
+    if (!l.lit) continue;
+    G.fx.groundArc(l.x, l.z, R, t * 0.3, Math.PI, 0.24, 1, 0.93, 0.7, 0.6 + 0.4 * p, 56, 0.1);
+  }
+}
+
 // the beacon stand is done (rules/run.js finishStand): "You're ready"
 export function finishFirstRound(G) {
   const T = G.fr;
   if (!T) return;
-  T.done = true; T.mark = null; T.gauge = false;
+  T.done = true; T.mark = null; T.gauge = false; T.hud = null;
+  liftWalls(T);
   T.log.push({ id: 'done', beat: BEATS, t: +T.t.toFixed(2) });
   T.id = 'done';
   G.ui.sticky = null;
@@ -335,7 +445,16 @@ export function firstRoundInfo(G) {
   if (!T) return null;
   return { beat: T.beat, id: T.id, step: T.i, steps: STEPS.length, caption: T.cap || null, t: +T.t.toFixed(2), stepT: +T.stepT.toFixed(2),
     mark: T.mark ? { ...T.mark } : null, gauge: T.gauge, ready: !!T.ready, readT: +(T.readT || 0).toFixed(2), burned: !!T.burned, fill: T.fill || null, cutSeen: T.cutSeen, cutAt: T.cutAt ?? null, loopHeld: T.loopHeld, done: T.done, then: T.then,
+    hud: T.hud || null, walls: T.walls.map((w) => ({ id: w.id, active: w.active, lift: w.lift })), wallHits: T.wallHits, emberRespawns: T.emberRespawns, beaconLocked: !!G.world.beacon.locked,
     log: T.log.map((e) => ({ ...e })),
     lamps: Object.fromEntries(ORDER.map((k) => { const l = lamp(G, k); return [k, { x: l.x, z: l.z, lit: !!l.lit, connected: !!l.connected, locked: !!l.locked, looped: !!l.looped, gutter: +(l.gutterT || 0).toFixed(2) }]; })),
     spot: { ...SPOT }, station: station(G), house: (() => { const h = house(G); return { x: h.x, z: h.z, lanternX: h.lanternX, lanternZ: h.lanternZ, state: h.state, anchor: !!h.anchor }; })() };
+}
+// QA (v8.16 tests): jump straight to a step (its enter runs; the steps before it are not played)
+export function firstRoundGoto(G, id) {
+  const T = G.fr, k = STEP_IDS.indexOf(id);
+  if (!T || T.done || k < 0) return false;
+  T.i = k; T.ready = false;
+  enter(G, T);
+  return true;
 }

@@ -2,6 +2,8 @@
 // gameplay state. #frbar: "TUTORIAL 3 / 11" + a Skip control (a button on touch, "Esc: skip" on desktop).
 // #frmark: the target's label over it on screen, or an arrow at the screen edge pointing at it.
 // #frgauge: during the oil beat, a callout pointing at the oil gauge on the lantern.
+// v8.16 (#35, #36: "explain the HUD"): the HUD tour. A step's `hud` (G.fr.hud) lights that HUD element up (.fr-hl, a
+// pulsing gold outline). The caption itself (G.ui.sticky in #hint) sits top left under the tutorial chip (style.css fr-on).
 import { Vector3 } from 'three';
 import { BEATS } from '../rules/firstRound.js';
 
@@ -9,6 +11,14 @@ const $ = (id) => document.getElementById(id);
 const v = new Vector3();
 let lastKey = '';
 const BACK = Math.PI * 0.55;
+const HUD_EL = { minimap: 'minimap', houses: 'houses', emberbar: 'emberbar', lamps: 'lamps', abil: 'abil', chip: 'chip' };
+let lastHud = null;
+function highlight(id) {
+  if (id === lastHud) return;
+  if (lastHud && $(HUD_EL[lastHud])) $(HUD_EL[lastHud]).classList.remove('fr-hl');
+  lastHud = id && HUD_EL[id] ? id : null;
+  if (lastHud && $(HUD_EL[lastHud])) $(HUD_EL[lastHud]).classList.add('fr-hl');
+}
 
 export function updateFirstRoundUI(G) {
   const T = G.fr, bar = $('frbar'), mk = $('frmark'), gauge = $('frgauge');
@@ -17,7 +27,8 @@ export function updateFirstRoundUI(G) {
   const playing = !!T && ['walk', 'stand', 'frDone'].includes(G.phase) && (!G.paused || G.manualStep) && !!$('hud') && !$('hud').classList.contains('hidden');
   document.body.classList.toggle('fr-on', !!T);
   bar.classList.toggle('hidden', !playing);
-  if (!playing) { mk.classList.add('hidden'); gauge.classList.add('hidden'); return; }
+  if (!playing) { mk.classList.add('hidden'); gauge.classList.add('hidden'); highlight(null); return; }
+  highlight(T.done ? null : T.hud);
   const touch = !!(G.input && G.input.isTouch);
   const k = `${T.beat}|${touch}|${T.done}`;
   if (k !== lastKey) {
