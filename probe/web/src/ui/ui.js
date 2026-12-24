@@ -7,6 +7,7 @@ import { stationList } from '../rules/stations.js';
 import * as Meta from '../rules/meta.js';
 import { lv, tlv } from '../rules/cards.js';
 import { teamHTML } from './hud82.js';
+import { lowOilPulse } from '../view/lowOilFx.js';
 import { chipInfo, cardDelta, cardText, draftWhy, KIND_LABEL, tagHTML, renderFieldGuide, refreshFeedbackLinks, renderCodex } from './guide.js';
 
 const $ = (id) => document.getElementById(id);
@@ -154,8 +155,14 @@ export class UI {
     this.flashA = Math.max(0, this.flashA - dt * 3);
     $('vignette').style.opacity = this.hurtA;
     $('flash').style.opacity = this.flashA;
-    const oilF = P.oil / DATA.player.maxOil;
-    $('lowoil').style.opacity = G.world && P.alive ? Math.max(0, (0.35 - oilF) / 0.35) * 0.8 * (0.85 + 0.15 * Math.sin(G.time * 6)) : 0;
+    // low oil: the screen edges close in from 35 oil; v8.13 below the heartbeat threshold they darken further and beat with
+    // the heartbeat, and under 10 oil the edge turns a deep ember red (the centre always stays clear: no full-screen flash)
+    const oilF = P.oil / DATA.player.maxOil, LP = lowOilPulse(G);
+    const pre = G.world && P.alive ? Math.max(0, (0.35 - oilF) / 0.35) * 0.55 : 0;
+    const lo = LP.k >= 0 ? 0.5 + 0.3 * LP.k + LP.pulse * (0.12 + 0.18 * LP.k) : 0;
+    $('lowoil').style.opacity = Math.min(1, Math.max(pre, lo)).toFixed(3);
+    $('lowoil').classList.toggle('crit', LP.crit > 0);
+    $('lowoil').style.setProperty('--crit', (LP.crit > 0 ? 0.45 + 0.55 * LP.crit : 0).toFixed(3));
     // surge: teal smog creeps in at the screen edges as it closes in
     const si = G.world && P.alive && ['walk', 'stand'].includes(G.phase) ? (G.surge.intensity || 0) : 0;
     $('surgewarn').style.opacity = si > 0.05 ? Math.min(1, si * 1.1) * (0.8 + 0.2 * Math.sin(G.time * 3)) : 0;
