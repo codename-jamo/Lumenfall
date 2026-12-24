@@ -4,7 +4,8 @@ A playable first-person probe of `docs/LAMPLIGHTERS.md`, built to answer one que
 **is the Reclaim loop fun?** Walk out of the last lit Hearth into a dark district, relight dead lamps into a
 chain of light, save households, carry the chain to the great beacon, and hold it while the Murk surges back.
 Rules: `docs/LAMPLIGHTERS.md` ("The rules (Reclaim core)"). Three.js r187 (vendored), plain ES modules, no build step,
-no network fetches (except online co-op signaling, only when you pick co-op), all sound synthesised. It is not the
+no network fetches (except online co-op signaling, only when you pick co-op, and the recorded sounds behind the `sfx`
+flag), all sound synthesised by default. It is not the
 product; Unity stays the engine.
 
 ## Run it locally
@@ -27,10 +28,11 @@ From `probe/` (Node 18+; Playwright with Chromium, preinstalled in Claude's clou
 | `npm test` | version/syntax check (`npm run check`), smoke (boots on 4 URLs, 30 s of play, no errors), minimap orientation, golden (quick), firstround (a bot plays the whole First Round tutorial and tests Skip), murk (the bot plays 2 seeds x 6 min: fails if Gloams stand still for no reason, a watcher stands still over 1.5 s or waits over 25 s, or a Murk is stalled against a wall over 2 s; ~25 s) |
 | `npm run check` | only the fast check: `VERSION` = newest changelog entry, every JS file parses |
 | `npm run test:full` | the above + 2-browser co-op over a local signaling server + the full golden set (~30 min) |
-| `npm run test:coop` | co-op only |
+| `npm run test:coop` | co-op only: `coop`, then `sfxcoop` (v8.12: two browsers with `#flags=sfx`; the client hears the Murk's footsteps, voices and loops from the replicated state, a broadcast world sound and a Wisp's tell; each player's hurt plays only on their own machine) |
+| `npm run test:sfx` | v8.12 recorded sounds only (tests/sfx.js, also part of `npm test`): with the flag off no `sfx/` file is fetched; with `#flags=sfx` the manifest (with `?v=`) and all 373 files load and decode, loops are seamless at their loop points, every manifest key is mapped, a short play starts recordings for a sampled set of calls, the beds, footsteps, Murk voices and a presence loop with no synth fallbacks, the music still ducks under a recorded cue, and the low-oil heartbeat keeps its energy above 150 Hz |
 | `npm run test:firstround` | First Round only. `node tests/run.js firstround --shots[=DIR]` also saves a screenshot of every beat |
 | `npm run test:murk` | Murk movement only (tests/murk.js) |
-| `node tests/run.js <names...>` | any of `smoke`, `mapcheck`, `snuffer`, `golden`, `coop`, `firstround`, `murk` |
+| `node tests/run.js <names...>` | any of `smoke`, `mapcheck`, `snuffer`, `golden`, `coop`, `firstround`, `murk`, `sfx`, `sfxcoop` |
 | `npm run serve` | serve the game locally and print the URL |
 | `npm run deploy [-- --push]` | build, cache-bust and boot-check the GitHub Pages build; dry run unless `--push` (see Releasing) |
 
@@ -49,6 +51,7 @@ URL hash options (only `#name` hashes pass through the claude.ai artifact host):
 | `#test-firstround` | QA mode that turns the `firstRound` flag on and starts the **First Round** tutorial at once (Skip goes to the title). QA hooks: `__game.firstRound()`, `startFirstRound()`, `skipFirstRound()` |
 | `#flags=aidebug` | AI debug view (flag `aidebug`, off by default; view only): a label over each Murk with its type and what it is doing (`gloam · hunt`, `gloam · between swings`, `wisp · watch`, `snuffer · → lamp 12`, `· path` when it follows the nav field, `· stalled` in red) and a thin line to the point it steers at (amber: straight, teal: along the nav field) |
 | `#flags=firstRound` | Preview of the First Round tutorial (flag `firstRound`, off by default). It is a short, hand-made solo level that plays by itself on your first Play (until you finish or skip it), can be skipped at any time (the Skip button, or Esc and then Skip tutorial), and is replayed from the **Tutorial** button on the title screen. While the flag is on, the old night 1 taught street is not shown |
+| `#flags=sfx` | (v8.12) Recorded sound effects (flag `sfx`, off by default): the recordings made for the Godot build play in place of the synthesised sounds, plus footsteps and Murk voices. See "v8.12: recorded sounds" below |
 | `#join-ABCDE` | Invite link: opens straight into joining co-op game `ABCDE` |
 | `#signal=host:port[/path][,secure]` | Co-op: use your own PeerJS signaling server instead of the public one (e.g. `#signal=127.0.0.1:9000`); combine with a join code as `#join-ABCDE&signal=...` |
 
@@ -76,6 +79,39 @@ URL hash options (only `#name` hashes pass through the claude.ai artifact host):
 If mouse capture is refused (sandboxed host, or Chrome's short re-lock cooldown after Esc), the probe falls back to
 plain mouse movement plus **edge turning** (hold the cursor in the outer 10% of the screen) and the left/right arrows,
 and asks for capture again on your next click. The game pauses when the window loses focus or the tab is hidden.
+
+## v8.12: recorded sounds (flag `sfx`, off by default)
+
+Add `#flags=sfx` to the address. The recorded sound effects made for the Godot build (godot branch,
+`godot/audio/override/`, sources in its `art/audio/README.md`) then play in place of the synthesised ones.
+- **Files:** `sfx/` holds 373 mono MP3s (LAME VBR `-q:a 5`, 5.2 MB) and `sfx/manifest.json`, all made by
+  `probe/tools/sfx/convert.mjs` (its README says how to re-make them). MP3 because every browser's `decodeAudioData`
+  takes it, including Safari and Firefox on Linux, which can't decode AAC without system codecs. Loops hold their first
+  0.2 s again at the end and play from 0.1 s in, so they loop sample-exact whatever padding a browser's MP3 decoder
+  leaves at the start.
+- **Loading** (`src/audio/samples.js`): 1.2 s after boot the manifest (`sfx/manifest.json?v=<VERSION>`) and the files
+  (`?h=<content hash>`, so a changed file is never served stale) are fetched in the background, 4 at a time, and decoded
+  once the audio has started. Nothing waits for them: every sound plays its synth version until its recording has
+  decoded, and for good if a file fails to load.
+- **Mapping:** every `G.audio.*` sound with a recording (player, abilities and traps, district and night, menu and
+  cards, boss phase plus the Lamp-Eater's roar, Murk telegraphs and deaths) and the beds (wind, howl, whisper, choir,
+  lamp, pour, the beam's hum and whistle, and the beam at heats 0 / 50 / 100 crossfaded by heat). Names, rate gates,
+  levels and distance gain follow the Godot build (`godot/play/audio_view.gd`): a random take, never the last one twice;
+  pitch and volume jitter only on footsteps; Murk sounds x2 (Godot's playtest lift). Positional sounds use the same
+  distance gain and pan as the synth (`spatial` / `playAt`); personal and UI sounds stay on the machine they belong to.
+- **New with the flag (Godot only until now):** footsteps (yours and teammates' one per 1.65 m walked; Gloams,
+  Snuffers and the Lamp-Eater by their own stride; Wisps float), each Murk's voice (a cry when it first comes for you
+  within 14 m, mutters every few seconds while near, a yelp when the beam catches it or it loses health, its attack cry
+  on a Gloam's or the Lamp-Eater's wind-up, a Wisp's tell and a Snuffer starting on a lamp, its own death sound) and the
+  presence loops of the nearest 6 Murk within 22 m. At most 16 footsteps, 8 voices and 40 other recordings play at once.
+  All of it is worked out from `G.players` / `G.enemies`, which co-op clients already get in snapshots: nothing new is
+  sent. The one new rules call: a Wisp's tell is now `playAt('wispTell', x, z)` (it was a call to a sound that didn't exist).
+- **Low-oil heartbeat:** the recorded lub-dub replaces the low thumps; the v8.9.5 audible body and knock stay on top,
+  because one of the three recorded beats has about 10 dB less energy above 150 Hz than the synth beat (the other two
+  match it). With the knock on top every take has 1.5 to 4 dB more than the synth beat had (tests/sfx.js measures each
+  take every run).
+- **Credits:** the recorded sounds were generated with ChatGPT (2026-12-23; see `art/audio/README.md` on the godot
+  branch).
 
 ## v8.9: from playtests (changes on top of v8.8 below)
 
@@ -553,13 +589,18 @@ of this README name files by their pre-v8.8 paths (`src/enemies.js` is now `src/
 | `src/view/` | Everything drawn: world, lamps, chain links, bar, surge, enemies, Tinkerer kit, viewmodel, fx, shaders, post-processing (`post.js`: bloom and colour grade over the drawn frame, flag `post`, tuning in `POST`), avatars, houses, props, skyline; `models/` holds the v9 models |
 | `src/view/models/wispMesh.js`, `gloamMesh.js`, `snufferMesh.js`, `lampEaterMesh.js`, `avatarMesh.js`, `viewmodelMesh.js` | GENERATED: the Murk bodies (the Lamp-Eater's quills stay in code: they are the street-lamp prop), the four class avatars (avatarMesh.js holds one body per class) and the first-person lanterns with the gloved hand, sleeve and cuff (viewmodelMesh.js, shading baked into vertex colours plus normals for the live rim light from the flame; the heat needle stays in code), modelled in Blender. Sources `probe/art/<name>.blend` (Git LFS), built by `probe/tools/models/blender/<name>.py` (the avatars: `avatars.py`, `avatars.blend`; the lanterns: `viewmodel.py`, `viewmodel.blend`); rebuild with `python probe/tools/models/blender/run.py <name>` (needs Blender 4.2+, found via `$BLENDER`, PATH or the Microsoft Store install). The rigs and animations stay in `enemyModels.js` and `avatarModels.js` |
 | `src/ui/` | Screens and HUD (`ui.js`, `hud82.js`), onboarding and feedback link (`guide.js`), input |
-| `src/audio/` | WebAudio sound effects and music |
+| `src/audio/` | WebAudio sound effects (`audio.js`), the recorded sounds behind the `sfx` flag (`samples.js`), music |
+| `sfx/` | v8.12 recorded sounds: MP3s and `manifest.json`, GENERATED by `probe/tools/sfx/convert.mjs` (flag `sfx`) |
 | `src/net/net.js` | Co-op networking (PeerJS, host snapshots, client input) |
 | `src/main.js` | Boot, renderer, fixed 60 Hz simulation loop, screens, co-op glue |
 | `src/qa.js` | The QA hooks below (`window.__game`) |
 | `vendor/peerjs.min.js` | PeerJS 1.5.5 (MIT, `vendor/PEERJS_LICENSE`), loaded on demand for co-op only |
 
 ## QA hooks
+
+**v8.12 additions**: `audioInit()` (start the audio, which `#test` never does by itself), `sfx()` (flag `sfx`: {manifest,
+files, fetched, decoded, errors, started: {key: count}, total, fallback: {method: count}, beds, murkLoops}; null without
+the flag), `sfxCoverage()` (manifest keys, loops, and what the game maps them to).
 
 `window.__game` exposes `state` (phase, night, seed, player incl. `inMurk`, `connLevel`, `oilRate`, `plantPreview`,
 oil, heat, lamps with `connected`/`gutter`, street lamps lit/connected, houses, enemies (with `surge`), `chain`

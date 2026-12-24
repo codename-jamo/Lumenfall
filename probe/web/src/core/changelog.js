@@ -5,6 +5,15 @@ import { DATA } from './data.js';
 const TK = DATA.classes.tinkerer.name;   // the 4th class's name lives in one place (data.js)
 export const CHANGELOG = [
   {
+    v: 'v8.12', date: '2026-12-24', title: 'Recorded sounds (preview)',
+    notes: [
+      'An opt-in preview of real recorded sound effects in place of the made-on-the-fly ones: add #flags=sfx to the end of the game\'s address and reload. Nothing changes if you leave it off.',
+      'With the preview on you hear footsteps (yours, your teammates\' and the Murk\'s), and each kind of Murk has its own voice: a cry when it comes for you, mutters while it prowls nearby, a yelp when your beam catches it, a snarl as it attacks, and its own sound as it dies.',
+      'The street, the wind, the lamps, your beam, the cards, the bells and the Lamp-Eater all get recorded versions too. The sounds load in the background while you play, so the game starts as fast as before.',
+      'The low-oil heartbeat still cuts through, and the music still drops back under warnings. Tell us how it sounds with Send feedback.',
+    ],
+  },
+  {
     v: 'v8.11', date: '2026-12-23', title: 'The Murk moves better',
     notes: [
       'Gloams no longer stand around in the dark waiting: every Gloam comes for you. Only Wisps hang back as glowing eyes at the edge of your light.',
