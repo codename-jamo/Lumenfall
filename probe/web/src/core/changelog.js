@@ -16,6 +16,13 @@ export const CHANGELOG = [
     ],
   },
   {
+    v: 'v8.12.3', date: '2026-12-24', title: 'The night the lights went out',
+    notes: [
+      'A new opening scene: see how Lumenport lost its light, and why you carry a lantern. It plays once, before your next solo game. Skip it with the Skip button or Esc, or watch it again from "Opening scene" on the title screen.',
+      'The game now tells its story as you play: new lines on the title screen, at the start of each night, at the big moments, and when you win or lose.',
+    ],
+  },
+  {
     v: 'v8.12.2', date: '2026-12-24', title: 'Recorded sounds for everyone',
     notes: [
       'The recorded sound effects are now on for everyone: footsteps, a voice for each kind of Murk, and recorded versions of the street, the lamps, your beam, the cards and the bells. No need to add anything to the address any more.',

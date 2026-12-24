@@ -6,20 +6,22 @@ Read this after `CLAUDE.md` when starting a new session. Update it when you stop
 - **Live**: https://codename-jamo.github.io/Lumenfall/ (gh-pages; check `core/data.js` VERSION on `lamplighters` for what is built). The model gallery preview is at `/models/gallery.html` there.
 - Working branch is `lamplighters`. `main` is the dormant Unity project.
 
-## Opening scene: merged into `lamplighters`, not released yet, flag `intro` ON by default (2026-12-24, feedback #26)
+## v8.12.3: opening scene + story text, released without waiting for v8.13 (2026-12-24)
+- v8.13 (`agent/v813`, not on GitHub) must merge the latest `lamplighters` before it ships: its changelog entry goes above this one.
+
+## Opening scene: released in v8.12.3, flag `intro` ON by default (2026-12-24, feedback #26)
 - Plays on the first solo Play after the release, once per player (returning players too), before First Round, or from the "Opening scene" button on the title.
   Off: `#flags=-intro`. About 29 s to its prompt; Skip / Esc at any time. It ends on "Click or press any key" because the browser needs a fresh
   gesture to capture the mouse. After Esc the browser refuses capture until the next click (the game's normal fallback).
 - `view/introScene.js` is a world of its own, drawn instead of the game's; each frame is a pure function of the clock.
   `ui/intro.js` has captions, sound cues, skip. Lines: `DATA.story.opening`. QA: `__game.playIntro()`, `introAt(t)`.
   `tests/intro.js` (in `npm test`; `--shots` saves every shot). No rules changed.
-- The user watched it and approved it. The release still needs a changelog line (v8.13).
+- The user watched it and approved it.
 - Co-op players and invite links never get it by themselves.
 
-## Story text: merged into `lamplighters`, not released yet (2026-12-23)
+## Story text: released in v8.12.3
 - Lines from `docs/LORE.md`: title screen, one per night, key moments, win / lose. Text in `DATA.story` (core/data.js), shown by
   `G.ui.story(id)` in its own slot under the night banner (`#story`), so it never queues with hints. Text only, no rules changed.
-- VERSION and the changelog are NOT bumped (v8.13 is in progress on agent/v813): add a changelog line for it there.
 
 ## v8.12.2: live (2026-12-24): recorded sounds ON by default (`#flags=-sfx` for synth); wind-up telegraphs and the
 Lamp-Eater's wind-up growl are positional (playAt, ref 14 m).
