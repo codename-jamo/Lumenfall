@@ -54,7 +54,10 @@ exports.run = async ({ browser, url, log }) => {
     assert(cd.relight > 0, 'client: did not hear the host world\'s relight');
     assert(cd.murk_wisp_attack > 0, 'client: did not hear the Wisp\'s tell');
 
-    // personal sounds: each player's hurt plays only on their own machine
+    // personal sounds: each player's hurt plays only on their own machine. Clear the Murk first: since v8.11 Gloams
+    // always hunt, and a real hit on the host inside the window below read as "host heard the client's hurt".
+    await H.evaluate(() => { for (const e of window.G.enemies) e.dead = true; });
+    await sleep(600);
     const h2 = await started(H), c2 = await started(C);
     await H.evaluate(() => { const [P0, P1] = window.G.players; window.G.hurtPlayer(3, P0.x + 1, P0.z, 'qa', P0); });
     await sleep(1200);
