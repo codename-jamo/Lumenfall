@@ -12,6 +12,7 @@ extends Node3D
 ##   --host[=port] / --join=address: straight to the co-op lobby (two windows on one machine: --join=127.0.0.1)
 ##   --murk=wisp[,n] (for shots): n Murk of that type rise just in front of you
 ##   --stay=s (with --shot): keep running s seconds after the shot (so a co-op partner can still see you)
+##   --lantern=original|refined: the Lamplighter's first-person lantern (default: viewmodel.gd LANTERN)
 ##   --autostart (with --host): start the night as soon as a friend has joined and everyone has a class
 ##   --screen=title|pause|dawn|end|tray|pickpause (--won=0: a lost end screen): open a screen (for shots)
 
@@ -66,7 +67,7 @@ func _ready() -> void:
 	camera.far = 300.0
 	add_child(camera)
 	camera.make_current()
-	vm = Viewmodel.new(); add_child(vm); vm.setup(G, camera, self)
+	vm = Viewmodel.new(); vm.lantern = str(args.get("lantern", vm.lantern)); add_child(vm); vm.setup(G, camera, self)
 	hud = Hud.new(); add_child(hud); hud.setup(self)
 	avatars = AvatarsView.new(); add_child(avatars); avatars.setup(G)
 	coop = Coop.new(game, {   # after the HUD: it wraps the HUD's onEnd / onCardTaken (main.js order)

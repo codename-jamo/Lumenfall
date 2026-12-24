@@ -13,6 +13,9 @@ const PBR_SETS := {lamplighter = {halo = 1.0, glow = 1.0, tint = Color(1.0, 0.72
 # vmPbr.js VMK (live-tuned on the web)
 const K := {flame = 0.18, glassEmit = 0.12, glassGlow = 0.10, glassOpacity = 0.2, halo = 0.6}
 const FLAME_LIGHT := 1.0         # Godot energy for VMK.flame (three's physically based point light)
+## The Lamplighter's lantern: "refined" (refined_lantern.gd) or "original" (the baked one from vm.json). The original is
+## also what you get if the refined files are missing. play.gd: --lantern=original|refined.
+const LANTERN := "refined"
 const PLAYING := ["walk", "stand", "boss", "bossIntro"]
 
 var G: Dictionary
@@ -37,6 +40,8 @@ var glass_pbr: StandardMaterial3D
 var glow_mat: StandardMaterial3D
 var basic_glass: StandardMaterial3D
 var rim_mats: Array = []
+var lantern := LANTERN
+var refined: RefinedLantern      # set while the refined lantern is drawn; null for the original and the other classes
 var gear: Node3D
 var spark: Node3D
 var beam: MeshInstance3D
@@ -48,6 +53,7 @@ var cls := ""
 var is_pbr := false
 var halo_k := 1.0
 var glow_k := 1.0
+var pane_k := 1.0                         # the refined lantern's panes glow less, so its flame reads
 var glass_col := Color(1, 0.86, 0.55)    # viewmodel.js glassMat.color: the oil brightness, drives glass, glow and light
 var base := Vector3(0.22, -0.04, -0.62)
 var t := 0.0
@@ -177,7 +183,7 @@ func set_class(c: String) -> void:
 	if arm != null: arm.queue_free()
 	arm = Node3D.new()
 	root.add_child(arm)
-	gear = null; spark = null
+	gear = null; spark = null; refined = null
 	rim_mats.clear()
 	is_pbr = PBR_SETS.has(c)
 	var D: Dictionary
@@ -187,7 +193,7 @@ func set_class(c: String) -> void:
 	else:
 		D = VM.basic.get(c, VM.basic.lamplighter)
 		_build_basic(D)
-	halo.position.y = D.haloY
+	halo.position = Vector3(0.0 if refined == null else RefinedLantern.HALO_BACK, D.haloY, 0)
 	L.rotation.y = D.yaw
 	# the heat needle over the printed dial
 	needle_pivot = Node3D.new()
@@ -207,17 +213,23 @@ func set_class(c: String) -> void:
 	hold.name = "needle"
 	hold.add_child(needle)
 	needle_pivot.add_child(hold)
-	L.add_child(needle_pivot)
+	(L if refined == null else refined.heat_mount).add_child(needle_pivot)
 
 
 func _build_pbr(c: String, D: Dictionary) -> void:
 	var S: Dictionary = PBR_SETS[c]
 	halo_k = S.halo
 	glow_k = S.glow
+	pane_k = 1.0
 	var dir := "res://assets/vm-%s/" % c
 	var body := _mi(_pbr_mesh(D.lantern), _pbr_mat(dir, "lantern"))
-	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	L.add_child(body)
+	if c == "lamplighter" and lantern == "refined": _build_refined(body)
+	if refined != null:
+		body.free()
+		pane_k = RefinedLantern.GLOW
+	else:
+		body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		L.add_child(body)
 	glass_pbr = StandardMaterial3D.new()
 	glass_pbr.albedo_color = Color(S.tint.r, S.tint.g, S.tint.b, K.glassOpacity)
 	glass_pbr.roughness = 0.08
@@ -225,10 +237,11 @@ func _build_pbr(c: String, D: Dictionary) -> void:
 	glass_pbr.cull_mode = BaseMaterial3D.CULL_DISABLED
 	glass_pbr.emission_enabled = true
 	glass_pbr.render_priority = 2
-	var gm := _pbr_mesh(D.glass)
-	var glass := _mi(gm, glass_pbr)
-	glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	L.add_child(glass)
+	var gm := _pbr_mesh(D.glass) if refined == null else refined.glass_mesh
+	if refined == null:
+		var glass := _mi(gm, glass_pbr)
+		glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		L.add_child(glass)
 	glow_mat = StandardMaterial3D.new()
 	glow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	glow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -239,12 +252,13 @@ func _build_pbr(c: String, D: Dictionary) -> void:
 	var glow := _mi(gm, glow_mat)
 	glow.scale = Vector3.ONE * 0.985
 	glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	L.add_child(glow)
+	(L if refined == null else refined.asset).add_child(glow)
 	flame_mat = StandardMaterial3D.new()
 	flame_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	flame = _mi(_pbr_mesh(D.flame), flame_mat)
 	flame.position = _v3(D.flameAt)
 	flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	flame.visible = refined == null
 	L.add_child(flame)
 	flame_light = OmniLight3D.new()
 	flame_light.light_color = Color(1, 0.69, 0.38)
@@ -256,9 +270,24 @@ func _build_pbr(c: String, D: Dictionary) -> void:
 	flame_light.shadow_normal_bias = 0.3
 	flame_light.position = _v3(D.flameAt) + Vector3(0, 0.012, 0)
 	L.add_child(flame_light)
+	if refined != null: refined.split_light(flame_light)
 	var a := _mi(_pbr_mesh(D.arm), _pbr_mat(dir, "arm"))
 	a.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	arm.add_child(a)
+
+
+## The refined lantern in place of the baked one; refined stays null (so the baked one is built) if it can't be made.
+func _build_refined(baked: MeshInstance3D) -> void:
+	if not RefinedLantern.available():
+		push_warning("Refined lantern files missing: using the original lantern")
+		return
+	var R := RefinedLantern.new()
+	L.add_child(R)
+	if R.build(baked.mesh, baked.material_override): refined = R
+	else:
+		push_warning("Refined lantern could not be built: using the original lantern")
+		L.remove_child(R)
+		R.queue_free()
 
 
 func _build_basic(D: Dictionary) -> void:
@@ -337,8 +366,16 @@ func update(dt: float) -> void:
 	flame_mat.albedo_color = Color(1, lerpf(0.6, 1, b), lerpf(0.3, 0.9, b))
 	flame.scale = Vector3(0.6 + 0.6 * b, (0.8 + 1.4 * b) * (0.9 + 0.1 * n), 0.6 + 0.6 * b)
 	if sput_t > 0: flame.scale *= 0.55
-	flame.visible = alive
-	halo.scale = Vector3.ONE * (0.12 + 0.55 * b if alive else 0.0) * (1.3 if beam_now else 1.0) * (K.halo * halo_k if is_pbr else 1.0)
+	flame.visible = alive and refined == null
+	var burning := alive
+	if refined != null:
+		var fuel := clampf(JS.num(P, "oil") / float(JS.or_(P.get("stats0", {}).get("maxOil"), G.stats0.maxOil)), 0, 1)
+		burning = alive and fuel > 0         # no oil, no flame: no light, glow or halo either
+		refined.set_fuel(fuel, dt)
+		refined.burn(burning, b, flame_mat.albedo_color.lerp(c, clampf((hot - 0.7) / 0.3, 0, 1) * 0.6), sput_t > 0, dt)
+		if not burning: glass_col = Color.BLACK
+		flame_light.visible = burning
+	halo.scale = Vector3.ONE * (0.12 + 0.55 * b if burning else 0.0) * (1.3 if beam_now else 1.0) * (K.halo * halo_k if is_pbr else 1.0)
 	halo_mat.albedo_color = Color(1, 1, 1, 0.5 + 0.4 * b)
 	needle_pivot.get_node("needle").rotation.z = lerpf(1.2, -1.2, hot) + (sin(t * 50) * 0.08 if JS.num(P, "lock") > 0 else 0.0)
 	_update_glass()
@@ -380,8 +417,9 @@ func _update_glass() -> void:
 		var lum := maxf(0.02, c.r * 0.5 + c.g * 0.4 + c.b * 0.1)
 		flame_light.light_color = c
 		flame_light.light_energy = FLAME_LIGHT * K.flame * lum
+		if refined != null: refined.sync_light(flame_light)
 		glass_pbr.emission = c * K.glassEmit * glow_k * 2.0
-		glow_mat.albedo_color = c * K.glassGlow * glow_k * 2.0
+		glow_mat.albedo_color = c * K.glassGlow * glow_k * pane_k * 2.0
 	else:
 		basic_glass.albedo_color = c
 		var lamp := flame.global_position
