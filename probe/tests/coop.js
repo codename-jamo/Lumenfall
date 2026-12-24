@@ -87,8 +87,11 @@ exports.run = async ({ browser, url, log }) => {
     assert(!o0.some((x) => o1.includes(x)), `offers overlap: ${o0} / ${o1}`);
     // a client's ability shows on the host (client as Lamplighter throws a Flare)
     await H.evaluate(() => { __game.qaSetClass(1, 'lamplighter'); __game.qaSetClass(0, 'keeper'); }); await sleep(1200);
-    const spot = await H.evaluate(() => { const L = __game.streetLampInfo(), h = __game.state.hearth; const l = L.filter((q) => !q.lit && Math.hypot(q.x - h.x, q.z - h.z) > 30).sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z))[0]; return { x: l.x + 2, z: l.z + 2 }; });
-    await Promise.all([C.evaluate((s) => { __game.teleport(s.x, s.z); __game.lookAt(s.x + 6, s.z, -0.2); }, spot), H.evaluate((s) => __game.teleportPlayer(1, s.x, s.z), spot)]);
+    const spot = await H.evaluate(() => { const L = __game.streetLampInfo(), h = __game.state.hearth; const l = L.filter((q) => !q.lit && Math.hypot(q.x - h.x, q.z - h.z) > 30).sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z))[0]; const W = window.G.world, wk = (x, z) => W.nav.walk[Math.floor(z) * W.nav.n + Math.floor(x)];   // v8.15: open ground by the lamp, facing open street (street districts are not a grid)
+      const near = [[2, 2], [-2, 2], [2, -2], [-2, -2], [0, 2], [2, 0], [0, -2], [-2, 0]].map(([a, b]) => [l.x + a, l.z + b]).find(([x, z]) => wk(x, z)) || [l.x, l.z];
+      let look = [near[0] + 6, near[1]]; for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8, p = [near[0] + Math.cos(a) * 6, near[1] + Math.sin(a) * 6]; if ([1, 2, 3, 4, 5, 6].every((t) => wk(near[0] + Math.cos(a) * t, near[1] + Math.sin(a) * t))) { look = p; break; } }
+      return { x: near[0], z: near[1], lx: look[0], lz: look[1] }; });
+    await Promise.all([C.evaluate((s) => { __game.teleport(s.x, s.z); __game.lookAt(s.lx, s.lz, -0.2); }, spot), H.evaluate((s) => __game.teleportPlayer(1, s.x, s.z), spot)]);
     await sleep(1500);
     await C.evaluate(() => __game.ability(0)); await sleep(1000);
     const flares = await H.evaluate(() => __game.flares());

@@ -36,6 +36,7 @@ export function spawnEnemy(G, type, x, z) {
 export function damageEnemy(G, e, amount, source) {
   if (e.dead || e.rise < 0.5) return;
   if (e.scripted) { if (G.time - e.lastHitSnd > 0.25) { G.fx.sparks(e.x, 2.2, e.z, 3, false, 2); e.lastHitSnd = G.time; } return; } // taught cut: it lands first
+  if (source === 'burn') e.burnT = G.time;   // (the First Round tutorial calls out the first Wisp the light burns)
   const lvl = e.lvl;
   const st = G.stats0;
   let mult = 1;
@@ -56,7 +57,7 @@ export function damageEnemy(G, e, amount, source) {
 }
 
 function killEnemy(G, e, source, lvl) {
-  e.dead = true; e.deadT = 0; e.hp = 0;
+  e.dead = true; e.deadT = 0; e.hp = 0; e.killedBy = source;
   G.stats.kills++;
   G.fx.sparks(e.x, e.y + 1, e.z, e.type === 'lampEater' ? 60 : 12, lvl >= LIT, 4);
   G.fx.puff(e.x, e.y + 0.6, e.z, e.type === 'lampEater' ? 30 : 5, e.type === 'lampEater' ? 3 : 1.2, true);

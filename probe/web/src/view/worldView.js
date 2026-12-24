@@ -102,7 +102,7 @@ function buildMeshes(world, rng) {
     const col = new THREE.CylinderGeometry(0.3, 0.45, 2.2, 8).toNonIndexed(); place(col, F.x, 1.4, F.z); walls.push(col);
     const top = new THREE.CylinderGeometry(0.9, 0.4, 0.3, 8).toNonIndexed(); place(top, F.x, 2.5, F.z); walls.push(top);
   }
-  // v8.14 street districts: the backs of the terraces (solid yard cells) as low walls and outbuildings, row runs
+  // v8.15 street districts: the backs of the terraces (solid yard cells) as low walls and outbuildings, row runs
   if (world.yard) {
     const n = world.yardN, Y = world.yard, yr = makeRng(hashSeed('yards', world.seed, world.nightIndex));
     for (let j = 0; j < n; j++) {
@@ -114,7 +114,7 @@ function buildMeshes(world, rng) {
       }
     }
   }
-  // v8.14 street districts: the canal is a winding channel (water in row runs, stone kerbs along both banks)
+  // v8.15 street districts: the canal is a winding channel (water in row runs, stone kerbs along both banks)
   if (world.canal) {
     for (const w of world.water) {
       const water = new THREE.Mesh(new THREE.PlaneGeometry(w.x1 - w.x0, w.z1 - w.z0), new THREE.MeshBasicMaterial({ color: 0x050f12 }));

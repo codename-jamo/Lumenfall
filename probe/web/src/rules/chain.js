@@ -419,7 +419,7 @@ function computeReclaimed(G) {
     W.blockCells = new Int16Array(n * n).fill(-1);
     W.blockTotals = new Float32Array(W.blocks.length);
     if (W.blockMap) {
-      // v8.14 street districts: blocks are cell sets; each walkable cell goes to the nearest one (BFS out of them)
+      // v8.15 street districts: blocks are cell sets; each walkable cell goes to the nearest one (BFS out of them)
       let q = [];
       for (let c = 0; c < n * n; c++) if (W.blockMap[c] >= 0) { W.blockCells[c] = W.blockMap[c]; q.push(c); }
       while (q.length) {

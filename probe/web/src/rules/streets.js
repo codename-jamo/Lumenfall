@@ -1,4 +1,4 @@
-// The district's street network (v8.14): a winding high street north from the Hearth square that leaves the district
+// The district's street network (v8.15): a winding high street north from the Hearth square that leaves the district
 // on the far side from the beacon, side streets branching off it, back streets linking them into blocks, lanes and
 // courts, a market square, and an optional canal crossed by a few bridges. The beacon hides in a north corner behind
 // one or two crooked back streets, so the way to it winds. Buildings stand in terraces along every frontage, facing

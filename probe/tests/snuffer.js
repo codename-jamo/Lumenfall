@@ -42,7 +42,7 @@ exports.run = async ({ browser, url, log }) => {
         for (const o of G.world.houses) if (o.id !== h.id) o.state = 'lost';   // the only target it can pick
         g.spawn('snuffer', n.cellX(nav, c), n.cellZ(nav, c));
         out.houses++; out.walk = (out.walk || []).concat(best);
-        for (let i = 0; i < 900 && G.world.houses[h.id].state === 'dark'; i++) g.step(0.1);   // v8.14: 90 s (street districts: walks up to ~230 m)
+        for (let i = 0; i < 900 && G.world.houses[h.id].state === 'dark'; i++) g.step(0.1);   // v8.15: 90 s (street districts: walks up to ~230 m)
         if (G.world.houses[h.id].state === 'lost') out.housesLost++;
         else { const e = G.enemies.find((q) => q.type === 'snuffer' && !q.dead); out.miss = (out.miss || []).concat([{ seed, h: [h.x, h.z], b: [b.x, b.z, b.w, b.d, b.rot], start: back, e: e && [+e.x.toFixed(1), +e.z.toFixed(1), e.target && e.target.kind, e.target && +e.target.x.toFixed(1), e.target && +e.target.z.toFixed(1), e.state, +e.snuffT.toFixed(1)] }]); }
       }

@@ -48,7 +48,7 @@ function tileSpan(rng, a0, a1, lo = 5.5, hi = 9.5) {
 }
 
 // ---------------------------------------------------------------- generation
-// v8.14: districts are street networks (rules/streets.js); #flags=-streets for the old 6x6 grid.
+// v8.15: districts are street networks (rules/streets.js); #flags=-streets for the old 6x6 grid.
 export function generateNight(seed, nightIndex, nightData) {
   return flag('streets') ? streetNight(seed, nightIndex, nightData) : gridNight(seed, nightIndex, nightData);
 }
@@ -210,7 +210,7 @@ function chooseHouses(world, rng, nightIndex) {
   }
 }
 
-// ---------------------------------------------------------------- v8.14: the street-network district
+// ---------------------------------------------------------------- v8.15: the street-network district
 // Tries seeded layouts until the walk from the Hearth to the beacon winds (at least 1.45x the straight line, no
 // straight stretch over 55 m); keeps the best if none does in 12 tries. Same world shape as gridNight, except:
 // buildings stand at any angle (b.rot; solids carry their rotation), world.blocks are the terrace blocks found on the
@@ -480,7 +480,7 @@ function buildSolids(world) {
   const solids = [];
   for (const b of world.buildings) {
     const sd = { x0: b.x - b.hx, x1: b.x + b.hx, z0: b.z - b.hz, z1: b.z + b.hz };
-    // v8.14: an angled building is an oriented box: local u along its frontage (fz, -fx), v towards its front (fx, fz)
+    // v8.15: an angled building is an oriented box: local u along its frontage (fz, -fx), v towards its front (fx, fz)
     if (b.angled) { sd.rot = true; sd.cx = b.x; sd.cz = b.z; sd.fx = b.fx; sd.fz = b.fz; sd.hw = b.w / 2; sd.hd = b.d / 2; }
     solids.push(sd);
   }
@@ -530,7 +530,7 @@ export function walkableAt(world, x, z, r = 0.4) {
   return true;
 }
 
-// v8.14: does a circle touch a solid yard cell (1 m boxes)?
+// v8.15: does a circle touch a solid yard cell (1 m boxes)?
 function yardHit(world, x, z, r) {
   const n = world.yardN, Y = world.yard;
   for (let j = Math.max(0, Math.floor(z - r)); j <= Math.min(n - 1, Math.floor(z + r)); j++)
@@ -597,7 +597,7 @@ export function clampWalkable(world, x, z, r = 0.4, air = false) {
     x = Math.max(r, Math.min(world.E - r, x)); z = Math.max(r, Math.min(world.E - r, z));
     if (!moved) break;
   }
-  // v8.14 street districts: pushed deep into the terraces (a shove into a wall, a spawn on a seam), push-out can
+  // v8.15 street districts: pushed deep into the terraces (a shove into a wall, a spawn on a seam), push-out can
   // bounce between solid cells; then step to the nearest walkable cell centre (rings out to 20 m)
   if (world.yard && !walkableAt(world, x, z, r * 0.5)) {
     const i0 = Math.floor(x), j0 = Math.floor(z);

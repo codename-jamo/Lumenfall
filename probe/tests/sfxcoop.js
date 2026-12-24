@@ -36,7 +36,7 @@ exports.run = async ({ browser, url, log }) => {
     await sleep(600);
     const h0 = await started(H), c0 = await started(C);
     await C.evaluate(() => __game.hold({ moveY: 1 }));
-    await H.evaluate((w) => { __game.spawn('gloam', w.x + 7, w.z + 3); __game.spawn('wisp', w.x - 5, w.z + 4); }, where);
+    await H.evaluate((w) => { __game.spawn('gloam', w.x + 4, w.z + 1); __game.spawn('wisp', w.x - 5, w.z + 1); /* v8.15: inside the Hearth square (street districts) */ }, where);
     await sleep(6000);
     await C.evaluate(() => __game.hold({ moveY: -1 }));
     // a world sound near the client and the Wisp's tell, made by the host's world (broadcast)

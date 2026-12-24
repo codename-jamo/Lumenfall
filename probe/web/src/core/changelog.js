@@ -5,12 +5,24 @@ import { DATA } from './data.js';
 const TK = DATA.classes.tinkerer.name;   // the 4th class's name lives in one place (data.js)
 export const CHANGELOG = [
   {
-    v: 'v8.14', date: '2026-12-24', title: 'Real streets instead of a grid',
+    v: 'v8.15', date: '2026-12-24', title: 'Real streets instead of a grid',
     notes: [
       'The districts are no longer a neat grid of identical blocks. Each night is a real street map: a winding high street, side streets and back streets, narrow lanes ending in little courts, terraces of houses that follow the street, and a market square.',
       'The beacon is no longer at the end of a straight road. It hides in a corner of the district, down one or two crooked back streets, so reaching it means finding your way and lighting the streets as you go.',
       'Canal nights have a proper winding canal now, crossed by two or three bridges.',
       'The map shows the street network, and reclaimed ground turns amber street by street.',
+    ],
+  },
+  {
+    v: 'v8.14', date: '2026-12-24', title: 'A kinder First Round, and quicker oil by the lamps',
+    notes: [
+      'Standing right by a lit lamp now refills your oil much faster (5 a second, up to half), so a quick stop at the nearest lamp gets you going again. Stations are still the only way back to full.',
+      'The tutorial waits for you: every line stays up long enough to read, even if you have already done what it asks (a tick shows you did).',
+      'Relighting is explained better in the tutorial: hold E at the lamp while the ring fills, and it tells you to keep holding if you let go too soon.',
+      'In the tutorial a Snuffer only rises, and only snuffs, while you can see the lamp it goes for. Look away and it waits.',
+      'When the first Wisp burns up in the lamp\'s light, the tutorial says so: where lamp and lantern light meet, the Murk burns.',
+      'The tutorial now tells you what happens at 0 oil: alone it ends the run; in co-op you go down until a friend holds E on you or you crawl into lamplight.',
+      'The tutorial\'s arrow to your next goal is bigger and glows at the edge of the screen, and a goal behind you shows at the side, not under the text.',
     ],
   },
   {

@@ -19,6 +19,7 @@ export function feetState(G) { const P = G.player; return levelAt(G, P.x, P.z); 
 
 // The live chip answers two questions: is my oil refilling or draining (arrow + tint), and is this a burst zone
 // (Blazing: beam x3, kills burst)? The Dim/Lit names live in the pause field guide.
+// (v8.14 a co-op client has no P.atPost: the replicated oil rate tells the quick by-the-lamp refill apart)
 export function chipInfo(G, st) {
   const C = DATA.guide.chip, P = G.player, cl = P.connLevel || 0, r = P.oilRate || 0;
   const burst = st === BLAZING || cl === BLAZING;
@@ -26,9 +27,10 @@ export function chipInfo(G, st) {
     if (r <= 0.05) return { cls: 'hold', arrow: '\u25A0', word: 'Holding', line: C.boss, burst };
   }
   if (P.oil >= G.stats0.maxOil - 0.01 && r > -0.05) return { cls: 'full', arrow: '\u25CF', word: 'Full', line: P.station ? (P.station === 'hearth' ? C.hearth : C.station) : C.full, burst };
-  if (r > 0.05) return { cls: 'up', arrow: '\u25B2', word: 'Refilling', line: P.station ? (P.station === 'hearth' ? C.hearth : C.station) : cl === BLAZING ? C.upFast : C.up, burst };
+  if (r > 0.05) return { cls: 'up', arrow: '\u25B2', word: 'Refilling', line: P.station ? (P.station === 'hearth' ? C.hearth : C.station) : cl === BLAZING ? C.upFast : P.atPost || r > DATA.player.oilTricklePost - 0.1 ? C.upPost : C.up, burst };
   if (r < -0.05) return P.inCut ? { cls: 'cut', arrow: '\u25BC', word: 'Draining', line: C.cut, burst } : { cls: 'down', arrow: '\u25BC', word: 'Draining', line: C.down, burst };
   if (P.stationDry) return { cls: 'hold', arrow: '\u25A0', word: 'Holding', line: C.dry, burst };
+  if (G.fr && G.fr.holdOil) return { cls: 'hold', arrow: '\u25A0', word: 'Holding', line: C.frHold, burst };
   return { cls: 'hold', arrow: '\u25A0', word: 'Holding', line: cl >= LIT && P.atCap ? C.cap : C.hold, burst };
 }
 

@@ -135,7 +135,7 @@ export function streetDressing(world, walls) {
   const ar = makeRng(hashSeed('art3-dress', world.seed, world.nightIndex));
   const K = 0.28, KH = 0.13;
   if (world.blockMap) {
-    // v8.14 street districts: bollards at the corners of the open squares; kerbs and railings come with the canal
+    // v8.15 street districts: bollards at the corners of the open squares; kerbs and railings come with the canal
     for (const q of world.squares) {
       if (q.kind === 'court') continue;
       for (const [a, b] of [[1, 1], [1, -1], [-1, -1], [-1, 1]]) {

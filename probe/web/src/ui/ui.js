@@ -460,7 +460,7 @@ const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 // you (arrow), and the surge (teal wedge + line to its target, the target ringed during the warning).
 // Text glyphs are always drawn upright (positions go through the same transform, the glyph itself is not rotated).
 const mapCache = new WeakMap();
-const blockMapCache = new WeakMap();   // v8.14: per-district block image for the minimap
+const blockMapCache = new WeakMap();   // v8.15: per-district block image for the minimap
 function drawMap(G, cv, big) {
   const W = G.world; if (!W || !cv || !W.nav) return;
   const c = cv.getContext('2d'), S = cv.width, E = W.E, k = S / E;
@@ -500,7 +500,7 @@ function drawMap(G, cv, big) {
   // blocks: teal -> amber by how much of the ground around them is reclaimed
   const fr = G.chain.blockFrac || [];
   if (W.blockMap) {
-    // v8.14 street districts: blocks are drawn cell by cell (teal -> amber), the squares as shapes
+    // v8.15 street districts: blocks are drawn cell by cell (teal -> amber), the squares as shapes
     let bm = blockMapCache.get(W);
     if (!bm) { const off = document.createElement('canvas'); off.width = off.height = n; bm = { off, img: off.getContext('2d').createImageData(n, n), key: '' }; blockMapCache.set(W, bm); }
     const key = fr.map((v) => Math.round(v * 40)).join(',');
