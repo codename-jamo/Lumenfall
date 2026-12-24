@@ -36,6 +36,7 @@ export function spawnEnemy(G, type, x, z) {
 export function damageEnemy(G, e, amount, source) {
   if (e.dead || e.rise < 0.5) return;
   if (e.scripted) { if (G.time - e.lastHitSnd > 0.25) { G.fx.sparks(e.x, 2.2, e.z, 3, false, 2); e.lastHitSnd = G.time; } return; } // taught cut: it lands first
+  if (e.frShield && source !== 'beam' && source !== 'burst') return;   // the First Round (v8.17): only the beam hurts its Wisps
   if (source === 'burn') e.burnT = G.time;   // (the First Round tutorial calls out the first Wisp the light burns)
   const lvl = e.lvl;
   const st = G.stats0;

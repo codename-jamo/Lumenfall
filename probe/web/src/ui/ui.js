@@ -84,7 +84,7 @@ export class UI {
     if (name === 'title') { this.renderTitleMeta(); this.maybeShowNews(); }
     if (name === 'news') this.renderNews();
     if (name === 'pause') { renderFieldGuide(this.G); this.setMapRotate(this.mapRotate); this.setMapSize(this.mapLarge); }
-    if (name === 'title' || name === 'pause' || name === 'end') refreshFeedbackLinks(this.G);
+    if (name === 'title' || name === 'pause' || name === 'end' || name === 'frdone') refreshFeedbackLinks(this.G);
     if (name === 'dawn' || name === 'end') { $('toasts').innerHTML = ''; this.clearHints(); }
     // no HUD under any overlay screen (it showed through the dawn/pause scrims)
     this.show('hud', !name);
