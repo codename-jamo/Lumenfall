@@ -51,10 +51,13 @@ try {
 } finally {
   fs.writeFileSync(presets, original);
 }
-if (!fs.existsSync(exe) || fs.statSync(exe).size < 50e6) die('the export made no exe (or a tiny one): check the Godot output above');
+// The game data sits beside the exe in LumenfallPTR.pck: antivirus tends to flag an unsigned exe with a pack embedded
+const pck = exe.replace(/\.exe$/, '.pck');
+if (!fs.existsSync(exe) || !fs.existsSync(pck) || fs.statSync(pck).size < 50e6) die('the export made no exe + pck (or a tiny pck): check the Godot output above');
 
 const howTo = [
-  'How to play: unzip anywhere and run LumenfallPTR.exe. Windows may say it protected your PC (the build is not signed):',
+  'How to play: unzip the whole folder anywhere and run LumenfallPTR.exe (keep LumenfallPTR.pck next to it: it holds the game).',
+  'Windows may say it protected your PC (the build is not signed):',
   'click "More info", then "Run anyway". Co-op: one player hosts, the others join with the host\'s IP address',
   '(port 24565 UDP, forwarded on the host\'s router for play over the internet). Send feedback is on the title and pause screens.',
 ];
@@ -69,7 +72,10 @@ console.log(`Built ${path.relative(ROOT, zip)} (${mb} MB)`);
 const notes = `${top.notes.map((n) => '- ' + n).join('\n')}\n\n${howTo.join(' ')}\n`;
 if (!publish) { console.log('Not published (add --publish). Release notes:\n\n' + notes); process.exit(0); }
 
-run('git', ['tag', '-a', tag, '-m', `PTR ${v}: ${top.title}`]);
+// an annotated tag needs a git identity; this PC may have none (commits pass one each time)
+let who = '';
+try { who = run('git', ['config', 'user.name']).trim(); } catch { /* none set */ }
+run('git', [...(who ? [] : ['-c', 'user.name=Claude', '-c', 'user.email=noreply@anthropic.com']), 'tag', '-a', tag, '-m', `PTR ${v}: ${top.title}`]);
 run('git', ['push', 'origin', tag], { stdio: ['ignore', 'inherit', 'inherit'] });
 const notesFile = path.join(outDir, '..', `${name}-notes.md`);
 fs.writeFileSync(notesFile, notes);
