@@ -8,6 +8,7 @@ import { BEATS } from '../rules/firstRound.js';
 const $ = (id) => document.getElementById(id);
 const v = new Vector3();
 let lastKey = '';
+const BACK = Math.PI * 0.55;
 
 export function updateFirstRoundUI(G) {
   const T = G.fr, bar = $('frbar'), mk = $('frmark'), gauge = $('frgauge');
@@ -40,7 +41,9 @@ export function updateFirstRoundUI(G) {
     const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), rx = Math.cos(P.yaw), rz = -Math.sin(P.yaw);
     const dx = m.x - P.x, dz = m.z - P.z;
     ang = Math.atan2(dx * rx + dz * rz, dx * fx + dz * fz);
-    const ex = w / 2 - 110, ey = h / 2 - 150;   // clear of the minimap, the lamp row and the caption
+    // v8.14: a target behind you shows on the left / right edge ("turn this way"), never at the bottom over the caption
+    ang = Math.max(-BACK, Math.min(BACK, ang));
+    const ex = w / 2 - 120, ey = h / 2 - 150;   // clear of the minimap, the lamp row and the caption
     const kk = Math.min(ex / Math.max(1e-3, Math.abs(Math.sin(ang))), ey / Math.max(1e-3, Math.abs(Math.cos(ang))));
     x = w / 2 + Math.sin(ang) * kk; y = h / 2 - Math.cos(ang) * kk;
   }

@@ -25,7 +25,7 @@ From `probe/` (Node 18+; Playwright with Chromium, preinstalled in Claude's clou
 
 | Command | Does |
 | --- | --- |
-| `npm test` | version/syntax check (`npm run check`), smoke (boots on 4 URLs, 30 s of play, no errors), minimap orientation, golden (quick), firstround (a bot plays the whole First Round tutorial and tests Skip), intro (the opening scene: captions, prompt, skip, replay), murk (the bot plays 2 seeds x 6 min: fails if Gloams stand still for no reason, a watcher stands still over 1.5 s or waits over 25 s, or a Murk is stalled against a wall over 2 s; ~25 s) |
+| `npm test` | version/syntax check (`npm run check`), smoke (boots on 4 URLs, 30 s of play, no errors), minimap orientation, golden (quick), firstround (a bot plays the whole First Round tutorial and tests Skip; v8.14: every caption stays up at least 2.5 s, the hold-E feedback, the first Wisp's burn callout, and that a Snuffer neither rises nor snuffs while the player looks away, with the edge arrow showing), intro (the opening scene: captions, prompt, skip, replay), murk (the bot plays 2 seeds x 6 min: fails if Gloams stand still for no reason, a watcher stands still over 1.5 s or waits over 25 s, or a Murk is stalled against a wall over 2 s; ~25 s) |
 | `npm run check` | only the fast check: `VERSION` = newest changelog entry, every JS file parses |
 | `npm run test:full` | the above + 2-browser co-op over a local signaling server + the full golden set (~30 min) |
 | `npm run test:coop` | co-op only: `coop`, then `sfxcoop` (v8.12: two browsers with `#flags=sfx`; the client hears the Murk's footsteps, voices and loops from the replicated state, a broadcast world sound and a Wisp's tell; each player's hurt plays only on their own machine) |
@@ -80,6 +80,41 @@ URL hash options (only `#name` hashes pass through the claude.ai artifact host):
 If mouse capture is refused (sandboxed host, or Chrome's short re-lock cooldown after Esc), the probe falls back to
 plain mouse movement plus **edge turning** (hold the cursor in the outer 10% of the screen) and the left/right arrows,
 and asks for capture again on your next click. The game pauses when the window loses focus or the tab is hidden.
+
+## v8.14: First Round fixes, quicker oil by the lamps (feedback #24, #26, #32)
+
+**Oil by the lamp post** (#32, "regaining oil standing next to a lit lamp is slow"). Why it was slow: connected Lit
+light trickled oil back at only 1.5/s (`oilTrickleLit`), the same anywhere in a lamp's 5.4 m Lit core, and nothing at
+all above half (`oilTrickleCap` 0.5, by design since v8). From 20 to 50 oil that was 20 s of standing still. Now, within
+`DATA.player.oilPostRadius` (2.5 m) of a **connected, lit lamp with a Lit core** (a street lamp or a planted lamp; not
+dim-only embers, not houses, the Hearth or the beacon, which are stations or never matter) the trickle runs at
+`oilTricklePost` 5/s: 20 to 50 in 6 s. The cap is unchanged (half; 3/4 in Blazing), so stations are still the only way
+back to full. `P.atPost` (rules/player.js `nearPost`); the light chip says "By the lamp: refilling quickly, to half".
+Bot, seeds 1-6 x 4 classes, 2400 s cap (noisy: a change this size reshuffles every run): wins 4 -> 5 of 24, losses
+(oil-outs) 6 -> 7, runs that hit the cap 14 -> 12, time below 25 oil 0.4% -> 0.3%, station refills per run 22 -> 26,
+time the bot waits at a lamp for the trickle 4.2 s -> 0.9 s per run. Damage taken in finished runs went up (160 -> 290
+per run, 4.9 -> 9.4 per minute), mostly two Keeper runs; the bot spends less time waiting and more time fighting.
+Golden re-recorded.
+
+**First Round** (`rules/firstRound.js`, `ui/firstRound.js`; #24, #26)
+- Captions wait for the player: a step moves on only after its caption has been up `readTime` (1.2 s + 0.3 s a word,
+  at least 2.5 s), even when the player already did it; a done step shows a tick until then. Its `onDone` runs at once
+  (the scripted Snuffer dissolves as soon as its lamp is out). Info steps last at least their read time too.
+- The scripted Snuffers (beats 5 and 6) rise only once the player can see lamp C (`playerSees`: within 30 m, within 40
+  degrees of where they face, no building in between), and their snuff pauses while the player looks away (`e.hold`,
+  read by `rules/enemies/snuffer.js`; never set outside the tutorial). The caption says "turn and watch it" until then.
+  Normal play is unchanged: Snuffers out of sight are part of the game (the toast and the minimap mark show them).
+- "Charging the lamp": the first relight says that lamps burn your oil and to hold E; while the ring fills it says
+  "keep holding: your oil pours in as the ring fills", let go early and "Not yet! Hold E until the ring is full" (also
+  for saving the house). `T.fill` reads `P.interact.progress`.
+- New info step `lightBurns` after the first Wisp. While it burns in Blazing light (lamp core + lantern core) the caption
+  and its marker say "burning in the lamp's light" (`e.burnT`, set by `damageEnemy` for `burn`; `e.killedBy`).
+- New info steps `lowOil` and `down` before the station refill (oil held at 20 so the heartbeat plays): at 0 oil your
+  lantern gutters out; alone that ends the run; in co-op you go down, then crawl into lamplight or a friend holds E.
+  (Solo has no getting back up except the Keeper's Second Wind.)
+- The edge arrow (target off screen) is a 48 px ringed arrow that glows in and out, with its label on a dark plate; a
+  target behind the player shows on the left or right edge (angle clamped to 99 degrees), never at the bottom over the
+  caption.
 
 ## v8.13: harder co-op, a tougher co-op boss, the spinning fix, the low-oil warning
 

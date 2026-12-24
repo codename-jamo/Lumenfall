@@ -71,6 +71,7 @@ export function updateSnuffer(G, e, sv) {
       }
     }
     if (dT < 1.4 && e.target.kind === 'decoy') { sv.want = false; if (e.rise >= 1) e.target.obj.snuffing = true; }
+    else if (dT < 1.4 && e.hold) sv.want = false;   // First Round (v8.14): it waits at the lamp while the player looks away
     else if (dT < 1.4) {
       sv.want = false;
       e.snuffT += dt;
