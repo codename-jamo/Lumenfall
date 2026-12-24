@@ -5,6 +5,7 @@ import { findBell, sfx } from './index.js';
 export function updateGloam(G, e, sv) {
   const { P, D, dpx, dpz, dP, guttering } = sv;
   const bell = dP > 3.5 ? findBell(G, e) : null;
+  e.shuffling = false;
   if (bell) { sv.tx = bell.x; sv.tz = bell.z; if (Math.hypot(bell.x - e.x, bell.z - e.z) < 1.5) sv.want = false; }
   if (e.state === 'windup') {
     sv.want = false;
@@ -33,5 +34,13 @@ export function updateGloam(G, e, sv) {
   } else if (!bell && !guttering && dP < D.attackRange && e.cd <= 0 && e.rise >= 1) {
     e.state = 'windup'; e.windEnd = e.t + D.windup; e.windYaw = Math.atan2(dpx, dpz); G.audio.playAt('growl', e.x, e.z);
     sfx(G, 'telegraph', 'gloam', D.windup);
+    e.shufN = (e.shufN || 0) + 1;
+  } else if (!bell && dP < D.attackRange + 0.4 && e.rise >= 1 && (e.cd > 0 || guttering)) {
+    // v8.11 between swings: a slow restless sidestep around you (one way per swing), keeping just inside its reach, rather
+    // than standing still or shoving into you. The next swing still starts only when its cooldown is over, from where it is.
+    const dir = ((e.shufN || 0) + (e.seed < 0.5 ? 0 : 1)) % 2 ? 1 : -1;
+    const ang = Math.atan2(e.x - P.x, e.z - P.z) + dir * 0.7, keep = D.attackRange * D.shuffleKeep;
+    sv.tx = P.x + Math.sin(ang) * keep; sv.tz = P.z + Math.cos(ang) * keep; sv.speed = D.speed * D.shuffleSpeed;
+    e.shuffling = true;
   }
 }
