@@ -32,8 +32,8 @@ import { updateHud82, teamHTML } from './ui/hud82.js';
 import { updateBar, pickOffer, canPick } from './rules/bar.js';
 import { drawBar } from './view/barView.js';
 import { newRun, newFirstRound, startNight, startStand, updateRun, draftChoices, takeCard, computeStats, computeAllStats, teamScales } from './rules/run.js';
-import { markTutorialDone } from './rules/firstRound.js';
-import { updateFirstRoundUI } from './ui/firstRound.js';
+import { markTutorialDone, frPaused, updateFirstRound, continueFirstRound } from './rules/firstRound.js';
+import { updateFirstRoundUI, bindFirstRoundInput } from './ui/firstRound.js';
 import { IntroPlayer } from './ui/intro.js';
 import { clampWalkable } from './rules/world.js';
 import { Net, cleanCode } from './net/net.js';
@@ -167,6 +167,8 @@ const realAudio = G.audio;
 G.audioOut = realAudio;   // host in co-op: a proxy that also sends world sounds to the clients (setupHostOutputs)
 G.vm = new Viewmodel(camera);
 G.input.bindTouch(document.getElementById('touch'));
+G.frContinue = (force = false) => continueFirstRound(G, force);   // v8.17 the First Round's info cards
+bindFirstRoundInput(G);
 G.damageEnemy = (e, a, s) => damageEnemy(G, e, a, s);
 G.hurtPlayer = (a, x, z, s, P) => hurtPlayer(G, a, x, z, s, P);
 G.spawnNear = (t, x, z) => spawnEnemy(G, t, x, z);
@@ -233,6 +235,9 @@ function simStep(dt, first) {
     if (first) { F.jump = false; F.ab = null; F.pick = undefined; }
   }
   G.lastInput = inp;
+  // v8.17 the First Round (solo only): an info card pauses the world until the player clicks on (rules/firstRound.js).
+  // The input of this step is dropped (a click or key that continues never reaches the game: ui/firstRound.js).
+  if (G.fr && frPaused(G) && G.netRole !== 'client') { updateFirstRound(G, dt, true); drawLinks(G); drawStations(G); G.fx.update(dt); return; }
   G.time += dt;
   U.uTime.value = G.time;
   if (!G.world) return;
