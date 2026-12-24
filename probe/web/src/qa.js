@@ -18,9 +18,10 @@ import { stationInfo } from './rules/stations.js';
 import { endTutorial } from './rules/tutorial.js';
 import { firstRoundInfo } from './rules/firstRound.js';
 import { feedbackUrl, runStats } from './ui/guide.js';
+import { teamDawn, teamTick } from './qaTeam.js';
 
 export function installQA(ctx) {
-  const { G, STEP, afterPick, leaveToTitle, startFirstRound, leaveFirstRound, chooseCoopClass, coopStart, enterPlay, markPicked, net, pause, pickCard, realAudio, renderCoop, renderNow, renderer, setMusicVol, setVolume, showCoop, simStep, startRun, getPixelRatio } = ctx;
+  const { G, STEP, makeSinks, afterPick, leaveToTitle, startFirstRound, leaveFirstRound, chooseCoopClass, coopStart, enterPlay, markPicked, net, pause, pickCard, realAudio, renderCoop, renderNow, renderer, setMusicVol, setVolume, showCoop, simStep, startRun, getPixelRatio } = ctx;
   window.__game = {
     get state() {
       const P = G.player, W = G.world, ch = G.chain;
@@ -61,7 +62,17 @@ export function installQA(ctx) {
     look(yaw, pitch = G.player.pitch) { G.player.yaw = yaw; G.player.pitch = pitch; renderNow(); },
     lookAt(x, z, pitch = -0.1) { G.player.yaw = Math.atan2(-(x - G.player.x), -(z - G.player.z)); G.player.pitch = pitch; renderNow(); },
     setPaused(b) { G.paused = !!b; G.manualStep = !!b; },
-    step(dt = 1 / 60) { const n = Math.max(1, Math.round(dt / STEP)); for (let i = 0; i < n; i++) simStep(STEP, i === 0); renderNow(n * STEP); return this.state; },
+    step(dt = 1 / 60) { const n = Math.max(1, Math.round(dt / STEP)); if (G.botTeam) teamTick(G, n * STEP); for (let i = 0; i < n; i++) simStep(STEP, i === 0); renderNow(n * STEP); return this.state; },
+    // v8.13 balance: an n-player co-op run on this page, players 1..n-1 bot-driven (qaTeam.js). Call after start(seed).
+    botTeam(n = 2, classes = null, seed = G.seed) {
+      const cl = classes || ['lamplighter', 'arcwright', 'keeper', 'tinkerer'];
+      G.coop = n > 1; G.botTeam = n > 1;
+      G.roster = Array.from({ length: n }, (_, i) => ({ id: i, remote: i > 0, cls: i === 0 ? G.player.cls : cl[i % cl.length] }));
+      startRun(seed); G.input.exitLock();
+      for (const P of G.players) if (P.remote) { makeSinks(P); P.net = { b: 0, u: 0, s: 0, my: 0, pl: 0, cy: 0 }; }
+      return { players: G.players.map((P) => P.cls), coopScale: G.coopScale, murkHp: G.murkHp, bossHp: G.bossHp };
+    },
+    team() { return G.players.map((P) => ({ id: P.id, x: +P.x.toFixed(1), z: +P.z.toFixed(1), oil: +P.oil.toFixed(0), state: P.state })); },
     god(b = true) { G.god = !!b; },
     hold(inputs) { G.forceInput = inputs ? { moveX: 0, moveY: 0, ...inputs } : null; },
     spawn(type, x, z) { const e = spawnEnemy(G, type, x, z); e.rise = 1; return G.enemies.length; },
@@ -96,7 +107,7 @@ export function installQA(ctx) {
     navNext(tx, tz, fx = G.player.x, fz = G.player.z) { const nav = G.world.nav, f = fieldTo(nav, tx, tz, G.time, 1.0); const [x, z] = stepAlong(nav, f, fx, fz); return { x, z, d: pathDist(nav, f, fx, fz) }; },
     pathDist(ax, az, bx, bz) { const nav = G.world.nav, f = fieldTo(nav, bx, bz, G.time, 1.0); return pathDist(nav, f, ax, az); },
     reach() { return G.world.reach; },
-    pickCard(i = 0) { if (G.coop) { this.coopPick(i); return; } if (G.draft && G.draft[i]) pickCard(G.draft[i]); },
+    pickCard(i = 0) { if (G.coop) { teamDawn(G); this.coopPick(i); return; } if (G.draft && G.draft[i]) pickCard(G.draft[i]); },
     skipTo(phase) {
       const W = () => G.world;
       if (phase === 'night2' || phase === 'night3') { startNight(G, phase === 'night2' ? 1 : 2); enterPlay(false); }

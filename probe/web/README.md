@@ -81,6 +81,48 @@ If mouse capture is refused (sandboxed host, or Chrome's short re-lock cooldown 
 plain mouse movement plus **edge turning** (hold the cursor in the outer 10% of the screen) and the left/right arrows,
 and asks for capture again on your next click. The game pauses when the window loses focus or the tab is hidden.
 
+## v8.13: harder co-op, a tougher co-op boss, the spinning fix, the low-oil warning
+
+**Co-op scaling** (`DATA.coop`, `rules/run.js` `teamScales`; solo is untouched: every change below needs 2+ players)
+
+| | solo | 2 players | 3 players | 4 players |
+| --- | --- | --- | --- | --- |
+| Murk caps and surge sizes (`G.coopScale`, 1 + 0.8 per extra; was 0.7) | x0.85 | x1.8 (was 1.7) | x2.6 (was 2.4) | x3.4 (was 3.1) |
+| Murk health (`G.murkHp`, 1 + 0.2 per extra; was 0.1) | x1 | x1.2 | x1.4 (was 1.2) | x1.6 |
+| Lamp-Eater health (`G.bossHp`, 1 + 1.0 per extra; was 0.5) | 2000 | 4000 (was 3000) | 6000 (was 4000) | 8000 |
+| Wisps per Lamp-Eater spawn (2 + `coopWisps` 1 per extra) | 2 | 3 | 4 | 5 |
+| Wisps in its phase 2 roar ring (4 + `coopPhase2Wisps` 3 per extra) | 4 | 7 | 10 | 13 |
+| Lamp it drinks heals (`drinkHeal` x `G.bossHp` with `coopDrinkScale`) | 120 | 240 | 360 | 480 |
+
+- **Reviving costs more** (`DATA.coop`): hold E for 3 s (was 2), the revived player wakes with 25 oil (was 35), and
+  lying in connected Lit light gets you up on your own in 18 s (was 12). The reviver still pays 20 oil.
+- **Why** (#32, #33): a 3-player team on v8.12 won all three nights (seed 25362, 26 min) with 36/36 houses, 100%
+  reclaimed and 6 downs / 6 revives; both testers said too easy and the boss needs to be harder to kill.
+- **Measured** with the balance bot plus bot-driven teammates (`__game.botTeam(n)`, `src/qaTeam.js`: players 2..n
+  follow the bot in formation, beam the nearest Murk, revive, refill, take cards and use abilities; a team that sticks
+  together, so it measures fighting strength more than map control). Seeds 25362 / 42, Lamplighter bot, v8.12 -> v8.13:
+  see the v8.13 commit and the handoff report for the table. Solo golden fingerprints are unchanged.
+
+**The spinning view in co-op** (#33, `ui/input.js`, `main.js` `enterPlay`): a co-op night (and a client's first night)
+starts from a network message, not a click, so the browser refuses the pointer lock. That refusal used to switch on the
+"lock refused" fallback, where the cursor near a screen edge turns you, so the view spun whenever the cursor rested near
+an edge. A lock asked for without a click (`requestLock(false)`) that is refused now only shows **Click to look
+around** (`#lockprompt`); the click captures the mouse. Edge turning is only for a refusal of a lock you clicked for
+(`noLock`). `tests/coop.js` checks it (client cursor at the edge for 1.5 s: yaw unchanged) and that a teammate turning
+through ±π is drawn the short way round on the other screen.
+
+**Low-oil warning** (#30, #31, #22, #23; local player only)
+- Screen edges (`#lowoil`, `ui/ui.js`, `view/lowOilFx.js`): they start closing in at 35 oil as before; below the heartbeat
+  threshold (25 oil) they darken further and beat with the heartbeat (timed from `audio.hbT`, the game clock without
+  audio); under 10 oil an ember-red rim joins them. The centre stays clear (no full-screen flash). DOM overlay, so it
+  is the same with `post` on and off.
+- Oil gauge (`view/viewmodel.js`, `gaugeMaterial` `uPulse`): under 10 oil the empty track glows ember red, the fill
+  burns red-white and the gauge swells slightly on each beat.
+- Mix (`audio/samples.js` `lowOilDuck`): below 25 oil footsteps (yours and teammates') duck x0.7 -> x0.3 at 0 oil, the
+  Murk's footsteps, voices and presence loops x0.9 -> x0.65 (telegraphs and attack calls are not ducked); the recorded
+  heartbeat goes from x4.5 to x(4.5 + 1.5k). `tests/sfx.js` renders the mix offline: heartbeat over your footsteps above
+  150 Hz at k=0.5 / k=1 went from 1.6 / 6.0 dB to 9.3 / 18.7 dB.
+
 ## v8.12: recorded sounds (flag `sfx`, off by default)
 
 Add `#flags=sfx` to the address. The recorded sound effects made for the Godot build (godot branch,
@@ -126,7 +168,7 @@ Add `#flags=sfx` to the address. The recorded sound effects made for the Godot b
 - **Houses refill in about a minute** (`DATA.stations.house.recover` 1.67/s, was 1.0): an anchored house's 100-oil
   reservoir comes back from empty in ~60 s (was 100 s) while nobody draws on it (Wellspring still multiplies it).
 - **The boss scales with the team** (`DATA.enemies.lampEater.hpPerExtraPlayer` 0.5, `rules/run.js` `teamScales` ->
-  `G.bossHp`): in co-op the Lamp-Eater's health is x(1 + 0.5 per extra player) instead of the general Murk x(1 + 0.1):
+  `G.bossHp`; v8.13: 1.0, see above): in co-op the Lamp-Eater's health is x(1 + 0.5 per extra player) instead of the general Murk x(1 + 0.1):
   2000 solo, 3000 for two, 4000 for three, 5000 for four (was 2200 / 2400 / 2600). Its health bar and phase 2 (at half)
   use the scaled maximum. A player leaving mid-fight scales a live boss down by the same share (its health % stays).
 - **Pick up your own traps** (`src/rules/player.js` interact, `src/rules/classes/tinkerer.js` `pickUpTinker`,

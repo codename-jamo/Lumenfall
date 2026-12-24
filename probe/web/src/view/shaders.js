@@ -458,7 +458,7 @@ const GAUGE_VERT = /* glsl */`
 varying vec2 vUv;
 void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 const GAUGE_FRAG = /* glsl */`
-uniform float uFill; uniform vec2 uTick; uniform float uMode; uniform float uAlpha; uniform vec3 uCol; uniform float uT;
+uniform float uFill; uniform vec2 uTick; uniform float uMode; uniform float uAlpha; uniform vec3 uCol; uniform float uT; uniform float uPulse;
 varying vec2 vUv;
 void main(){
   float x = vUv.x, y = vUv.y;
@@ -473,6 +473,9 @@ void main(){
   float band = uMode > 0.5 && uMode < 1.5 ? smoothstep(0.08, 0.0, abs(fract(x * 3.0 - uT * 1.2) - 0.5) - 0.38) : 0.0;
   c += vec3(0.5, 0.4, 0.25) * band * on;
   float lead = smoothstep(0.025, 0.0, abs(x - uFill)) * (uMode > 1.5 ? 1.0 : 0.6);
+  // v8.13 critical oil (uPulse, beating with the heartbeat): the empty track glows ember red and the fill burns red-white
+  track = mix(track, vec3(0.5, 0.04, 0.0), uPulse * 0.85);
+  c = mix(c, vec3(1.0, 0.18 + 0.5 * uPulse, 0.06 + 0.3 * uPulse), uPulse > 0.0 ? 0.7 : 0.0);
   vec3 col = mix(track, c, on);
   col = mix(col, vec3(1.0, 0.97, 0.88), lead * 0.85);
   col = mix(col, vec3(0.02, 0.012, 0.0), rim * 0.85);
@@ -483,7 +486,7 @@ void main(){
 }`;
 export function gaugeMaterial(col = 0xffc35a) {
   return new THREE.ShaderMaterial({
-    uniforms: { uFill: { value: 1 }, uTick: { value: new THREE.Vector2(0.2, 0.5) }, uMode: { value: 0 }, uAlpha: { value: 0 },
+    uniforms: { uFill: { value: 1 }, uTick: { value: new THREE.Vector2(0.2, 0.5) }, uMode: { value: 0 }, uAlpha: { value: 0 }, uPulse: { value: 0 },
       uCol: { value: new THREE.Color(col) }, uT: U.uTime },
     vertexShader: GAUGE_VERT, fragmentShader: GAUGE_FRAG, transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide,
   });

@@ -53,6 +53,9 @@ body.mm-small #hud { --mm: 170px; }
 #debug { position: absolute; top: 14px; left: 14px; font: 12px/1.45 ui-monospace, Menlo, monospace; color: #cfe; background: rgba(0,0,0,0.55); padding: 8px 10px; border-radius: 4px; white-space: pre; }
 #vignette { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, rgba(0,0,0,0) 45%, rgba(10,60,60,0.55) 75%, rgba(0,10,12,0.95) 100%); }
 #lowoil { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, rgba(0,0,0,0) 35%, rgba(0,0,0,0.85) 100%); }
+/* v8.13 under 10 oil: an ember-red rim over the dark one (strength --crit), still clear in the middle */
+#lowoil::after { content: ''; position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, rgba(0,0,0,0) 48%, rgba(120,14,4,0.55) 80%, rgba(70,4,0,0.9) 100%); }
+#lowoil.crit::after { opacity: var(--crit, 0); }
 #flash { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: #fff6dc; mix-blend-mode: screen; }
 #surgemark { position: fixed; left: 0; top: 0; pointer-events: none; width: 0; height: 0; z-index: 3; }
 #surgemark .arr { position: absolute; left: -14px; top: -14px; width: 28px; height: 28px; text-align: center; font-size: 24px; line-height: 28px; color: #8ff7e4; text-shadow: 0 0 8px #2f6e66, 0 0 2px #000; }
@@ -498,3 +501,6 @@ body.touch #tray.big .mcard .delta { display: block; }
 body.fr-on #ctlstrip { display: none; }
 #play-tut { display: block; margin: 8px auto 0; }
 #play-tut.hidden { display: none; }
+/* v8.13 the mouse waits to be captured (a co-op night the host started): click to look around */
+#lockprompt { position: fixed; left: 50%; top: 58%; transform: translateX(-50%); pointer-events: none; z-index: 3; font-size: 14px; letter-spacing: 0.14em; color: #ffe2a8; background: rgba(10, 8, 6, 0.55); padding: 6px 14px; border-radius: 4px; text-shadow: 0 2px 6px #000; }
+#lockprompt.hidden { display: none; }

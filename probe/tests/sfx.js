@@ -10,7 +10,42 @@ const { newPage, assert } = require('./lib');
 
 const WAIT_DECODE = 60000;
 
+// v8.13: render (OfflineAudioContext, full band RMS over 1.25 s) one low-oil heartbeat, then your own walking footsteps
+// (3 steps, the stride cadence at walking speed) and a Gloam's footsteps 4 m away, each with the low-oil duck of that k.
+// Runs in the page (needs G.audio.smp decoded). Old builds without lowOilDuck render undocked footsteps.
+async function mixProbe() {
+  const { Audio } = await import('./src/audio/audio.js');
+  const SM = await import('./src/audio/samples.js');
+  const duck = SM.lowOilDuck || (() => ({ step: 1, murk: 1 }));
+  const live = G.audio.smp, SR = 44100, LEN = 1.25;
+  const render = async (fn, hp = false) => {
+    const ctx = new OfflineAudioContext(1, SR * LEN, SR);
+    const Orig = window.AudioContext; window.AudioContext = function () { return ctx; };
+    const a = new Audio(); a.smp = null; a._build(); window.AudioContext = Orig;
+    a.master.disconnect(); a.master.gain.value = 1;
+    if (hp) { const h1 = ctx.createBiquadFilter(), h2 = ctx.createBiquadFilter(); h1.type = h2.type = 'highpass'; h1.frequency.value = h2.frequency.value = 150; a.master.connect(h1); h1.connect(h2); h2.connect(ctx.destination); }
+    else a.master.connect(ctx.destination);
+    a.smp = Object.create(Object.getPrototypeOf(live)); Object.assign(a.smp, { a, buf: live.buf, meta: live.meta, lastTake: {}, live: [], stats: { started: {}, total: 0, fallback: {} } });
+    fn(a);
+    const d = (await ctx.startRendering()).getChannelData(0);
+    let e = 0; for (let i = 0; i < d.length; i++) e += d[i] * d[i];
+    return 20 * Math.log10(Math.sqrt(e / d.length) + 1e-9);
+  };
+  const avg = async (fn, hp = false, n = 4) => { let s = 0; for (let i = 0; i < n; i++) s += 10 ** ((await render(fn, hp)) / 10); return 10 * Math.log10(s / n); };
+  const out = {};
+  for (const k of [0.5, 1]) {
+    const dk = duck(k), low = 25;
+    const Gf = { phase: 'walk', paused: false, data: { player: { lowOil: low } }, local: { alive: true, oil: low * (1 - k) } };
+    const hbF = (a) => a.heartbeat(Gf, 0), stepF = (a) => { for (const t of [0.05, 0.42, 0.8, 1.17]) a.smp.play('step_player', { g: 0.5 * 0.925 * dk.step, kind: 'step', delay: t }); };
+    const hb = await avg(hbF), step = await avg(stepF), hbHp = await avg(hbF, true), stepHp = await avg(stepF, true);
+    const murk = await avg((a) => { a._at = { g: 0.6, pan: 0 }; for (const t of [0.1, 0.55, 1.0]) a.smp.play('step_hound', { g: 0.8 * dk.murk, kind: 'step', delay: t }); });
+    out[k] = { hb, step, hbHp, stepHp, murk, dk };
+  }
+  return out;
+}
+
 exports.name = 'sfx';
+exports.mixProbe = mixProbe;
 exports.run = async ({ browser, url, log }) => {
   // ---- 1. flag off: nothing from sfx/
   {
@@ -155,6 +190,11 @@ exports.run = async ({ browser, url, log }) => {
   const db = (x) => (20 * Math.log10(x)).toFixed(1) + ' dB';
   for (const [k, r] of Object.entries(hb)) log(`heartbeat k=${k}: RMS above 150 Hz  synth ${db(r.synth)}, recorded lub-dub alone ${r.thumps.map(db).join(' / ')} (per take), shipped (recorded + synth knock layer) ${r.shipped.map(db).join(' / ')}`);
   for (const r of Object.values(hb)) assert(Math.min(...r.shipped) >= r.synth * 0.89, 'the heartbeat lost its energy above 150 Hz with the recordings');
+
+  // ---- 6. v8.13 (#30) the mix at low oil: the heartbeat against your own walking footsteps (and a Gloam's) over one beat
+  const mix = await page.evaluate(mixProbe);
+  for (const [k, r] of Object.entries(mix)) log(`low-oil mix k=${k}: heartbeat ${r.hb.toFixed(1)} dB, own footsteps ${r.step.toFixed(1)} dB (duck x${r.dk.step.toFixed(2)}), Gloam steps 4 m off ${r.murk.toFixed(1)} dB (x${r.dk.murk.toFixed(2)}): heartbeat over footsteps ${(r.hb - r.step).toFixed(1)} dB (above 150 Hz: ${(r.hbHp - r.stepHp).toFixed(1)} dB)`);
+  for (const [k, r] of Object.entries(mix)) assert(r.hbHp - r.stepHp >= (k === '1' ? 12 : 6), `the heartbeat does not sit over the footsteps at k=${k}: ${(r.hbHp - r.stepHp).toFixed(1)} dB above 150 Hz`);
 
   assert(page.errs.length === 0, 'page errors: ' + page.errs.join(' | '));
   await page.close();

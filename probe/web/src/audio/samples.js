@@ -32,6 +32,15 @@ const MURK = {
 };
 const MURK_G = { idle: 0.5, notice: 0.8, pain: 0.7, loop: 0.9 };
 const NOTICE_R = 14, LOOP_R = 22;
+// v8.13 (#30: "the footsteps are louder than the heartbeat near death"): below the low-oil threshold (audio.js hbK, k 0..1)
+// footsteps (yours and your teammates') and the Murk's footsteps, voices and presence loops duck so the heartbeat sits on top.
+// Steps: x0.7 at the threshold down to x0.3 (-10.5 dB) with no oil; Murk: x0.9 down to x0.65 (-3.7 dB; testers also found
+// the Murk quiet, and telegraphs and attack calls are not ducked).
+export function lowOilDuck(k) {
+  if (!(k >= 0)) return { step: 1, murk: 1 };
+  const q = Math.min(1, k);
+  return { step: 0.7 - 0.4 * q, murk: 0.9 - 0.25 * q };
+}
 const MAX_SHOTS = 40, MAX_STEPS = 16, MAX_VOICES = 8, MAX_LOOPS = 6;   // sources alive at once (the nearest Murk loops)
 const NOT_HUNTING = ['watch', 'scatter', 'retreat'];   // a Murk in these states has not (yet) come for you
 
@@ -231,15 +240,15 @@ export class Samples {
     const a = this.a, ctx = a.ctx; if (!ctx) return;
     const t = ctx.currentTime, me = G.local || G.player;
     if (!playing || !me) { this.walkers.clear(); this.murkBeds(G, me, true); return; }
-    const seen = new Set();
+    const seen = new Set(), dk = lowOilDuck(a.hbK);
     const Ps = G.players && G.players.length ? G.players : [G.player];
     for (const P of Ps) {
       if (!P || P.alive === false || (P.state && P.state !== 'up')) continue;
       const id = 'p' + (P.id ?? 0); seen.add(id);
       if (this.walk(id, P.x, P.z, STEP.player.stride) && (P.y || 0) <= 0.02 && this.has(STEP.player.key)) {
         const S = STEP.player, rate = 0.92 + Math.random() * 0.16;
-        if (P === me) this.play(S.key, { g: S.g * (0.85 + Math.random() * 0.15), kind: 'step', rate });
-        else { const [g, pan] = a.spatial(P.x, P.z, S.ref); if (g * S.g > 0.03) this.play(S.key, { g: g * S.g, pan, kind: 'step', rate }); }
+        if (P === me) this.play(S.key, { g: S.g * (0.85 + Math.random() * 0.15) * dk.step, kind: 'step', rate });
+        else { const [g, pan] = a.spatial(P.x, P.z, S.ref); if (g * S.g > 0.03) this.play(S.key, { g: g * S.g * dk.step, pan, kind: 'step', rate }); }
       }
     }
     let voiced = false;
@@ -249,20 +258,20 @@ export class Samples {
       const S = STEP[e.type];
       if (this.walk(id, e.x, e.z, S ? S.stride : 1e9) && S && this.has(S.key)) {
         const [g, pan] = a.spatial(e.x, e.z, S.ref);
-        if (g * S.g > 0.03) this.play(S.key, { g: g * S.g, pan, kind: 'step', rate: 0.92 + Math.random() * 0.16 });
+        if (g * S.g > 0.03) this.play(S.key, { g: g * S.g * dk.murk, pan, kind: 'step', rate: 0.92 + Math.random() * 0.16 });
       }
       const M = MURK[e.type]; if (!M) continue;
       const w = this.walkers.get(id), d = Math.hypot(e.x - me.x, e.z - me.z);
       // notice: the first time it comes for you within NOTICE_R (not while it only watches; not in the surge hush)
       if (!w.seen && d < NOTICE_R && !hush && !NOT_HUNTING.includes(e.state) && a.gate('murkNotice', 0.8)) {
         w.seen = true; const k = this.pick(M.notice);
-        if (k) { const [g, pan] = a.spatial(e.x, e.z, 10); this.play(k, { g: g * MURK_G.notice, pan, voice: true }); voiced = true; }
+        if (k) { const [g, pan] = a.spatial(e.x, e.z, 10); this.play(k, { g: g * MURK_G.notice * dk.murk, pan, voice: true }); voiced = true; }
       }
       // pain: your beam catches it, or it loses health some other way (traps, bursts); again after 1.5 s free of hurt
       const hp = e.hp, hurt = (e.beamed && !w.beamed) || (w.hp !== undefined && hp < w.hp - 0.5 && !e.beamed);
       if (hurt && t - (w.painT ?? -9) > 1.5) {
         w.painT = t; const k = this.pick(M.pain);
-        if (k && a.gate('murkPain', 0.25)) { const [g, pan] = a.spatial(e.x, e.z, 10); this.play(k, { g: g * MURK_G.pain, pan, voice: true }); }
+        if (k && a.gate('murkPain', 0.25)) { const [g, pan] = a.spatial(e.x, e.z, 10); this.play(k, { g: g * MURK_G.pain * dk.murk, pan, voice: true }); }
       }
       w.beamed = !!e.beamed; w.hp = hp;
       // idle: now and then while it's near
@@ -271,7 +280,7 @@ export class Samples {
         else if (t >= w.v) {
           w.v = t + M.every[0] + Math.random() * (M.every[1] - M.every[0]);
           const [g, pan] = a.spatial(e.x, e.z, 8), k = this.pick(M.idle);
-          if (k && g * MURK_G.idle > 0.05 && a.gate('murkVoice', 1.2)) { this.play(k, { g: g * MURK_G.idle, pan, voice: true }); voiced = true; }
+          if (k && g * MURK_G.idle > 0.05 && a.gate('murkVoice', 1.2)) { this.play(k, { g: g * MURK_G.idle * dk.murk, pan, voice: true }); voiced = true; }
         }
       }
     }
@@ -312,7 +321,7 @@ export class Samples {
         this.stats.started['loop/murk_' + MURK[e.type].name] = (this.stats.started['loop/murk_' + MURK[e.type].name] || 0) + 1;
       }
       const [g, pan] = this.a.spatial(e.x, e.z, 6);
-      s.g.gain.setTargetAtTime(g * MURK_G.loop * MURK_K, t, 0.3); s.p.pan.setTargetAtTime(pan, t, 0.1);
+      s.g.gain.setTargetAtTime(g * MURK_G.loop * MURK_K * lowOilDuck(this.a.hbK).murk, t, 0.3); s.p.pan.setTargetAtTime(pan, t, 0.1);
     }
   }
   info() {
