@@ -11,6 +11,7 @@ extends Node3D
 const MOD_W := 3.0              # wall module width
 const MOD_H := 3.2              # wall module height (a storey)
 const ROOF_D := 6.4             # the slate roof module covers a building this deep
+const PLINTH_MATS := ["DC_Trim_Base_Atlas", "DC_Trim_Base_Door_Atlas"]   # the kit's pale, smudged plinth bake: swapped for a scanned stone
 
 var G: Dictionary
 var world = null                 # the world dict this district was built from
@@ -309,7 +310,9 @@ func _put(module: String, xf: Transform3D, lit_part := false, state := 0.0) -> A
 		var glowing := mname == "DC_Glass" or mname == "DC_Amber_Emission"
 		var key := module + "|" + mname
 		if not batches.has(key):
-			batches[key] = {mesh = p[1], mat = glass_mat if glowing else kit.material(mname), xf = [], col = [] if glowing else null}
+			var mat: Material = glass_mat if glowing else kit.material(mname)
+			if mname in PLINTH_MATS: mat = _tri("PH_StoneWall05", 0.5)   # Poly Haven "Stone Wall 05" (CC0, 2 m), world-mapped so it doesn't stretch
+			batches[key] = {mesh = p[1], mat = mat, xf = [], col = [] if glowing else null}
 		var bt: Dictionary = batches[key]
 		bt.xf.append(xf)
 		if glowing:
