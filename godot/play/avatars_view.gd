@@ -3,10 +3,18 @@ extends Node3D
 ## Co-op: the other lamplighters as you see them (view/avatars.js, the v7 figure): a dark coated figure with a
 ## top hat banded in their class colour, a lantern glowing in it, their beam, a name tag and an oil bar over the
 ## head; guttering, lying low with a teal pulse. The local player has no avatar (first person). The rigged class
-## figures (avatarModels.js) come with the art pass (M6).
+## figures (avatarModels.js) come with the art pass (M6): a class in MODELS shows its rigged model (Meshy rig, clips merged
+## in Blender: idle, walk, run, down) in place of the primitive figure, the lantern in its right hand.
 
 const DARK := Color(0.043, 0.078, 0.086)
 const TEAL := Color("5fd3c4")
+
+## class -> rigged glb (skinned mesh + AnimationPlayer, +Z forward, feet at the origin, 1.8 m tall)
+const MODELS := {lamplighter = "res://assets/classes/lamplighter.glb"}
+## ground speed (m/s) the walk and run clips are paced for at play rate 1, and where the run takes over
+const WALK_PACE := 1.5
+const RUN_PACE := 4.8
+const RUN_OVER := 2.4
 
 var G: Dictionary
 var figs := {}                   # player id -> {root, body, lamp, halo, beam_pivot, beam, beam_mat, tag, bar, fill, t, cls}
@@ -57,16 +65,56 @@ func _make(P: Dictionary) -> Dictionary:
 	add_child(root)
 	var body := Node3D.new()
 	root.add_child(body)
-	_part(body, _cyl(0.0, 0.42, 1.35), dark_mat, 0.68)                       # coat
-	_part(body, _cyl(0.2, 0.3, 0.45), dark_mat, 1.3)                         # chest
-	var hs := SphereMesh.new(); hs.radius = 0.19; hs.height = 0.38; hs.radial_segments = 10; hs.rings = 6
-	_part(body, hs, dark_mat, 1.66)                                          # head
-	_part(body, _cyl(0.15, 0.17, 0.22), dark_mat, 1.86)                      # hat
-	_part(body, _cyl(0.3, 0.3, 0.03, 12), dark_mat, 1.76)                    # brim
-	_part(body, _cyl(0.155, 0.17, 0.05), _unshaded(col), 1.79)               # band
-	# the lantern, held out front-right, glowing in their colour
+	var ap: AnimationPlayer = null
+	var hand: Node3D = null
+	var light: OmniLight3D = null
+	if MODELS.has(cls) and ResourceLoader.exists(MODELS[cls]):
+		var model: Node3D = (load(MODELS[cls]) as PackedScene).instantiate()
+		model.rotation.y = PI                 # the model faces +Z, the figure -Z
+		body.add_child(model)
+		for mi in model.find_children("*", "MeshInstance3D", true, false):
+			(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		var aps := model.find_children("*", "AnimationPlayer", true, false)
+		if aps.size() > 0:
+			ap = aps[0]
+			for a in ["idle", "walk", "run"]:
+				if ap.has_animation(a): ap.get_animation(a).loop_mode = Animation.LOOP_LINEAR
+			ap.play("idle")
+		var sks := model.find_children("*", "Skeleton3D", true, false)
+		if sks.size() > 0:
+			var sk: Skeleton3D = sks[0]
+			for bn in ["mixamorig:RightHand", "mixamorig_RightHand", "RightHand"]:
+				if sk.find_bone(bn) >= 0:
+					var ba := BoneAttachment3D.new()
+					ba.bone_name = bn
+					sk.add_child(ba)
+					hand = Node3D.new()
+					hand.position = Vector3(0, 0.12, 0.03)   # just past the knuckles, in the bone's frame
+					ba.add_child(hand)
+					break
+	else:
+		_part(body, _cyl(0.0, 0.42, 1.35), dark_mat, 0.68)                       # coat
+		_part(body, _cyl(0.2, 0.3, 0.45), dark_mat, 1.3)                         # chest
+		var hs := SphereMesh.new(); hs.radius = 0.19; hs.height = 0.38; hs.radial_segments = 10; hs.rings = 6
+		_part(body, hs, dark_mat, 1.66)                                          # head
+		_part(body, _cyl(0.15, 0.17, 0.22), dark_mat, 1.86)                      # hat
+		_part(body, _cyl(0.3, 0.3, 0.03, 12), dark_mat, 1.76)                    # brim
+		_part(body, _cyl(0.155, 0.17, 0.05), _unshaded(col), 1.79)               # band
+	# the lantern, held out front-right (or in the model's hand), glowing in their colour
 	var ls := SphereMesh.new(); ls.radius = 0.1; ls.height = 0.2; ls.radial_segments = 10; ls.rings = 6
 	var lamp := _part(body, ls, _unshaded(col.lerp(Color.WHITE, 0.45)), 1.0, 0.32, -0.3)
+	if hand != null:
+		lamp.reparent(hand, false)
+		lamp.position = Vector3.ZERO
+		lamp.scale = Vector3.ONE * 0.7
+	if ap != null:
+		# a textured model sits in the dark without it (other players' lanterns are not rule lights here)
+		light = OmniLight3D.new()
+		light.light_color = col.lerp(Color(1.0, 0.7, 0.42), 0.6)
+		light.omni_attenuation = 1.5
+		light.shadow_enabled = false
+		light.light_volumetric_fog_energy = 0.5
+		lamp.add_child(light)
 	var halo := MeshInstance3D.new()
 	var q := QuadMesh.new(); q.size = Vector2(1, 1)
 	halo.mesh = q
@@ -117,7 +165,8 @@ func _make(P: Dictionary) -> Dictionary:
 	fill.position.y = 2.42
 	root.add_child(fill)
 	return {root = root, body = body, lamp = lamp, halo = halo, halo_mat = hm, pivot = pivot, beam = beam, beam_mat = beam_mat,
-		tag = tag, bar = bar, fill = fill, fill_mat = fmat, t = 0.0, cls = cls, col = col}
+		tag = tag, bar = bar, fill = fill, fill_mat = fmat, t = 0.0, cls = cls, col = col,
+		ap = ap, light = light, last = Vector2(INF, INF), spd = 0.0, was_down = false}
 
 
 static func S_hex(s: String) -> Color:
@@ -189,8 +238,11 @@ func sync(_camera: Camera3D, dt: float) -> void:
 			A.fill_mat.set_shader_parameter("low", 1.0 if JS.num(P, "oil") < float(D.player.lowOil) else 0.0)
 			A.root.position = Vector3(P.x, JS.num(P, "y"), P.z)
 			A.root.rotation.y = P.yaw
-			A.body.rotation.x = -1.35 if down else 0.0
-			A.body.position.y = 0.25 if down else absf(sin(A.t * 9)) * 0.04 * minf(1, JS.num(P, "moving"))
+			if A.ap != null:
+				_animate(A, P, down, dt)
+			else:
+				A.body.rotation.x = -1.35 if down else 0.0
+				A.body.position.y = 0.25 if down else absf(sin(A.t * 9)) * 0.04 * minf(1, JS.num(P, "moving"))
 			A.tag.position.y = 1.1 if down else 2.1
 			var oilF := clampf(JS.num(P, "oil") / float(D.player.maxOil), 0.15, 1)
 			var hsz: float = 0.7 + 0.25 * sin(A.t * 5) if down else 0.7 + 0.9 * oilF
@@ -209,3 +261,33 @@ func sync(_camera: Camera3D, dt: float) -> void:
 		if not live.has(id):
 			figs[id].root.queue_free()
 			figs.erase(id)
+
+
+## The rigged figure's clip from the rules state: down plays the knock-down once and holds its last frame; up, idle, walk
+## or run by measured ground speed (the net only sends positions), paced to it. The lantern light follows their oil.
+func _animate(A: Dictionary, P: Dictionary, down: bool, dt: float) -> void:
+	var ap: AnimationPlayer = A.ap
+	var at := Vector2(P.x, P.z)
+	if A.last.x != INF and dt > 0:
+		var v: float = at.distance_to(A.last) / dt
+		A.spd += (minf(v, 12.0) - A.spd) * minf(1.0, dt * 8.0)
+	A.last = at
+	if down:
+		if not A.was_down and ap.has_animation("down"):
+			ap.play("down", 0.15)
+			ap.speed_scale = 1.0
+	else:
+		var clip := "idle"
+		var rate := 1.0
+		if A.spd > RUN_OVER:
+			clip = "run"; rate = clampf(A.spd / RUN_PACE, 0.7, 1.6)
+		elif A.spd > 0.35:
+			clip = "walk"; rate = clampf(A.spd / WALK_PACE, 0.6, 1.8)
+		if ap.current_animation != clip or A.was_down:
+			ap.play(clip, 0.2)
+		ap.speed_scale = rate
+	A.was_down = down
+	if A.light != null:
+		var oilF := clampf(JS.num(P, "oil") / float(GameData.DATA.player.maxOil), 0.0, 1.0)
+		A.light.omni_range = 1.5 if down else 2.0 + 2.5 * oilF
+		A.light.light_energy = 0.6 if down else 1.0 + 1.0 * oilF

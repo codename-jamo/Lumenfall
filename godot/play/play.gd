@@ -104,7 +104,7 @@ func _ready() -> void:
 		hud.screens.show_coop("join"); coop.join_lobby(str(args.join))
 	if args.has("host") or args.has("join"): pass
 	else: hud.boot()   # the title screen, unless a shot / skip / replay asked for the game (or --screen=...)
-	if args.has("coopview"):   # --coopview=down|out|mate (for shots): a stand-in teammate ahead; you guttering / out, or them down
+	if args.has("coopview"):   # --coopview=down|out|mate|up (for shots): a stand-in teammate ahead; you guttering / out, or them down
 		var me: Dictionary = G.player
 		var T: Dictionary = me.duplicate(true)
 		T.id = 1.0; T.name = "Wren"; T.color = "#7fd6c8"; T.remote = true; T.net = {b = 0.0, u = 0.0, s = 0.0, my = 0.0, pl = 0, cy = 0}
@@ -115,7 +115,11 @@ func _ready() -> void:
 		if G.get("uiOut") == null: G.uiOut = G.ui
 		G.players = [me, T]; G.coop = true; G.netRole = "host"; G.local = me
 		var cv := str(args.coopview)
-		if cv == "mate":
+		if cv == "up":   # them standing just ahead, facing you (the class model close up)
+			T.cls = str(args.get("matecls", "lamplighter")); T.x = me.x - sin(me.yaw) * 3.2; T.z = me.z - cos(me.yaw) * 3.2; T.yaw = me.yaw + PI
+			if args.has("matedown"):
+				T.alive = false; T.state = "down"; T.downT = 17.0; T.downAt = G.time - 1.0; T.reviveP = 0.0; T.oil = 0.0
+		elif cv == "mate":
 			T.alive = false; T.state = "down"; T.downT = 17.0; T.downAt = G.time - 1.0; T.reviveP = 0.0; T.oil = 0.0
 			T.x = me.x + 16.0; T.z = me.z - 3.0
 		else:
