@@ -321,7 +321,7 @@ export class Audio {
     this.set(this.beamHum.osc.frequency, 68 + h * 62, 0.12); this.set(this.beamHum.f.frequency, 380 + h * 700, 0.12);
     this.set(this.beamHum2.g.gain, on ? (0.02 + h * 0.03) * humR : 0, 0.05); this.set(this.beamHum2.osc.frequency, 136 + h * 124, 0.12);
     const warn = on ? clamp01((h - 0.72) / 0.28) : 0;
-    const whR = bed('whistle', warn * warn * 0.045, 0.06, null, (1700 + warn * 900) / 1700) ? 0 : 1;
+    const whR = bed('whistle', warn * warn * 0.072, 0.06, null, (1700 + warn * 900) / 1700) ? 0 : 1;
     this.set(this.whistle.g.gain, warn * warn * 0.045 * whR, 0.06); this.set(this.whistle.osc.frequency, 1700 + warn * 900, 0.08);
 
     // v8.9 low oil: a soft, low heartbeat (lub-dub) from below DATA.player.lowOil; it quickens (about 48 -> 105 a minute)
@@ -334,13 +334,13 @@ export class Audio {
     if (playing) tide = Math.max(P.inMurk ? 0.22 : 0, (G.surge && G.surge.intensity) || 0);
     if (G.phase === 'boss') tide = Math.max(tide, 0.55);
     const choirV = hush ? 0 : Math.pow(tide, 1.5) * 0.45, whisperV = hush ? 0 : clamp01((tide - 0.35) / 0.65) ** 2 * 0.5;
-    const cR = bed('choir', choirV, hush ? 0.3 : 0.5) ? 0 : 1, wsR = bed('whisper', whisperV, 0.6) ? 0 : 1;
+    const cR = bed('choir', choirV * duck, hush ? 0.3 : 0.5) ? 0 : 1, wsR = bed('whisper', whisperV * duck, 0.6) ? 0 : 1;   // recorded beds skip amb: duck them here
     this.set(this.choir.gain, choirV * cR, hush ? 0.3 : 0.5);
     this.set(this.whisper.gain, whisperV * wsR, 0.6);
 
     // a station refilling you: a soft pouring hiss
     const pour = live && P.oilRate > 3 && P.station;
-    const pR = bed('pour', pour ? 0.045 : 0, 0.15) ? 0 : 1;
+    const pR = bed('pour', pour ? 0.13 : 0, 0.15) ? 0 : 1;   // v8.12.1: recording was 9 dB under the synth
     this.set(this.pour.g.gain, pour ? 0.045 * pR : 0, 0.15);
     // v8.12 (flag sfx, Godot-only extras): footsteps, the Murk's voices and their presence loops
     if (S) S.update(G, playing, hush);
@@ -589,7 +589,7 @@ export class Audio {
       // (v8.12 flag sfx: the recorded lub and dub, recorded at half level as Godot plays them, replace these two thumps)
       const dub = d + Math.min(0.3, 0.2 + 0.08 * (1 - k));
       const S = this.smp, rec = !!S && S.has('heart_lub') && S.has('heart_dub');
-      if (rec) { S.play('heart_lub', { g: p * 2, delay: d }); S.play('heart_dub', { g: p * 2, delay: dub }); }
+      if (rec) { S.play('heart_lub', { g: p * 4.5, delay: d }); S.play('heart_dub', { g: p * 4.5, delay: dub }); }   // v8.12.1: was p*2, too quiet (playtest)
       else {
         this.T({ f: 58, to: 40, dur: 0.17, peak: p, delay: d, a: 0.012, lp: 180 });
         this.Nz({ type: 'lowpass', f: 150, to: 80, dur: 0.12, peak: p * 0.5, delay: d, a: 0.01, buf: this.brownBuf });
