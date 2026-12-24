@@ -6,7 +6,7 @@ Read this after `CLAUDE.md` when starting a new session. Update it when you stop
 - **Live**: https://codename-jamo.github.io/Lumenfall/ (gh-pages; check `core/data.js` VERSION on `lamplighters` for what is built). The model gallery preview is at `/models/gallery.html` there.
 - Working branch is `lamplighters`. `main` is the dormant Unity project.
 
-## Opening scene: branch `opening-scene`, flag `intro`, OFF by default (2026-12-23, feedback #26)
+## Opening scene: merged into `lamplighters`, not released yet, flag `intro` OFF by default (2026-12-23, feedback #26)
 - Try it: `#flags=intro`, then Play (once per player, before First Round) or the "Opening scene" button on the title.
   About 29 s to its prompt; Skip / Esc at any time. It ends on "Click or press any key" because the browser needs a fresh
   gesture to capture the mouse. After Esc the browser refuses capture until the next click (the game's normal fallback).
