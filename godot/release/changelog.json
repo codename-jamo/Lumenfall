@@ -2,6 +2,18 @@
   "note": "The Godot PTR's own versions, newest first. tools/release.mjs builds the top entry; its notes become the GitHub release text and the Discord post. Add a new entry above the last before each release.",
   "releases": [
     {
+      "v": "0.2.0",
+      "date": "2026-12-23",
+      "title": "Level with Live (v8.11)",
+      "notes": [
+        "The PTR now plays the same rules as the live game, v8.11.",
+        "The Murk moves better: they round corners smoothly, watchers prowl the edge of your light instead of standing frozen, Gloams always hunt and sidestep between swipes, and packs no longer jam in doorways.",
+        "First Round: a short hands-on tutorial street that plays the first time you press Play solo. Replay it any time with the Tutorial button on the title screen.",
+        "LEVEL UP: a callout when the ember bar fills, and a footer under your hand of cards showing your level and the cards you hold.",
+        "Under 10 oil, the music and wind dip and your lantern starts to gutter."
+      ]
+    },
+    {
       "v": "0.1.1",
       "date": "2026-12-23",
       "title": "The Murk find their voices",

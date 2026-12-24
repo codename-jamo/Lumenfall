@@ -363,7 +363,10 @@ func update(dt: float) -> void:
 	var live: bool = playing and JS.truthy(P.alive)
 	var S = G.get("surge")
 	var hush: bool = playing and S != null and JS.truthy(S.get("hush"))
-	amb_k = _toward(amb_k, 0.04 if hush else 1.0, dt, 0.35 if hush else 0.8)
+	# v8.9.5: very low oil (k > 0.6, i.e. under 10 oil) pulls the ambience down so the heartbeat cuts through (the score
+	# ducks itself on the "lowOil" cue, sent from _heartbeat)
+	var duck := 1 - 0.4 * clampf((maxf(hb_k, 0) - 0.6) / 0.4, 0, 1)
+	amb_k = _toward(amb_k, 0.04 if hush else duck, dt, 0.35 if hush else 0.8)
 	AudioServer.set_bus_volume_db(bus.Amb, linear_to_db(amb_k))
 	var am_m := 1.0 if music_mode == "ambient" else 0.0
 	var wk := (1.0 if playing else 0.45) * (1 + 0.45 * am_m)
@@ -488,6 +491,11 @@ func _heartbeat(t: float) -> void:
 		var p := (0.075 + 0.055 * k) * 2.0   # recorded at half level
 		_play("heart_lub", p, null, d)
 		_play("heart_dub", p, null, d + minf(0.3, 0.2 + 0.08 * (1 - k)))
+		# v8.9.5 under 10 oil: the score ducks once a beat, and the lantern gutters (a few dry crackles between beats)
+		if k > 0.6:
+			_cue("lowOil", [k])
+			var gap := 1.25 - 0.68 * k
+			for i in 2 + randi() % 3: _play("gutter", 0.06 + 0.1 * (k - 0.6), null, d + 0.35 + randf() * gap * 0.5)
 		hb_n += 1
 		hb_t += 1.25 - 0.68 * k
 

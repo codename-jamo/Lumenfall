@@ -236,6 +236,14 @@ func update(dt: float) -> void:
 	hint_a = move_toward(hint_a, hint_want, dt / 0.4)
 	hint_box.modulate.a = hint_a
 	hint_box.offset_bottom = -(310.0 if tray_on else 92.0); hint_box.offset_top = hint_box.offset_bottom
+	# v8.10.1: with the hand up (left side, taller with its footer), hints move to the right so they never cover it
+	var right: bool = tray_on and not JS.truthy(G.input.isTouch)
+	if right != _hint_right:
+		_hint_right = right
+		if _hint_raw != "": _hint_style(_hint_raw, _hint_kind)
+	hint_box.anchor_left = 1.0 if right else 0.5; hint_box.anchor_right = hint_box.anchor_left
+	hint_box.grow_horizontal = Control.GROW_DIRECTION_BEGIN if right else Control.GROW_DIRECTION_BOTH
+	hint_box.offset_left = -24.0 if right else 0.0; hint_box.offset_right = hint_box.offset_left
 	if bannerT != null:
 		bannerT -= dt
 		if bannerT < 0: banner_want = 1.0 if G.phase == "stand" or G.phase == "boss" else 0.0
@@ -394,8 +402,15 @@ func update(dt: float) -> void:
 			("cards %d%s" % [G.cards.size(), "  GOD" if JS.truthy(G.get("god")) else ""])
 
 
+var _hint_raw := ""
+var _hint_kind := ""
+var _hint_right := false
 func _hint_style(text: String, kind: String) -> void:
-	hint_lbl.text = S.wrap(S.SERIF, 18, text, get_viewport_rect().size.x * 0.86 - 28)   # max-width 86vw
+	_hint_raw = text; _hint_kind = kind
+	# max-width 86vw; v8.10.1 beside the hand (right side): 100vw - 660px, at 16 px
+	var fs := 16 if _hint_right else 18
+	hint_lbl.add_theme_font_size_override("font_size", fs)
+	hint_lbl.text = S.wrap(S.SERIF, fs, text, (get_viewport_rect().size.x - 660 if _hint_right else get_viewport_rect().size.x * 0.86) - 28)
 	var border := Color("#fff0c8") if kind == "cap" else S.AMBER if kind == "sticky" else Color(0.9, 0.65, 0.29, 0.5)
 	var sb := S.box(Color(0.02, 0.047, 0.055, 0.75 if kind == "cap" else 0.6), Color(0, 0, 0, 0), 0, 4, Vector4(14, 6, 14, 6))
 	sb.corner_radius_bottom_left = 0; sb.corner_radius_bottom_right = 0
@@ -432,6 +447,9 @@ func _build() -> void:
 	fr_ui = FirstRoundUI.new()
 	fr_ui.setup(G)
 	hud_root.add_child(fr_ui)
+	var aid := AiDebug.new()   # view/aiDebug.js: Murk labels + steering lines (flag aidebug)
+	aid.setup(G)
+	hud_root.add_child(aid)
 	# banner
 	banner_box = VBoxContainer.new()
 	banner_box.mouse_filter = Control.MOUSE_FILTER_IGNORE

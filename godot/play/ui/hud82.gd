@@ -17,6 +17,10 @@ var tray: PanelContainer
 var tray_v: VBoxContainer
 var tray_h: Label
 var tray_cards: HBoxContainer
+var tray_f: Label                  # v8.10.1 footer: level, cards held, how to read pips and stat lines
+var levelup: VBoxContainer         # v8.10.1 LEVEL UP callout (the ember bar filled)
+var lu_s: Label
+var lu_t := 99.0
 var slots: Array = []
 var plantlbl: Label
 var cardglow: ColorRect
@@ -48,11 +52,27 @@ func update(dt: float, playing_screen: bool) -> void:
 	if bp != last_picks:
 		if last_picks != null and bp != null and bp > last_picks and playing:
 			glow_t = 0.0
+			# v8.10.1: a LEVEL UP callout above the hand: which level, and what it gives you
+			var inL: bool = JS.num(P, "connLevel") >= 1
+			var touch: bool = JS.truthy(G.input.isTouch)
+			lu_s.text = ("Level %d · " % (int(JS.num(G, "barPicks")) + 1)) + (("%s a card: it lasts the whole run" % ("tap" if touch else "pick")) if inL else "step into the light to pick a card")
+			lu_t = 0.0
 			if not (JS.num(P, "connLevel") >= 1): ui.toast("Cards ready: step into the light to choose", "good")
 		last_picks = bp
 	glow_t += dt
 	var gf := glow_t / 1.6
 	cardglow.modulate.a = 0.0 if gf >= 1 else (gf / 0.15 if gf < 0.15 else 1.0 - (gf - 0.15) / 0.85)
+	# the LEVEL UP animation (style.css @keyframes levelup, 3.2 s): pop in, hold, fade
+	lu_t += dt
+	var lf := lu_t / 3.2
+	levelup.visible = lf < 1 and playing_screen
+	if levelup.visible:
+		levelup.modulate.a = lf / 0.1 if lf < 0.1 else (1.0 if lf < 0.75 else 1.0 - (lf - 0.75) / 0.25)
+		var sc := 0.85 + 0.21 * lf / 0.1 if lf < 0.1 else (1.06 - 0.06 * (lf - 0.1) / 0.08 if lf < 0.18 else 1.0)
+		levelup.scale = Vector2(sc, sc)
+		var vs := get_viewport_rect().size
+		levelup.pivot_offset = levelup.size / 2
+		levelup.position = Vector2(vs.x / 2 - levelup.size.x / 2, vs.y * 0.24)
 	# main.js playerIntents: a pick denied out of the light
 	var pd = P.get("pickDeniedT")
 	if pd != last_denied:
@@ -106,6 +126,18 @@ func update(dt: float, playing_screen: bool) -> void:
 				cf.dim = not in_light
 				cf.picked.connect(_pick.bind(i))
 				tray_cards.add_child(cf)
+			# v8.10.1 footer: your level, what you hold, and how to read the cards (pips, tags, stat lines)
+			var held := []
+			for id in P.cards:
+				var cid = id.id if id is Dictionary else id
+				if Cards.CARD.has(cid):
+					var nm: String = str(Cards.CARD[cid].name) + ["", "", " II", " III"][mini(3, int(Cards.lv(P, cid)))]
+					if not held.has(nm): held.append(nm)
+			tray_f.text = "Level %d · your cards: %s\n◆◇◇ card level: take it again to upgrade (max ◆◆◆) · lines under a card: stat now → after" % [
+				int(JS.num(G, "barPicks")) + 1, ", ".join(PackedStringArray(held)) if held.size() else "none yet"]
+			tray_f.visible = not JS.truthy(G.input.isTouch)
+			tray_f.custom_minimum_size.x = 0.0 if big else 506.0
+			tray_f.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if big else HORIZONTAL_ALIGNMENT_LEFT
 			_place_tray(big, read)
 		var free_mouse := Input.mouse_mode != Input.MOUSE_MODE_CAPTURED
 		for cf in tray_cards.get_children():
@@ -190,6 +222,29 @@ func _build() -> void:
 	tray_cards.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tray_cards.alignment = BoxContainer.ALIGNMENT_CENTER
 	tray_v.add_child(tray_h); tray_v.add_child(tray_cards)
+	tray_f = S.label("", 11, Color("#e6d8b4"), S.SERIF, 0.0, false)
+	tray_f.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var tf := PanelContainer.new()
+	tf.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tsb := S.box(Color(5 / 255.0, 12 / 255.0, 14 / 255.0, 0.82), Color(0, 0, 0, 0), 0, 3, Vector4(8, 5, 8, 5))
+	tsb.border_width_left = 2; tsb.border_color = S.AMBER
+	tf.add_theme_stylebox_override("panel", tsb)
+	tf.add_child(tray_f)
+	tray_v.add_child(tf)
+	# v8.10.1 LEVEL UP callout: big gold title in the upper middle, clear of the hand and the bar
+	levelup = VBoxContainer.new()
+	levelup.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	levelup.add_theme_constant_override("separation", 6)
+	var lt: Label = S.label("LEVEL UP", 46, Color("#ffd98a"), S.CINZEL_B, 0.22)
+	lt.add_theme_color_override("font_shadow_color", Color(1, 0.67, 0.24, 0.85))
+	lt.add_theme_constant_override("shadow_outline_size", 18)
+	lu_s = S.label("", 16, S.AMBER2, S.CINZEL, 0.08)
+	var ln: Label = S.label("Cards make you, or your whole team, stronger for the rest of the run.", 14, Color("#e8dcc0"), S.SERIF, 0.0, true)
+	for l in [lt, lu_s, ln]:
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		levelup.add_child(l)
+	levelup.visible = false
+	add_child(levelup)
 	tray.add_child(tray_v)
 	tray.visible = false
 	_place_tray(false, false)

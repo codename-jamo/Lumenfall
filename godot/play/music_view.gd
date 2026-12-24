@@ -32,7 +32,8 @@ const STAND_PROG := ["Am7", "Fmaj7", "G6", "Am7", "Dm9", "G6"]
 const OST := [45, 45, 46, 45, 45, 52, 46, 45, 45, 45, 46, 48, 45, 52, 51, 46]
 const BOSS_RIFF := [33, 33, 34, 33, 31, 33, 29, 28]
 const PHASE_MODE := {title = "title", walk = "walk", intro = "walk", stand = "stand", bossIntro = "boss", boss = "boss", dawnT = "dawn", dawn = "dawn", win = "dawn", snuffed = "lose", lose = "lose"}
-const DUCK := {telegraph = [0.35, 0.9], surgeWarn = [0.3, 3.2], snufferHiss = [0.45, 1.0], watcherCue = [0.5, 1.6],
+const DUCK := {lowOil = [0.6, 1.4],   # v8.9.5: sent once a beat by the low-oil heartbeat under 10 oil
+	telegraph = [0.35, 0.9], surgeWarn = [0.3, 3.2], snufferHiss = [0.45, 1.0], watcherCue = [0.5, 1.6],
 	growl = [0.6, 0.8], hurt = [0.6, 0.35], overheat = [0.6, 0.9], partnerDown = [0.45, 1.0], watcherCommit = [0.55, 0.6]}
 # recorded levels (tools/render_audio.mjs): keys and thumps and plucks at 0.5, bells at 0.35, creaks and breaths at 0.5
 const REC := {key = 0.5, bell = 0.35, thump = 0.5, pluck = 0.5, creak = 0.5, breath = 0.5}

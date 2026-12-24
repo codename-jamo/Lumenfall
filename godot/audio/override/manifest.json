@@ -564,6 +564,9 @@
   },
   "murk_lampEater_death": {
    "takes": 2
+  },
+  "gutter": {
+   "takes": 6
   }
  }
 }

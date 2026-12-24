@@ -82,6 +82,10 @@ func boot() -> void:
 	elif sc == "pause": pause()
 	elif sc == "dawn":
 		if G.phase != "dawn": play.game.qa_skip_to("dawn")
+	elif sc == "levelup":   # the ember bar just filled: LEVEL UP, and the hand with its footer
+		hud82.last_picks = JS.num(G, "barPicks")
+		G.barPicks = JS.num(G, "barPicks") + 1
+		Bar.deal_offer(G, G.player)
 	elif sc == "tray" or sc == "pickpause":   # a hand of cards in the tray (pickpause: the solo pause, hand large)
 		Bar.deal_offer(G, G.player)
 		G.qaPickPause = sc == "pickpause"
