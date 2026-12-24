@@ -1,10 +1,51 @@
-# Handoff: where things stand (2026-12-21)
+# Handoff: where things stand (2026-12-24)
 
 Read this after `CLAUDE.md` when starting a new session. Update it when you stop.
 
 ## Live
-- **v8.7 is live**: https://codename-jamo.github.io/Lumenfall/ (gh-pages). The model gallery preview is at `/models/gallery.html` there.
+- **Live**: https://codename-jamo.github.io/Lumenfall/ (gh-pages; check `core/data.js` VERSION on `lamplighters` for what is built). The model gallery preview is at `/models/gallery.html` there.
 - Working branch is `lamplighters`. `main` is the dormant Unity project.
+
+## v8.11: live (2026-12-24): Murk AI ("The Murk moves better")
+- Gloams always hunt; watching is Wisp-only. Watchers pace the dark edge (`darkSpot`), never freeze, attack after at most
+  `DATA.watchers.maxWait` 22 s or 1.2 s with no dark spot. Murk walk during the last 40% of their rise; separation
+  slides round neighbours; scatter bug fixed; `nav.lookAhead` (string-pulling) + `clearPath`; Gloams sidestep between swings.
+- `#flags=aidebug`: labels and steering lines over the Murk (host/solo only). `tests/murk.js` is in `npm test`.
+- Bot balance (seeds 1-6 x 4 classes): damage taken +17%, wins/losses unchanged, left untuned. If players find it
+  harder: lower `DATA.enemies.gloam.attackDamage` or Gloam spawn weight.
+- Known: a watcher with no dark spot charges into the light (no slink-away/despawn yet). Frame cost unchanged (~2.2 ms median, 20 Murk).
+- Playwright in this container needs `NODE_PATH=/opt/node22/lib/node_modules`.
+
+## v8.10.2: live (2026-12-23): First Round tutorial ON by default
+- New players get it on first Play solo; Tutorial button on the title. Old night 1 lesson only with `#flags=-firstRound`.
+- Next release: delete the `firstRound` flag, the old 15-step path in `rules/tutorial.js` and `#test-tutorial`.
+
+## v8.10.1: live (2026-12-23): LEVEL UP callout + card hand footer, hints move aside while the hand is up
+
+## v8.10: live (deployed 2026-12-23, gh-pages and the claude.ai copy): First Round tutorial preview
+- Scripted 11-step tutorial level behind flag `firstRound` (off): `rules/firstRound.js`, `ui/firstRound.js`,
+  `authoredDistrict` in `rules/world.js`; `#test-firstround`; bot `tests/firstround.js` (in `npm test`).
+- Next: playtest it (`#flags=firstRound`), then make it the default and delete the old 15-step `rules/tutorial.js` path.
+- Rough edges: tutorial relight costs 8 and oil floors at 10 (easier than a real night); leftover HUD chips (burst zone,
+  refilling) still show; a toast can overlap the marker label; touch captions untested on a device.
+
+## v8.9.5: live (deployed 2026-12-23, gh-pages and the claude.ai copy; sound, from feedback #22 and #23)
+- Low-oil heartbeat was 40–58 Hz only (inaudible on laptops/headsets): added a 110–175 Hz triangle body and a 500–900 Hz
+  knock per beat; under 10 oil a guttering crackle, ambience down to 60 %, and a `lowOil` music duck cue (music.js DUCK).
+  Measured offline: energy above 150 Hz up about 15 dB.
+- `hurt()` is now bright and rising (slap, hissed breath, glass chink; centroid about 140 -> 1260 Hz); every kill ends on a
+  short falling metal ping. Golden unchanged (sound only). Needs a human listen.
+
+## Discord announcements (2026-12-23)
+Every push to gh-pages runs `.github/workflows/announce.yml` there (source `probe/tools/announce/`): main deploys and
+PTR deploys post the newest changelog entry to Discord `#announcements` via the repo secret `DISCORD_WEBHOOK_URL`.
+The PC session's PTR deploys are covered too, as long as their commit message starts `Deploy PTR v...`.
+
+## Playtest notes for the PTR (realistic look, `ptr` branch, owned by the PC session)
+- #23 (v8.9.4-ptr.7): liked the new graphics and music. Asked for **darker / spookier** (much brighter than the old look)
+  and **cobblestone roads**.
+- Same report, design items for later: fast travel back to far attacks (suggested teleport through houses; idea: travel
+  between lit lamps); Lamplighter flare rarely used; wants more lamps or giving lamps to a partner.
 
 ## v8.9: live (deployed 2026-12-21, gh-pages and the claude.ai copy; on top of the PC session's Blender models v8.8.2–v8.8.6)
 See `docs/V8_9_PLAN.md` and the v8.9 changelog entry. Golden re-recorded (house refill change). Heartbeat needs a human listen.

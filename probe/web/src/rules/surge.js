@@ -166,6 +166,18 @@ export class Surges {
     G.stats.surges = (G.stats.surges || 0) + 1;
   }
 
+  // v8.10 the First Round tutorial: announce a surge of n Murk from (ox, oz) at a given light (no random draws)
+  announceAt(G, tgt, ox, oz, n) {
+    const dx = tgt.x - ox, dz = tgt.z - oz, len = Math.hypot(dx, dz) || 1;
+    this.cur = { phase: 'warn', t: 0, warn: this.warnTime(G), ox, oz, dx: dx / len, dz: dz / len, len: Math.max(0, len - 7), front: 0, alpha: 0,
+      target: tgt, foes: [], n };
+    this.flickT = 0.4;
+    this.nextT = 1e9;
+    G.audio.surgeWarn && G.audio.surgeWarn();
+    G.ui.toast('A surge is coming!', 'bad');
+    G.stats.surges = (G.stats.surges || 0) + 1;
+  }
+
   release(G, s) {
     s.phase = 'roll'; s.t = DATA.surge.warn;
     const N = this.night, nav = G.world.nav;

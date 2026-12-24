@@ -9,6 +9,7 @@ import { BLAZING } from '../rules/light.js';
 import { tlv, snuffSlow } from '../rules/cards.js';
 import { flag } from '../core/flags.js';
 import { createEnemyModel, enemyState, F } from './models/enemyModels.js';
+import { drawAiDebug } from './aiDebug.js';
 
 const BODY = [0.07, 0.11, 0.12];
 const GLOW = { wisp: 0x8ff7e4, gloam: 0xffb347, snuffer: 0x9be9ff, lampEater: 0x7fffe0 };
@@ -92,6 +93,7 @@ export function drawEnemies(G, dt, pose = true) {
   }
   playCorpses(G, dt);
   if (!pose) return;
+  if (flag('aidebug')) drawAiDebug(G);   // v8.11: labels + steering lines over the Murk (#flags=aidebug)
   for (const e of G.enemies) {
     ensureEnemyMesh(G, e);
     if (MODEL.has(e)) {   // v9 models (flag newModels): the model plays tells, pins and its own death

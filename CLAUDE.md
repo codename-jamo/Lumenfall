@@ -50,6 +50,9 @@ Headless Chromium flags (in `tests/lib.js`): `--use-gl=angle --use-angle=swiftsh
   `core/changelog.js`, written for players. `npm test` fails if they disagree.
 - Deploy: `npm run deploy` (dry run: tests, cache-busting `?v=` stamps, headless boot check, gh-pages diff), then
   `npm run deploy -- --push` **only after the user OKs it**. Never hand-edit `gh-pages` or hand-write `?v=` stamps.
+- Every gh-pages deploy (main and PTR) is announced in the Discord `#announcements` channel by a GitHub Action, using the
+  newest changelog entry's title and notes, so write them for players. Source: `probe/tools/announce/` (README there);
+  installed on gh-pages under `.github/`, which the deploy script keeps.
 - Then update the claude.ai artifact copy (say "updated", not "published"). Pages can't be fetched from a cloud
   container, so the deploy script's boot check is the verification.
 

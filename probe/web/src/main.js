@@ -30,7 +30,9 @@ import { updateHud82, teamHTML } from './ui/hud82.js';
 
 import { updateBar, pickOffer, canPick } from './rules/bar.js';
 import { drawBar } from './view/barView.js';
-import { newRun, startNight, startStand, updateRun, draftChoices, takeCard, computeStats, computeAllStats, teamScales } from './rules/run.js';
+import { newRun, newFirstRound, startNight, startStand, updateRun, draftChoices, takeCard, computeStats, computeAllStats, teamScales } from './rules/run.js';
+import { markTutorialDone } from './rules/firstRound.js';
+import { updateFirstRoundUI } from './ui/firstRound.js';
 import { clampWalkable } from './rules/world.js';
 import { Net, cleanCode } from './net/net.js';
 import { installQA } from './qa.js';
@@ -40,7 +42,7 @@ import { updateStations, drawStations } from './rules/stations.js';
 
 import { drawEnemies } from './view/enemyView.js';
 import { createPost, POST } from './view/post.js';
-import { flag } from './core/flags.js';
+import { flag, FLAGS } from './core/flags.js';
 import { initMusic, updateMusic, setMusicVolume, setMusicMode, MUSIC_MODES, MUSIC_MODE_DEFAULT, musicIdle, gameMusicState } from './audio/music.js'; // MUSIC HOOK
 
 // ------------------------------------------------------------------ renderer / scene
@@ -171,6 +173,7 @@ G.spawnNear = (t, x, z) => spawnEnemy(G, t, x, z);
 G.startStand = () => { if (G.ctxP && G.players.length > 1) G.wantStand = true; else startStand(G); };
 G.onSnuffed = (P = G.player) => {
   if (G.coop) { downPlayer(P); return; }
+  if (G.fr) { P.oil = Math.max(P.oil, 10); return; }   // the First Round tutorial can't snuff you (its oil floor)
   if (!P.alive || !['walk', 'stand', 'boss', 'bossIntro'].includes(G.phase)) return;
   G.stats.downs = (G.stats.downs || 0) + 1;
   P.alive = false; P.oil = 0; P.glowR = 0; P.litR = 0; P.beamOn = false;
@@ -203,7 +206,7 @@ G.onEnd = (won) => {
 
 // ------------------------------------------------------------------ simulation
 const STEP = 1 / 60;
-const PLAYING = ['walk', 'stand', 'boss', 'bossIntro', 'dawnT', 'snuffed'];
+const PLAYING = ['walk', 'stand', 'boss', 'bossIntro', 'dawnT', 'snuffed', 'frDone'];
 // ---- co-op context: while the host simulates one player, G.player / G.beam / G.stats0 / G.cards / G.unlockedLamps are that
 // player's, and (for a remote client) G.ui and G.audio are sinks that send that player's captions, toasts and sounds to them.
 const realUI = G.ui;
@@ -459,6 +462,7 @@ function frame(now) {
   else if (G.netRole === 'client') { net.tickClient(dt); if (G.world) net.clientFrame(dt); }
   syncVisuals(dt);
   G.ui.update(dt || 0.016);
+  updateFirstRoundUI(G);
   updateHud82(G, dt);
   updateCoopHud();
   realAudio.update(G);
@@ -489,7 +493,7 @@ function enterPlay(fromClick) {
 }
 function parseHash() {
   const h = decodeURIComponent(location.hash || '').replace(/^#/, '');
-  const out = { tutorial: /tutorial/.test(h), test: /(^|[-_&,])test($|[-_&,])/.test(h) || h.startsWith('test') };
+  const out = { tutorial: /tutorial/.test(h), firstRound: /firstround/i.test(h), test: /(^|[-_&,])test($|[-_&,])/.test(h) || h.startsWith('test') };
   const m = h.match(/seed[-=_]?(\d+)/);
   if (m) out.seed = Number(m[1]);
   return out;
@@ -508,6 +512,37 @@ function startRun(seed) {
   G.phaseT = 0;
   enterPlay(true);
 }
+// v8.10 FIRST ROUND (flag firstRound): the scripted tutorial street. then = where its end leads by default:
+// 'run' (it auto-started from Play solo: night 1 next, on the seed the player chose) or 'title' (the Tutorial button).
+function startFirstRound(then = 'title', seed = null) {
+  G.audio.init();
+  G.paused = false; G.bossDeadT = 0; G.coop = false;
+  G.frSeed = seed;
+  newFirstRound(G, then);
+  G.phaseT = 0;
+  enterPlay(true);
+}
+// leave the tutorial: skip (any time) or the continue screen. 'run': night 1 of a fresh run; 'title': the title.
+function leaveFirstRound(to) {
+  if (G.fr) markTutorialDone(G);
+  const seed = G.frSeed || parseInt(seedInput.value, 10) || randomSeed();
+  G.fr = null; G.ui.sticky = null;
+  if (to === 'run') startRun(seed);
+  else leaveToTitle();
+}
+G.onFirstRoundEnd = () => {
+  G.input.enabled = false; G.input.exitLock(); G.input.clear();
+  $('fr-go').textContent = G.fr && G.fr.then === 'run' ? 'Start night 1' : 'Play solo';
+  G.ui.screen('frdone');
+};
+document.getElementById('fr-go').addEventListener('click', () => leaveFirstRound('run'));
+document.getElementById('fr-title').addEventListener('click', () => leaveFirstRound('title'));
+document.getElementById('fr-again').addEventListener('click', () => { if (G.fr) markTutorialDone(G); startFirstRound(G.fr ? G.fr.then : 'title', G.frSeed); });
+document.getElementById('skip-tut').addEventListener('click', () => leaveFirstRound(G.fr && G.fr.then === 'run' ? 'run' : 'title'));
+document.getElementById('frskip').addEventListener('click', () => leaveFirstRound(G.fr && G.fr.then === 'run' ? 'run' : 'title'));
+document.getElementById('play-tut').addEventListener('click', () => startFirstRound('title', null));
+document.getElementById('play-tut').classList.toggle('hidden', !flag('firstRound'));
+{ const rt = document.getElementById('replay-tut'); if (rt && flag('firstRound')) rt.classList.add('hidden'); }
 // ---- v8.2 class pick: solo on the title (remembered), co-op in the lobby (one lamplighter per class)
 const CLS_KEY = 'lamplighters.class';
 function rememberedClass() { try { const c = localStorage.getItem(CLS_KEY); return DATA.classes[c] ? c : null; } catch (e) { return null; } }
@@ -537,6 +572,8 @@ document.getElementById('cp-coop').addEventListener('click', (e) => {
 document.getElementById('start').addEventListener('click', () => {
   const s = parseInt(seedInput.value, 10) || randomSeed();
   if (G.input.isTouch) { try { document.documentElement.requestFullscreen && document.documentElement.requestFullscreen().catch(() => {}); } catch (e) { /* ignore */ } }
+  // v8.10 (flag firstRound): a first-time player plays the First Round tutorial first, then night 1 on this seed
+  if (flag('firstRound') && !G.ui.hintShown.has('tutorialDone')) { startFirstRound('run', s); return; }
   startRun(s);
 });
 document.getElementById('again').addEventListener('click', () => startRun(randomSeed()));
@@ -613,9 +650,10 @@ function pause() {
   if (!['walk', 'stand', 'boss', 'bossIntro', 'dawnT'].includes(G.phase)) return;
   G.paused = !G.coop; G.input.enabled = false; G.input.clear();
   G.input.exitLock();
-  document.getElementById('restart').classList.toggle('hidden', G.netRole === 'client');
+  document.getElementById('restart').classList.toggle('hidden', G.netRole === 'client' || !!G.fr);
+  document.getElementById('skip-tut').classList.toggle('hidden', !G.fr);
   document.getElementById('leave-confirm').classList.add('hidden');
-  document.getElementById('pause').querySelector('h2').textContent = G.coop ? 'MENU' : 'PAUSED';
+  document.getElementById('pause').querySelector('h2').textContent = G.coop ? 'MENU' : G.fr ? 'TUTORIAL PAUSED' : 'PAUSED';
   document.getElementById('pause-note').textContent = G.coop ? 'Co-op: the night keeps going while this menu is open. Resume quickly!' : G.input.isTouch ? '' : G.input.noLock
     ? 'Mouse capture was refused: move the mouse to look, hold the cursor at a screen edge or use the left/right arrows to turn. Click the game to try capturing again.'
     : 'Left/right arrows also turn.';
@@ -975,11 +1013,20 @@ function updateCoopHud() {
 }
 
 // ------------------------------------------------------------------ QA hooks
-function renderNow(dt = 0.016) { if (G.qaNoRender) return; syncVisuals(dt); G.ui.update(dt); render(); }
-installQA({ G, STEP, afterPick, leaveToTitle, chooseCoopClass, coopStart, enterPlay, markPicked, net, pause, pickCard, realAudio, renderCoop, renderNow, renderer, setMusicVol, setVolume, showCoop, simStep, startRun, getPixelRatio: () => pixelRatio });
+function renderNow(dt = 0.016) { if (G.qaNoRender) return; syncVisuals(dt); G.ui.update(dt); updateFirstRoundUI(G); render(); }
+installQA({ G, STEP, afterPick, leaveToTitle, startFirstRound, leaveFirstRound, chooseCoopClass, coopStart, enterPlay, markPicked, net, pause, pickCard, realAudio, renderCoop, renderNow, renderer, setMusicVol, setVolume, showCoop, simStep, startRun, getPixelRatio: () => pixelRatio });
 
 // ------------------------------------------------------------------ boot
-if (hashOpts.test) {
+if (hashOpts.test && hashOpts.firstRound) {
+  // #test-firstround: QA mode, straight into the First Round tutorial (switches the flag on)
+  FLAGS.firstRound = true;
+  G.testMode = true;
+  G.ui.resetHints();
+  document.getElementById('play-tut').classList.remove('hidden');
+  newFirstRound(G, 'title');
+  G.ui.screen(null);
+  G.input.enabled = true;
+} else if (hashOpts.test) {
   G.testMode = true;
   G.tutorialInTest = hashOpts.tutorial;
   G.ui.resetHints();

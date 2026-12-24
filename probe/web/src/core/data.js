@@ -8,7 +8,7 @@
 // =====================================================================================
 
 // Shown on the title screen, in the pause screen and in feedback reports. Bump on every deploy.
-export const VERSION = 'v8.9.4-ptr.7';
+export const VERSION = 'v8.11';
 // PTR (public test realm): a separate build at /ptr/ for testing the grounded-realism look. Own saves (index.html
 // prefixes storage keys), own co-op rooms (idPrefix), feedback labelled 'ptr'. The live game is CHANNEL 'live'.
 export const CHANNEL = 'ptr';
@@ -220,12 +220,17 @@ export const DATA = {
   // hang just outside your light ring (mostly glowing eyes), creep in as your ring shrinks, scatter when beamed, and some
   // commit to an attack after a while. Real enemies: they can be burned, and they count toward the Murk cap.
   watchers: {
-    share: 0.5,                   // chance a roaming Wisp/Gloam spawned while you are in the dark becomes a watcher
+    share: 0.5,                   // chance a roaming Wisp spawned while you are in the dark becomes a watcher (v8.11: Wisps only; Gloams always hunt)
     max: 3,                       // watchers at once
     gap: [3.2, 1.0],              // m outside your ring at full oil .. at empty oil
     commit: [11, 24],             // s of watching before it attacks (x(0.35 + 0.65 x oil share): sooner when you're low)
     scatterTime: 2.2,             // s it flees after being beamed
     speed: 0.7,                   // x its normal speed while watching
+    // v8.11 watchers never freeze: they prowl a loop of `orbit` m just beyond your ring at speed x prowl, move along the
+    // edge to the nearest dark spot when theirs is lit, and commit after noSpotCommit s with nowhere dark to stand
+    orbit: 1.3, prowl: 0.6, noSpotCommit: 1.2,
+    lightPatience: 0.85,          // patience counts at this rate while you stand in your chain's light (v8: 0.3)
+    maxWait: 22,                  // s: a watcher never waits longer than this (scatters included) before it attacks
     cueEvery: 9,                  // s at least between spooky sound cues (eyes taking position, skitters)
   },
   // AMBIENCE (v8): skitters and breathing from Murk you can't see (in the dark, within range), panned; rate-limited
@@ -239,7 +244,9 @@ export const DATA = {
     gloam:   { hp: 100, speed: 2.2, radius: 0.7, attackDamage: 15, attackRange: 1.9, windup: 0.6,
                attackCooldown: 1.6, regenDark: 4, mass: 2.5, aggro: 18,
                // the swipe hits a wedge in front of it (shown as a dashed arc during the wind-up); step out to dodge
-               attackReach: 2.6, attackArcDeg: 110 },
+               attackReach: 2.6, attackArcDeg: 110,
+               // v8.11 between swings it sidesteps around you at this x speed, at this x attackRange from you
+               shuffleSpeed: 0.5, shuffleKeep: 0.8 },
     snuffer: { hp: 34, speed: 2.8, radius: 0.45, snuffTimeLamp: 3.0, snuffTimeHouse: 4.0, seekRange: 60, keepTarget: 1.5,
                regenDark: 2, mass: 1.0 },
     // v8.9 hpPerExtraPlayer: co-op boss health x (1 + this x (players - 1)) INSTEAD of coop.hpPerExtraPlayer (solo x1)

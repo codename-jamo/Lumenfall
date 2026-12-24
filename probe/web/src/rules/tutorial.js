@@ -3,6 +3,7 @@
 import { DATA } from '../core/data.js';
 import { CARD, abilitySlots } from './cards.js';
 import { relightCost } from './player.js';
+import { flag } from '../core/flags.js';
 
 const touch = (G) => G.input.isTouch;
 const key = (G, desk, tch) => (touch(G) ? tch : desk);
@@ -51,6 +52,7 @@ const TUT_COVERS = ['move', 'relight', 'beam', 'plant', 'blazing', 'house', 'bea
 export function startTutorial(G) {
   G.tut = null;
   if (G.night !== 0 || G.coop) return; // co-op never plays the taught street
+  if (G.fr || flag('firstRound')) return; // v8.10: the First Round tutorial replaces it (flag firstRound)
   const want = G.testMode ? G.tutorialInTest : !G.ui.hintShown.has('tutorialDone');
   if (!want) return;
   G.tut = { i: 0, stepT: 0, t: 0, pressure: false, foeT: 0, surgeOk: false, surgeDone: false, cur: 'leave' };

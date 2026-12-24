@@ -16,10 +16,11 @@ import { relightCost, relightCostFor } from './rules/player.js';
 import { computeAllStats, depthOf, setPlayerClass, startNight, startStand, updateRun } from './rules/run.js';
 import { stationInfo } from './rules/stations.js';
 import { endTutorial } from './rules/tutorial.js';
+import { firstRoundInfo } from './rules/firstRound.js';
 import { feedbackUrl, runStats } from './ui/guide.js';
 
 export function installQA(ctx) {
-  const { G, STEP, afterPick, leaveToTitle, chooseCoopClass, coopStart, enterPlay, markPicked, net, pause, pickCard, realAudio, renderCoop, renderNow, renderer, setMusicVol, setVolume, showCoop, simStep, startRun, getPixelRatio } = ctx;
+  const { G, STEP, afterPick, leaveToTitle, startFirstRound, leaveFirstRound, chooseCoopClass, coopStart, enterPlay, markPicked, net, pause, pickCard, realAudio, renderCoop, renderNow, renderer, setMusicVol, setVolume, showCoop, simStep, startRun, getPixelRatio } = ctx;
   window.__game = {
     get state() {
       const P = G.player, W = G.world, ch = G.chain;
@@ -116,6 +117,15 @@ export function installQA(ctx) {
     tutorial(on = true) { G.tutorialInTest = !!on; G.ui.hintShown.delete('tutorialDone'); startNight(G, 0); enterPlay(false); renderNow(); return this.tutorialState(); },
     tutorialState() { return G.tut ? { step: G.tut.i, id: G.tut.cur, pressure: G.tut.pressure, hint: G.ui.sticky, t: G.tut.t } : null; },
     endTutorial() { endTutorial(G); },
+    // ---- v8.10 the First Round tutorial (flag firstRound; #test-firstround starts in it)
+    // firstRound(): where it is: { beat 1-11, id, step, caption, mark (the target), cutSeen, loopHeld, log, lamps A-K, ... }
+    firstRound() { return firstRoundInfo(G); },
+    startFirstRound(then = 'title') { startFirstRound(then); G.input.exitLock(); return firstRoundInfo(G); },
+    skipFirstRound() { leaveFirstRound(G.fr && G.fr.then === 'run' ? 'run' : 'title'); return { phase: G.phase, fr: !!G.fr, title: !document.getElementById('title').classList.contains('hidden') }; },
+    // the continue screen ("You're ready"); press its buttons: 'run' | 'title' | 'again'
+    frScreen() { return !document.getElementById('frdone').classList.contains('hidden'); },
+    frPress(b = 'run') { document.getElementById(b === 'run' ? 'fr-go' : b === 'title' ? 'fr-title' : 'fr-again').click(); return { phase: G.phase, fr: !!G.fr }; },
+    frCaption() { const h = document.getElementById('hint'); return { text: h.textContent, shown: Number(h.style.opacity) > 0 }; },
     hintText() { return document.getElementById('hint').style.opacity > 0 ? document.getElementById('hint').textContent : ''; },
     feedbackUrl: () => feedbackUrl(G), runStats: () => runStats(G),
     pause() { pause(); return G.paused; },

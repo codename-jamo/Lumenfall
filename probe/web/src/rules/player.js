@@ -48,6 +48,7 @@ function interactCandidates(G) {
   const P = G.player, W = G.world, out = [];
   const R = DATA.player.interactRange;
   for (const l of W.streetLamps) {
+    if (l.locked) continue;   // the First Round tutorial: not this lamp's beat yet
     if (l.lit) {
       // a dim-only lamp (relit from embers): a quick, cheap tap restores its full light
       if (!l.dimOnly) continue;

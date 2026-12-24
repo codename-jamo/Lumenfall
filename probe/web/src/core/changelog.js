@@ -5,6 +5,45 @@ import { DATA } from './data.js';
 const TK = DATA.classes.tinkerer.name;   // the 4th class's name lives in one place (data.js)
 export const CHANGELOG = [
   {
+    v: 'v8.11', date: '2026-12-23', title: 'The Murk moves better',
+    notes: [
+      'Gloams no longer stand around in the dark waiting: every Gloam comes for you. Only Wisps hang back as glowing eyes at the edge of your light.',
+      'Those watching Wisps never freeze any more: they prowl the edge of your light, slip round to a dark spot when yours is lit, and attack within about 20 seconds (sooner when your oil is low).',
+      'Smoother movement for all the Murk: they cut corners in one line instead of zig-zagging, slide past each other instead of jamming in doorways, and set off as soon as they rise.',
+      'Between swings a Gloam now shuffles restlessly around you instead of standing still or shoving into you. Its wind-up and the time you have to step out of the swipe are unchanged.',
+    ],
+  },
+  {
+    v: 'v8.10.2', date: '2026-12-23', title: 'First Round for everyone',
+    notes: [
+      'The new tutorial, First Round, is now on for everyone: a short scripted street that shows you the game one step at a time. New players get it the first time they press Play.',
+      'Already played? Press TUTORIAL on the title screen to try it. You can skip it any time with Esc.',
+    ],
+  },
+  {
+    v: 'v8.10.1', date: '2026-12-23', title: 'Level up',
+    notes: [
+      'Filling the ember bar is now a proper LEVEL UP: a big gold callout tells you which level you reached and to pick a card, which lasts the whole run (or to step into the light first if you are in the dark).',
+      'The card hand explains itself: a line under the cards shows your level and the cards you hold, how the ◆ pips work (take a card again to upgrade it) and that the lines under each card show the stat now and after.',
+      'Hints no longer cover the card hand: while it is up they move to the right of the screen.',
+    ],
+  },
+  {
+    v: 'v8.10', date: '2026-12-23', title: 'First Round',
+    notes: [
+      'Preview: a new hands-on tutorial. First Round is a short street of its own, about five minutes, that shows you one thing at a time: walk out into the dark, relight lamps, burn a Wisp, plant a lamp across a gap, watch a Snuffer cut your chain and mend it, close a loop, save a house, take a card, refill your oil, see off a small surge and hold the beacon. You cannot die in it.',
+      'It plays by itself the first time you press Play, you can skip it at any time (Skip, or Esc and then Skip tutorial), and the new Tutorial button on the title screen plays it again.',
+      'It is still a preview: add #flags=firstRound to the game\'s address to try it. Without that, nothing changes.',
+    ],
+  },
+  {
+    v: 'v8.9.5', date: '2026-12-23', title: 'Hear it coming',
+    notes: [
+      'The low-oil heartbeat was too deep for most speakers and headsets. It now has an audible beat on top that quickens as your oil runs out, and under 10 oil your lantern starts to gutter while the music and ambience dip so you can hear it.',
+      'Getting hit and getting a kill no longer sound alike. A hit is a sharp slap with a hissed breath and chinking lantern glass. Every kill now ends on a short bright ping.',
+    ],
+  },
+  {
     v: 'v8.9.4-ptr.7', date: '2026-12-21', title: 'The Keeper\'s lantern',
     notes: [
       'The Keeper holds a new lantern: a grimy copper oil tank with filler caps, a flask emblem and the heat gauge facing you, a clear bulb globe in a bowed brass cage, and a layered vented cap of dark, oily brass.',

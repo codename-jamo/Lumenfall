@@ -17,7 +17,7 @@ function build(G) {
   const hud = $('hud');
   const add = (html) => { const d = document.createElement('div'); d.innerHTML = html; const el = d.firstElementChild; hud.appendChild(el); return el; };
   add('<div id="emberbar" class="hidden"><div class="eb-l caps">Embers</div><div class="eb-bar"><div class="eb-fill"></div></div><div class="eb-n"></div></div>');
-  add('<div id="tray" class="hidden"><div class="tr-h caps"></div><div class="tr-cards"></div></div>');
+  add('<div id="tray" class="hidden"><div class="tr-h caps"></div><div class="tr-cards"></div><div class="tr-f"></div></div>');
   add('<div id="abil" class="hidden"><div class="ab" data-s="0"><div class="ic"></div><svg viewBox="0 0 40 40"><circle class="cdr" cx="20" cy="20" r="17"/></svg><div class="k">Q</div><div class="cdn"></div><div class="nm"></div></div>' +
     '<div class="ab" data-s="1"><div class="ic"></div><svg viewBox="0 0 40 40"><circle class="cdr" cx="20" cy="20" r="17"/></svg><div class="k">F</div><div class="cdn"></div><div class="nm"></div></div></div>');
   add('<div id="plantlbl" class="hidden caps">Blocked by a building \u00B7 won\u2019t link</div>');
@@ -55,6 +55,12 @@ export function updateHud82(G, dt) {
     if (lastPicks !== null && G.barPicks > lastPicks && playing && G.ui) {
       const gl = document.getElementById('cardglow') || (() => { const d = document.createElement('div'); d.id = 'cardglow'; document.body.appendChild(d); return d; })();
       gl.classList.remove('on'); void gl.offsetWidth; gl.classList.add('on');
+      // v8.10.1: a LEVEL UP callout above the hand: which level, and what it gives you
+      const lu = document.getElementById('levelup') || (() => { const d = document.createElement('div'); d.id = 'levelup';
+        d.innerHTML = '<div class="lu-t">LEVEL UP</div><div class="lu-s"></div><div class="lu-n">Cards make you, or your whole team, stronger for the rest of the run.</div>'; document.body.appendChild(d); return d; })();
+      const touch = G.input && G.input.isTouch, inL = (P.connLevel || 0) >= 1;
+      lu.querySelector('.lu-s').textContent = `Level ${(G.barPicks || 0) + 1} · ` + (inL ? `${touch ? 'tap' : 'pick'} a card: it lasts the whole run` : 'step into the light to pick a card');
+      lu.classList.remove('on'); void lu.offsetWidth; lu.classList.add('on');
       if (!((P.connLevel || 0) >= 1)) G.ui.toast('Cards ready: step into the light to choose', 'good');
     }
     lastPicks = G.barPicks ?? null;
@@ -97,6 +103,11 @@ export function updateHud82(G, dt) {
         const c = CARD[id]; if (!c) return '';
         return `<div class="mcard card${c.rare ? ' rare' : ''}" data-i="${i}" data-card="${id}"><div class="num">${i + 1}</div>${cardHTML(G, c, P, !big)}</div>`;
       }).join('');
+      // v8.10.1 footer: your level, what you hold, and how to read the cards (pips, tags, stat lines)
+      const held = [...new Set(P.cards)].filter((id) => CARD[id]).map((id) => `${CARD[id].name}${['', '', ' II', ' III'][lv(P, id)] || ''}`);
+      $('tray').querySelector('.tr-f').innerHTML =
+        `<b>Level ${(G.barPicks || 0) + 1}</b> · your cards: ${held.length ? held.join(', ') : 'none yet'}<br>` +
+        `◆◇◇ card level: take it again to upgrade (max ◆◆◆) · lines under a card: stat now → after`;
     }
   }
   // ---- abilities
