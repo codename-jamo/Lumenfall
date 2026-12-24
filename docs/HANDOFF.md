@@ -6,6 +6,16 @@ Read this after `CLAUDE.md` when starting a new session. Update it when you stop
 - **Live**: https://codename-jamo.github.io/Lumenfall/ (gh-pages; check `core/data.js` VERSION on `lamplighters` for what is built). The model gallery preview is at `/models/gallery.html` there.
 - Working branch is `lamplighters`. `main` is the dormant Unity project.
 
+## v8.12: live (2026-12-24): recorded sounds preview (`#flags=sfx`, off by default)
+- All 373 recordings from the godot branch (`godot/audio/override/`, ChatGPT-made, see `art/audio/README.md` there)
+  converted to MP3 in `probe/web/sfx/` (5.2 MB) by `probe/tools/sfx/convert.mjs`; played by `audio/samples.js`, synth is
+  the fallback for anything not loaded. Footsteps, per-creature voices and presence loops are new to the web.
+- `probe/web/sfx/.gitattributes` turns off the repo-wide `*.mp3` LFS rule. Keep it, or Pages ships LFS pointers.
+- Heartbeat: v8.9.5 synth knock layer kept on top of the recorded lub-dub (one take was 10 dB weaker above 150 Hz).
+- Before making `sfx` the default: user listening pass; pour (-9 dB) and whistle (-4 dB) are quieter than synth; Murk
+  voices x2 as in Godot; decoded memory ~140 MB (lazy decode or mono beds for phones); Firefox/Safari untested;
+  telegraphs and the big growl are still non-positional. Tests: `tests/sfx.js` (npm test), `tests/sfxcoop.js` (test:coop).
+
 ## v8.11: live (2026-12-24): Murk AI ("The Murk moves better")
 - Gloams always hunt; watching is Wisp-only. Watchers pace the dark edge (`darkSpot`), never freeze, attack after at most
   `DATA.watchers.maxWait` 22 s or 1.2 s with no dark spot. Murk walk during the last 40% of their rise; separation
