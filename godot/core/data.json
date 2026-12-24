@@ -1,5 +1,5 @@
 {
- "VERSION": "v8.9.4-ptr.7",
+ "VERSION": "v8.11",
  "CHANNEL": "ptr",
  "DATA": {
   "light": {
@@ -258,6 +258,11 @@
    ],
    "scatterTime": 2.2,
    "speed": 0.7,
+   "orbit": 1.3,
+   "prowl": 0.6,
+   "noSpotCommit": 1.2,
+   "lightPatience": 0.85,
+   "maxWait": 22,
    "cueEvery": 9
   },
   "ambience": {
@@ -297,7 +302,9 @@
     "mass": 2.5,
     "aggro": 18,
     "attackReach": 2.6,
-    "attackArcDeg": 110
+    "attackArcDeg": 110,
+    "shuffleSpeed": 0.5,
+    "shuffleKeep": 0.8
    },
    "snuffer": {
     "hp": 34,

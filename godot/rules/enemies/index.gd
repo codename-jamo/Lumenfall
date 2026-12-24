@@ -222,50 +222,99 @@ static func _in_connected_light(G: Dictionary, x: float, z: float) -> bool:
 	return false
 
 
-# behaviour while watching / scattering: sets the steering target. Returns {tx, tz, speed, want} or null.
+# v8.11 the nearest dark, walkable spot on the ring of radius R around P, searching out from bearing ang (15 degree
+# steps both ways, then a ring further out). A spot counts when its orbit centre (R + orbit) is dark too.
+# Returns {a, R} or null when your chain's light covers the whole ring.
+static func _dark_spot(G: Dictionary, P: Dictionary, ang: float, R: float, orbit: float) -> Variant:
+	for rr in [R, R + 2.5]:
+		for k in range(0, 13):
+			for sg in ([1, -1] if k else [1]):
+				var a: float = ang + sg * k * 0.2618
+				var sx := sin(a)
+				var cz := cos(a)
+				var x: float = P.x + sx * rr
+				var z: float = P.z + cz * rr
+				var ox: float = P.x + sx * (rr + orbit)
+				var oz: float = P.z + cz * (rr + orbit)
+				if not World.walkable_at(G.world, ox, oz, 0.4) or _in_connected_light(G, x, z) or _in_connected_light(G, ox, oz): continue
+				return {a = a, R = rr}
+	return null
+
+
+# behaviour while watching / scattering: sets the steering target. Returns {tx, tz, speed, want}, or null when it
+# commits to an attack (it is an ordinary hunter from then on).
+# v8.11 WATCHERS NEVER FREEZE: they prowl a slow loop in the dark just outside your ring, move along the edge to the
+# nearest dark spot when their own spot is lit, commit when your light leaves them nowhere to stand, and never wait
+# longer than watchers.maxWait.
 static func _watch_step(G: Dictionary, e: Dictionary, P: Dictionary, dt: float, dpx: float, dpz: float, dP: float) -> Variant:
 	var DATA: Dictionary = GameData.DATA
 	var Wt: Dictionary = DATA.watchers
 	var D: Dictionary = e.D
 	var st: Dictionary = JS.or_(P.get("stats0"), G.stats0)
 	var oilF := maxf(0, minf(1, P.oil / st.maxOil))
+	e.watchAll = JS.num(e, "watchAll") + dt
 	if e.beamed and e.state == "watch":
 		e.state = "scatter"; e.scatterEnd = e.t + Wt.scatterTime
 		# a scattered watcher comes back sooner, and nearer to its attack
 		e.commitAt = minf(e.commitAt, e.watchT + 3 + 5 * e.seed)
 		G.audio.playAt("watcherScatter", e.x, e.z, e.x, e.z)
+	if e.state == "scatter" and e.t > e.scatterEnd: e.state = "watch"
 	if e.state == "scatter":
-		if e.t > e.scatterEnd: e.state = "watch"
-		return {tx = e.x + dpx * -2, tz = e.z + dpz * -2, speed = D.speed * 1.15, want = true}
-	e.watchT += dt * (1.0 if JS.flag(P, "inMurk") else 0.3)
-	if not JS.flag(P, "alive") or e.watchT > e.commitAt * (0.35 + 0.65 * oilF):
+		# v8.11: flee to a walkable dark spot a few metres further out
+		if not _gt(e, "fleeT", e.t):
+			e.fleeT = e.t + 0.5
+			var sp = _dark_spot(G, P, atan2(-dpx, -dpz), maxf(dP, 4) + 5, 0)
+			var dd: float = dP if dP != 0 else 1.0
+			e.fleeX = P.x + sin(sp.a) * sp.R if sp != null else e.x - dpx / dd * 4
+			e.fleeZ = P.z + cos(sp.a) * sp.R if sp != null else e.z - dpz / dd * 4
+		if GMath.hypot(e.fleeX - e.x, e.fleeZ - e.z) > 0.8: return {tx = e.fleeX, tz = e.fleeZ, speed = D.speed * 1.15, want = true}
+		e.state = "watch"   # got there: back to prowling
+	e.watchT += dt * (1.0 if JS.flag(P, "inMurk") else Wt.lightPatience)
+	if not JS.flag(P, "alive") or e.watchT > e.commitAt * (0.35 + 0.65 * oilF) or e.watchAll > Wt.maxWait or JS.num(e, "noSpotT") > Wt.noSpotCommit:
 		e.state = "approach"
 		G.stats.watcherCommits = JS.num(G.stats, "watcherCommits") + 1
 		G.audio.playAt("watcherCommit", e.x, e.z, e.x, e.z)
 		return null
-	# hang just outside the ring, keeping roughly its bearing from you (it follows as you walk) with a slow drift
+	# its bearing from you follows it as you walk (slowly), so it keeps to its side of you
 	var gap: float = Wt.gap[0] + (Wt.gap[1] - Wt.gap[0]) * (1 - oilF)
 	var R := maxf(2.5, JS.num(P, "glowR") + gap)
+	var orb: float = Wt.orbit
 	var cur := atan2(e.x - P.x, e.z - P.z)
 	var da: float = cur - e.watchAng
 	da = atan2(sin(da), cos(da))
-	e.watchAng += da * minf(1, dt * 0.8) + dt * 0.22 * sin(e.t * 0.37 + e.seed * 9)
-	var tx: float = P.x + sin(e.watchAng) * R
-	var tz: float = P.z + cos(e.watchAng) * R
-	var want := true
-	if _in_connected_light(G, tx, tz):
-		# the spot is inside your chain's light: wait where it is if that is still dark, else back off
-		if _in_connected_light(G, e.x, e.z):
-			tx = e.x + (e.x - P.x); tz = e.z + (e.z - P.z)
-		else: want = false
-	var dT := GMath.hypot(tx - e.x, tz - e.z)
-	if dT < 0.5: want = false
-	if not e.posed and dT < 1.6 and dP < R + 3:
+	e.watchAng += da * minf(1, dt * 0.8)
+	# the nearest dark spot on the edge of your light (looked up a few times a second)
+	if not _gt(e, "spotT", G.time):
+		e.spotT = G.time + 0.3
+		var sp = _dark_spot(G, P, e.watchAng, R, orb)
+		if sp != null:
+			e.spotA = sp.a; e.spotR = sp.R; e.noSpot = false
+		else: e.noSpot = true
+	e.noSpotT = JS.num(e, "noSpotT") + dt if e.noSpot else 0.0
+	var a: float = JS.nn(e.get("spotA"), e.watchAng)
+	var rr: float = R if e.noSpot or e.get("spotR") == null else maxf(R, e.spotR)
+	# prowl: a slow loop around a point just beyond the ring, chasing a point a little ahead of itself on the loop
+	var cx: float = P.x + sin(a) * (rr + orb)
+	var cz: float = P.z + cos(a) * (rr + orb)
+	var dC := GMath.hypot(e.x - cx, e.z - cz)
+	if not JS.truthy(e.get("orbDir")): e.orbDir = 1.0 if e.seed < 0.5 else -1.0
+	var tx := cx
+	var tz := cz
+	var speed: float = D.speed * Wt.speed
+	if dC > orb + 2: speed *= 1.6   # on its way to the edge
+	else:
+		var q: float = atan2(e.x - cx, e.z - cz) + e.orbDir * 0.9
+		tx = cx + sin(q) * orb; tz = cz + cos(q) * orb
+		speed *= Wt.prowl
+		# the loop runs into a wall or your light: turn back (it paces along the edge instead)
+		if (not World.walkable_at(G.world, tx, tz, D.radius) or _in_connected_light(G, tx, tz)) and not _gt(e, "orbFlip", e.t):
+			e.orbDir = -e.orbDir; e.orbFlip = e.t + 1
+	if not e.posed and dC < orb + 1.5 and dP < rr + orb + 3:
 		e.posed = true
 		if dP < 16:
 			G.audio.playAt("watcherCue", e.x, e.z, e.x, e.z)
 			if not JS.truthy(G.get("tut")): G.ui.caption(DATA.hints.watcher, "cap:watcher")
-	return {tx = tx, tz = tz, speed = D.speed * Wt.speed * (1.6 if dT > 4 else 1.0), want = want}
+	return {tx = tx, tz = tz, speed = speed, want = true}
 
 
 # Who an enemy goes for: the nearest lamplighter still standing (co-op); solo: you.
@@ -453,32 +502,58 @@ static func update_enemies(G: Dictionary, dt: float):
 		if surging and e.type == "wisp": Wisp.wisp_surge_y(e)
 
 		# ---- move: straight at the target when the way is clear, else along the nav field (around the blocks)
-		if want and e.state != "retreat" and e.rise >= 1:
+		# v8.11: the clear-way test uses the Murk's own width against the real buildings, and along the field it aims at
+		# the furthest point it can walk to in a straight line (string-pulling)
+		e.navOn = false
+		if want and e.state != "retreat" and e.rise >= 0.6:
 			var nav: Dictionary = G.world.nav
 			var dT := GMath.hypot(tx - e.x, tz - e.z)
-			# (v8.8: or when the straight line looked clear on the 1 m grid but a building corner is stopping it: e.stallT)
-			if dT > 1.2 and (dT > 16 or JS.num(e, "stallT") > 0.3 or not Nav.clear_line(nav, e.x, e.z, tx, tz)):
+			var rw: float = D.radius * minf(e.scale, 1.2) * 0.85
+			# (v8.8: or when the straight line looked clear but a building corner is stopping it: e.stallT)
+			if dT > 1.2 and (dT > 16 or JS.num(e, "stallT") > 0.3 or not Nav.clear_line(nav, e.x, e.z, tx, tz) or (e.type != "lampEater" and not Nav.clear_path(G.world, e.x, e.z, tx, tz, rw))):
 				var nearP := GMath.hypot(tx - P.x, tz - P.z) < 4
 				var ax: float = P.x if nearP else tx
 				var az: float = P.z if nearP else tz
 				var field := Nav.field_to(nav, ax, az, G.time, 0.4 if nearP else 1.0)
-				var stp := Nav.step_along(nav, field, e.x, e.z)
+				var stp: Array = Nav.step_along(nav, field, e.x, e.z) if e.type == "lampEater" else Nav.look_ahead(G.world, nav, field, e.x, e.z, rw, 8)
 				tx = stp[0]; tz = stp[1]
+				e.navOn = true
 		var ddx: float = tx - e.x
 		var ddz: float = tz - e.z
 		var dl := GMath.hypot(ddx, ddz)
 		if dl == 0: dl = 1
 		ddx /= dl; ddz /= dl
-		# separation
+		# separation. v8.11: a neighbour in the way is slid round (sideways, on the side we are already heading) instead of
+		# pushed straight back, and one behind doesn't hold us up, so a pack flows through a doorway rather than jamming in it.
+		var sepX := 0.0
+		var sepZ := 0.0
 		for o in list:
 			if JS.same(o, e) or o.dead: continue
 			var sx: float = e.x - o.x
 			var sz: float = e.z - o.z
 			var s2 := sx * sx + sz * sz
 			var rr: float = (D.radius + o.D.radius) * 1.1
-			if s2 < rr * rr and s2 > 1e-6:
-				var s := sqrt(s2)
-				ddx += sx / s * 0.8; ddz += sz / s * 0.8
+			if s2 >= rr * rr or s2 < 1e-6: continue
+			var s := sqrt(s2)
+			var ax := sx / s
+			var az := sz / s
+			var over := 1 - s / rr
+			var ahead := -(ddx * ax + ddz * az)   # > 0: it is in front of us
+			if ahead > 0:
+				var txn := -az
+				var tzn := ax
+				var side := txn * ddx + tzn * ddz
+				if side < 0 or (absf(side) < 0.1 and e.id > o.id):
+					txn = -txn; tzn = -tzn
+				sepX += txn * ahead * 1.2 + ax * over * 0.6; sepZ += tzn * ahead * 1.2 + az * over * 0.6
+			else:
+				sepX += ax * (0.25 + over * 0.6); sepZ += az * (0.25 + over * 0.6)
+		if sepX != 0 or sepZ != 0:
+			ddx += sepX; ddz += sepZ
+			var l3 := GMath.hypot(ddx, ddz)
+			# never let the push-apart cancel the step (that was the dead stop behind a neighbour): keep moving at least sideways
+			if l3 > 1e-3:
+				ddx /= l3; ddz /= l3
 		# steer around round obstacles (the lighthouse / beacon) instead of pinning against them
 		for o in G.world.obstacles:
 			var rx: float = e.x - o.x
@@ -500,7 +575,10 @@ static func update_enemies(G: Dictionary, dt: float):
 			var l2 := GMath.hypot(ddx, ddz)
 			if l2 == 0: l2 = 1
 			ddx /= l2; ddz /= l2
-		if e.rise < 1: want = false
+		# (v8.11: it starts walking over the last part of its rise instead of standing up and only then setting off)
+		if e.rise < 0.6: want = false
+		elif e.rise < 1: speed *= e.rise
+		e.steerX = tx; e.steerZ = tz; e.wantMove = want   # (read by the aidebug view only)
 		if G.lamps.size() and _in_slow_bell(G, e): speed *= 0.5   # Bell Lamp III: Murk in its ring move at half speed
 		var sp: float = speed * slow * (DATA.enemies.gutterSlow if guttering else 1.0) if want else 0.0
 		var k := minf(1, dt * 6)

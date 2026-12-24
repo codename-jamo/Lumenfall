@@ -309,7 +309,7 @@ static func update_run(G: Dictionary, dt: float):
 					var n: int = G.rng.int_(pack[0], pack[1]) if JS.truthy(pack) else 1
 					# v8 WATCHERS: out on the Murk's ground, some Wisps/Gloams wait at the edge of your light before they attack
 					var Wt: Dictionary = DATA.watchers
-					var watch: float = maxf(0, Wt.max - Enemies.watcher_count(G)) if (type == "wisp" or type == "gloam") and JS.flag(P, "inMurk") and not JS.truthy(G.get("tut")) else 0.0
+					var watch: float = maxf(0, Wt.max - Enemies.watcher_count(G)) if type == "wisp" and JS.flag(P, "inMurk") and not JS.truthy(G.get("tut")) else 0.0
 					if JS.truthy(watch) and G.rng.next() >= Wt.share: watch = 0.0
 					for k in n:
 						var ex: float = spot[0] + (G.rng.range_(-1, 1) if k > 0 else 0.0)

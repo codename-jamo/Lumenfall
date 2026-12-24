@@ -65,6 +65,7 @@ static func _interact_candidates(G: Dictionary) -> Variant:
 	var out: Array = []
 	var R: float = DATA.player.interactRange
 	for l in W.streetLamps:
+		if JS.flag(l, "locked"): continue   # the First Round tutorial: not this lamp's beat yet
 		if JS.truthy(l.get("lit")):
 			# a dim-only lamp (relit from embers): a quick, cheap tap restores its full light
 			if not JS.flag(l, "dimOnly"): continue

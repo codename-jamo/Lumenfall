@@ -177,6 +177,53 @@ static func _line_walkable(nav: Dictionary, i0: int, j0: int, i1: int, j1: int) 
 	return true
 
 
+# v8.11 STRING-PULLING: follow the field downhill from (x, z) for up to max_cells cells and return the furthest of those
+# cells that a circle of radius r can walk to in a straight line (tested against the real buildings, not the 1 m grid).
+# Murk aim at that point, so they cut corners in one smooth line instead of stepping cell to cell. Falls back to
+# step_along when even the first cell isn't clear.
+static func look_ahead(world: Dictionary, nav: Dictionary, dist: PackedInt32Array, x: float, z: float, r := 0.45, max_cells := 8) -> Array:
+	var n: int = nav.n
+	var c := cell_of(nav, x, z)
+	if dist[c] == UNREACHED: return step_along(nav, dist, x, z)
+	var bx = null
+	var bz = null
+	for k in max_cells:
+		var cur := dist[c]
+		if cur == 0: break
+		var i := c % n
+		var j := c / n
+		var best := -1
+		var bd := cur
+		for dj in range(-1, 2):
+			for di in range(-1, 2):
+				if di == 0 and dj == 0: continue
+				var ii := i + di
+				var jj := j + dj
+				if ii < 0 or jj < 0 or ii >= n or jj >= n: continue
+				var q := jj * n + ii
+				var d := dist[q]
+				if d >= bd: continue
+				if di != 0 and dj != 0 and (not nav.walk[j * n + ii] or not nav.walk[jj * n + i]): continue   # no squeezing past a corner diagonally
+				bd = d; best = q
+		if best < 0: break
+		c = best
+		var cx := cell_x(nav, c)
+		var cz := cell_z(nav, c)
+		if not clear_path(world, x, z, cx, cz, r): break
+		bx = cx; bz = cz
+	return step_along(nav, dist, x, z) if bx == null else [bx, bz]
+
+
+# v8.11: a straight walk for a circle of radius r between two points, sampled every 0.4 m against the real buildings
+static func clear_path(world: Dictionary, x0: float, z0: float, x1: float, z1: float, r := 0.45) -> bool:
+	var L := GMath.hypot(x1 - x0, z1 - z0)
+	var steps := int(ceil(L / 0.4))
+	for s in range(1, steps + 1):
+		var t := float(s) / steps
+		if not World.walkable_at(world, x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, r): return false
+	return true
+
+
 ## Path distance in metres from a field at (x, z) (INF if unreachable)
 static func path_dist(nav: Dictionary, dist: PackedInt32Array, x: float, z: float) -> float:
 	var d := dist[nearest_walkable(nav, x, z)]

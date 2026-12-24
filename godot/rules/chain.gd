@@ -188,7 +188,7 @@ static func update_chain(G: Dictionary, dt: float, view := false) -> void:
 	# the Hearth burns lower each minute after hearth.lowStart (so waiting there never brings dawn)
 	var Hd: Dictionary = DATA.hearth
 	var t: float = G.nightStats.time
-	if not view: ch.hearthScale = maxf(Hd.minScale, 1 - Hd.shrinkPerMin * maxf(0, t - Hd.lowStart) / 60.0)
+	if not view: ch.hearthScale = 1.0 if JS.flag(W, "steadyHearth") else maxf(Hd.minScale, 1 - Hd.shrinkPerMin * maxf(0, t - Hd.lowStart) / 60.0)   # steadyHearth: the First Round
 	if ch.hearthScale < 1 and not JS.flag(ch, "lowNoted") and G.phase in ["walk", "stand"]:
 		ch.lowNoted = true
 		G.ui.caption(DATA.guide.captions.hearthLow, "cap:hearthLow")

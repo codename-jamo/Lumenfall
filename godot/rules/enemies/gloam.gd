@@ -12,6 +12,7 @@ static func update_gloam(G: Dictionary, e: Dictionary, sv: Dictionary):
 	var dP: float = sv.dP
 	var guttering: bool = sv.guttering
 	var bell = Enemies.find_bell(G, e) if dP > 3.5 else null
+	e.shuffling = false
 	if bell != null:
 		sv.tx = bell.x; sv.tz = bell.z
 		if GMath.hypot(bell.x - e.x, bell.z - e.z) < 1.5: sv.want = false
@@ -41,3 +42,12 @@ static func update_gloam(G: Dictionary, e: Dictionary, sv: Dictionary):
 	elif bell == null and not guttering and dP < D.attackRange and e.cd <= 0 and e.rise >= 1:
 		e.state = "windup"; e.windEnd = e.t + D.windup; e.windYaw = atan2(dpx, dpz); G.audio.playAt("growl", e.x, e.z)
 		G.audio.playAt("telegraph", e.x, e.z, "gloam", D.windup)   # Godot: from the creature (the web plays it centred)
+		e.shufN = JS.num(e, "shufN") + 1
+	elif bell == null and dP < D.attackRange + 0.4 and e.rise >= 1 and (e.cd > 0 or guttering):
+		# v8.11 between swings: a slow restless sidestep around you (one way per swing), keeping just inside its reach, rather
+		# than standing still or shoving into you. The next swing still starts only when its cooldown is over, from where it is.
+		var dir := 1.0 if int(JS.num(e, "shufN") + (0.0 if e.seed < 0.5 else 1.0)) % 2 else -1.0
+		var ang: float = atan2(e.x - P.x, e.z - P.z) + dir * 0.7
+		var keep: float = D.attackRange * D.shuffleKeep
+		sv.tx = P.x + sin(ang) * keep; sv.tz = P.z + cos(ang) * keep; sv.speed = D.speed * D.shuffleSpeed
+		e.shuffling = true
