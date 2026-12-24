@@ -6,6 +6,12 @@ Read this after `CLAUDE.md` when starting a new session. Update it when you stop
 - **Live**: https://codename-jamo.github.io/Lumenfall/ (gh-pages; check `core/data.js` VERSION on `lamplighters` for what is built). The model gallery preview is at `/models/gallery.html` there.
 - Working branch is `lamplighters`. `main` is the dormant Unity project.
 
+## Story text: on branch `story-text`, not merged or released (2026-12-23)
+- Lines from `docs/LORE.md`: title screen, one per night, key moments, win / lose. Text in `DATA.story` (core/data.js), shown by
+  `G.ui.story(id)` in its own slot under the night banner (`#story`), so it never queues with hints. Text only, no rules changed.
+- VERSION and the changelog are NOT bumped (v8.13 is in progress on agent/v813): add a changelog line when it ships.
+- Not done: the opening scene (feedback #26), which still needs its own design.
+
 ## v8.12.2: live (2026-12-24): recorded sounds ON by default (`#flags=-sfx` for synth); wind-up telegraphs and the
 Lamp-Eater's wind-up growl are positional (playAt, ref 14 m).
 

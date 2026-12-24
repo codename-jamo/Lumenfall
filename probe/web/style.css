@@ -16,6 +16,11 @@ canvas#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block;
 #banner .t { font-family: "Cinzel", Georgia, serif; font-size: 28px; letter-spacing: 0.2em; display: flex; align-items: center; gap: 16px; justify-content: center; color: var(--gold); text-shadow: 0 2px 6px #000; }
 #banner .t:before, #banner .t:after { content: ""; width: 70px; height: 1px; background: var(--gold); opacity: 0.7; }
 #banner .s { font-family: "Cinzel", Georgia, serif; font-size: 14px; color: var(--amber2); margin-top: 4px; text-shadow: 0 1px 4px #000; }
+/* story lines (docs/LORE.md): one line between the banner and the ember bar */
+#story { position: absolute; top: 75px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 540px); text-align: center; font-size: 16px; line-height: 18px; font-style: italic;
+  color: #f3e6c4; text-shadow: 0 1px 4px #000, 0 0 8px #000; opacity: 0; transition: opacity 0.8s; }
+@media (max-width: 1100px) { body:not(.touch) #story { font-size: 14px; } }
+#end-families .story { font-style: italic; }
 /* v8.9 minimap size: --mm on #hud. Large (default) 250 px, Small 170 px (pause menu setting, body.mm-small), M = big
    (#hud.mapbig). The houses line and the co-op team bars stack under the map, so the big map never covers them. */
 #hud { --mm: 250px; }
@@ -124,6 +129,7 @@ body.touch #houses small { font-size: 9px; }
 body.touch #banner { top: 10px; }
 body.touch #hint { bottom: auto; top: 200px; font-size: 15px; }
 body.touch #toasts { top: 290px; }
+body.touch #story { top: 172px; max-width: 86vw; font-size: 13px; line-height: 15px; }
 body.touch #standbar, body.touch #bossbar { top: 146px; }
 body.touch #banner .t { font-size: 18px; white-space: nowrap; letter-spacing: 0.14em; }
 body.touch #banner .t:before, body.touch #banner .t:after { width: 30px; }

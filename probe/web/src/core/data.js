@@ -623,6 +623,28 @@ export const DATA = {
     trapCold: 'That trap is COLD (grey): traps only work in connected Lit light. A Flare arms one out in the dark. Hold E on your own trap to pick it up.',
   },
 
+  // STORY LINES (docs/LORE.md): one short line under the night banner (G.ui.story(id)). They never teach a rule on their
+  // own: the plain instruction still comes through hint / caption / toast. `once` = shown once per player.
+  story: {
+    hold: 7,                      // s a line stays up
+    once: ['cut', 'saved', 'snuffer', 'taken'],
+    lines: {
+      night1: 'The Guild\u2019s first route. Every apprentice learned it blindfold, for a joke.',
+      night2: 'The stokers lived here. They hung blankets over the windows to sleep.',
+      night3: 'This is where they put it. Under the water, where nobody would look.',
+      firstLamp: 'That flame came from the Hearth. Keep it joined, and it will hold.',
+      cut: 'It has lost its way home. Join it up again, quickly.',
+      saved: 'They\u2019re awake. Write them in the Ledger.',
+      taken: 'They\u2019ll be at the beacon tonight. Not as themselves.',
+      snuffer: 'It knows which lamp to take. It used to light them.',
+      beacon: 'Hold it. The night has to go through you to leave.',
+      dawn: 'One night paid.',
+      boss: 'It learned to eat from the Engine.',
+      won: 'Three nights paid. The harbour can see the morning.',
+      lost: 'The Hearth still burns. Another crew goes out tomorrow.',
+    },
+  },
+
   // Onboarding words (src/guide.js). Plain language; numbers come from the stats above.
   guide: {
     tutorialMaxHold: 120,          // night 1: normal spawns wait for relight+beam+plant, or this many s

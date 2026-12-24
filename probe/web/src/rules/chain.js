@@ -163,7 +163,10 @@ export function updateChain(G, dt, view = false) {
     }
     if (o.connected) conn++; else cut++;
     if (was !== o.connected) ch.changed = G.time;
-    if (!o.connected && (nd.kind === 'street' || nd.kind === 'lamp') && (o.gutterT || 0) > 0.6) G.ui.caption(DATA.guide.captions.cutoff, 'cap:cutoff');
+    if (!o.connected && (nd.kind === 'street' || nd.kind === 'lamp') && (o.gutterT || 0) > 0.6) {
+      G.ui.caption(DATA.guide.captions.cutoff, 'cap:cutoff');
+      if (!ch.cutNoted && !G.fr) { ch.cutNoted = true; G.ui.story('cut'); }   // once a night at most: this runs on every chain update
+    }
     if (o.connected && nd.kind !== 'hearth' && nd.kind !== 'house' && (o.gutterT || 0) === 0 && !o.joined) {
       o.joined = true;
       if (nd.kind === 'street') G.ui.caption(DATA.guide.captions.connected, 'cap:connected');
