@@ -6,6 +6,16 @@ Read this after `CLAUDE.md` when starting a new session. Update it when you stop
 - **Live**: https://codename-jamo.github.io/Lumenfall/ (gh-pages; check `core/data.js` VERSION on `lamplighters` for what is built). The model gallery preview is at `/models/gallery.html` there.
 - Working branch is `lamplighters`. `main` is the dormant Unity project.
 
+## v8.14: live inside v8.15 (2026-12-24): First Round fixes (#24, #26), quicker oil by a lit lamp (#32)
+- Deployed by the PC session as part of v8.15 (streets), gh-pages 0f8072c. The Discord post only carried the v8.15
+  notes, so the v8.14 tutorial/oil notes were never announced. claude.ai copy updated to v8.15 (1798125289-39ec).
+- First Round: every step has a read time (1.2 s + 0.3 s/word, min 2.5 s); scripted Snuffers wait until lamp C is in
+  sight and pause while you look away (`e.hold`, tutorial only); hold-E captions; Wisp burn callout (`e.burnT`,
+  `e.killedBy`); two going-down steps; bigger edge arrow on the side edges. Tutorial ~181 s (was 118).
+- Oil: within `oilPostRadius` 2.5 m of a connected lit lamp the trickle is `oilTricklePost` 5/s (was 1.5), same cap
+  (half, 3/4 Blazing). Golden re-recorded for this.
+- Leftover: the v8.12.3 story line at the top overlaps the Embers bar label.
+
 ## v8.13: live (2026-12-24): harder co-op, tougher co-op boss, co-op spin fix, low-oil warning (#30-#33)
 - Spin (#33): a network-started night asked for pointer lock without a click; the refusal switched on edge-turning
   (`input.noLock`), so the client's view spun with the cursor near an edge. Now `requestLock(false)` just shows
