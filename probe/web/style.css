@@ -16,6 +16,11 @@ canvas#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block;
 #banner .t { font-family: "Cinzel", Georgia, serif; font-size: 28px; letter-spacing: 0.2em; display: flex; align-items: center; gap: 16px; justify-content: center; color: var(--gold); text-shadow: 0 2px 6px #000; }
 #banner .t:before, #banner .t:after { content: ""; width: 70px; height: 1px; background: var(--gold); opacity: 0.7; }
 #banner .s { font-family: "Cinzel", Georgia, serif; font-size: 14px; color: var(--amber2); margin-top: 4px; text-shadow: 0 1px 4px #000; }
+/* story lines (docs/LORE.md): one line between the banner and the ember bar */
+#story { position: absolute; top: 75px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 540px); text-align: center; font-size: 16px; line-height: 18px; font-style: italic;
+  color: #f3e6c4; text-shadow: 0 1px 4px #000, 0 0 8px #000; opacity: 0; transition: opacity 0.8s; }
+@media (max-width: 1100px) { body:not(.touch) #story { font-size: 14px; } }
+#end-families .story { font-style: italic; }
 /* v8.9 minimap size: --mm on #hud. Large (default) 250 px, Small 170 px (pause menu setting, body.mm-small), M = big
    (#hud.mapbig). The houses line and the co-op team bars stack under the map, so the big map never covers them. */
 #hud { --mm: 250px; }
@@ -48,6 +53,9 @@ body.mm-small #hud { --mm: 170px; }
 #debug { position: absolute; top: 14px; left: 14px; font: 12px/1.45 ui-monospace, Menlo, monospace; color: #cfe; background: rgba(0,0,0,0.55); padding: 8px 10px; border-radius: 4px; white-space: pre; }
 #vignette { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, rgba(0,0,0,0) 45%, rgba(10,60,60,0.55) 75%, rgba(0,10,12,0.95) 100%); }
 #lowoil { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, rgba(0,0,0,0) 35%, rgba(0,0,0,0.85) 100%); }
+/* v8.13 under 10 oil: an ember-red rim over the dark one (strength --crit), still clear in the middle */
+#lowoil::after { content: ''; position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, rgba(0,0,0,0) 48%, rgba(120,14,4,0.55) 80%, rgba(70,4,0,0.9) 100%); }
+#lowoil.crit::after { opacity: var(--crit, 0); }
 #flash { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: #fff6dc; mix-blend-mode: screen; }
 #surgemark { position: fixed; left: 0; top: 0; pointer-events: none; width: 0; height: 0; z-index: 3; }
 #surgemark .arr { position: absolute; left: -14px; top: -14px; width: 28px; height: 28px; text-align: center; font-size: 24px; line-height: 28px; color: #8ff7e4; text-shadow: 0 0 8px #2f6e66, 0 0 2px #000; }
@@ -57,6 +65,15 @@ body.mm-small #hud { --mm: 170px; }
 #surgewarn { position: fixed; inset: 0; pointer-events: none; opacity: 0;
   background: radial-gradient(ellipse at center, rgba(0,0,0,0) 40%, rgba(20,70,66,0.45) 70%, rgba(4,22,22,0.9) 100%); }
 #fade { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: #040a0c; transition: opacity 1.2s; }
+
+/* the opening scene (flag intro): letterbox, caption, fades */
+#intro { position: fixed; inset: 0; z-index: 20; cursor: default; user-select: none; }
+#intro > div { position: absolute; pointer-events: none; }
+#intro-fade { inset: 0; opacity: 0; }
+#intro .bar { left: 0; right: 0; top: 0; height: 11vh; background: #020506; } #intro .bar.b { top: auto; bottom: 0; height: 15vh; }
+#intro-cap { left: 50%; bottom: 7.5vh; transform: translate(-50%, 50%); width: max-content; max-width: 90vw; font-size: clamp(18px, 2.3vw, 32px); font-style: italic; color: #f6ecd2; text-align: center; text-shadow: 0 1px 6px #000; opacity: 0; }
+#intro-go { left: 50%; top: 5.5vh; transform: translate(-50%, -50%); font-size: 13px; color: var(--amber2); opacity: 0; transition: opacity 1s; white-space: nowrap; }
+#intro-skip { position: absolute; right: 18px; top: 5.5vh; transform: translateY(-50%); margin: 0; opacity: 0.75; } #intro-skip:hover { opacity: 1; }
 
 /* ---------- screens ---------- */
 .screen { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column; text-align: center;
@@ -124,6 +141,7 @@ body.touch #houses small { font-size: 9px; }
 body.touch #banner { top: 10px; }
 body.touch #hint { bottom: auto; top: 200px; font-size: 15px; }
 body.touch #toasts { top: 290px; }
+body.touch #story { top: 172px; max-width: 86vw; font-size: 13px; line-height: 15px; }
 body.touch #standbar, body.touch #bossbar { top: 146px; }
 body.touch #banner .t { font-size: 18px; white-space: nowrap; letter-spacing: 0.14em; }
 body.touch #banner .t:before, body.touch #banner .t:after { width: 30px; }
@@ -474,12 +492,19 @@ body.touch #tray.big .mcard .delta { display: block; }
 #frmark .arr { position: absolute; left: -12px; top: -30px; width: 24px; height: 24px; text-align: center; font-size: 20px; line-height: 24px; color: #ffd98a;
   text-shadow: 0 0 8px #a8661c, 0 0 2px #000; animation: frbob 0.9s ease-in-out infinite alternate; }
 #frmark .lbl { position: absolute; left: -110px; top: -58px; width: 220px; white-space: nowrap; text-align: center; font-size: 13px; letter-spacing: 0.14em; color: #ffe6b0; text-shadow: 0 1px 3px #000, 0 0 6px #000; }
-#frmark.edge .arr { top: -12px; animation: none; }
-#frmark.edge .lbl { top: 14px; }
+/* v8.14 (#26): off screen, a big ringed arrow on the screen edge that glows in and out, so it can't be missed */
+#frmark.edge .arr { left: -26px; top: -26px; width: 48px; height: 48px; line-height: 46px; font-size: 26px; border-radius: 50%; color: #fff0c8;
+  background: rgba(24, 14, 4, 0.78); border: 2px solid #ffd98a; text-shadow: 0 0 6px #ffb54a; animation: fredge 0.75s ease-in-out infinite alternate; }
+#frmark.edge .lbl { top: 30px; left: 0; width: max-content; transform: translateX(-50%); padding: 2px 9px; background: rgba(5, 12, 14, 0.72); border-radius: 3px; color: #ffe6b0; }
 @keyframes frbob { from { margin-top: -4px; } to { margin-top: 4px; } }
+@keyframes fredge { from { box-shadow: 0 0 4px rgba(255, 190, 90, 0.45), 0 0 0 0 rgba(255, 210, 120, 0.5); border-color: #c98a35; }
+  to { box-shadow: 0 0 22px rgba(255, 200, 100, 1), 0 0 0 7px rgba(255, 210, 120, 0); border-color: #fff0c8; } }
 #frgauge { position: fixed; z-index: 2; pointer-events: none; font-size: 14px; letter-spacing: 0.16em; color: #ffd98a; text-shadow: 0 1px 3px #000, 0 0 8px #000;
   right: 39%; bottom: 30%; animation: pulse2 0.8s ease-in-out infinite alternate; }
 @keyframes pulse2 { from { opacity: 0.55; } to { opacity: 1; } }
 body.fr-on #ctlstrip { display: none; }
 #play-tut { display: block; margin: 8px auto 0; }
 #play-tut.hidden { display: none; }
+/* v8.13 the mouse waits to be captured (a co-op night the host started): click to look around */
+#lockprompt { position: fixed; left: 50%; top: 58%; transform: translateX(-50%); pointer-events: none; z-index: 3; font-size: 14px; letter-spacing: 0.14em; color: #ffe2a8; background: rgba(10, 8, 6, 0.55); padding: 6px 14px; border-radius: 4px; text-shadow: 0 2px 6px #000; }
+#lockprompt.hidden { display: none; }

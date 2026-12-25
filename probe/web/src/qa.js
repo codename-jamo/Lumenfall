@@ -18,9 +18,10 @@ import { stationInfo } from './rules/stations.js';
 import { endTutorial } from './rules/tutorial.js';
 import { firstRoundInfo } from './rules/firstRound.js';
 import { feedbackUrl, runStats } from './ui/guide.js';
+import { teamDawn, teamTick } from './qaTeam.js';
 
 export function installQA(ctx) {
-  const { G, STEP, afterPick, leaveToTitle, startFirstRound, leaveFirstRound, chooseCoopClass, coopStart, enterPlay, markPicked, net, pause, pickCard, realAudio, renderCoop, renderNow, renderer, setMusicVol, setVolume, showCoop, simStep, startRun, getPixelRatio } = ctx;
+  const { G, STEP, makeSinks, afterPick, leaveToTitle, startFirstRound, leaveFirstRound, chooseCoopClass, coopStart, enterPlay, markPicked, net, pause, pickCard, realAudio, renderCoop, renderNow, renderer, setMusicVol, setVolume, showCoop, simStep, startRun, getPixelRatio } = ctx;
   window.__game = {
     get state() {
       const P = G.player, W = G.world, ch = G.chain;
@@ -61,7 +62,17 @@ export function installQA(ctx) {
     look(yaw, pitch = G.player.pitch) { G.player.yaw = yaw; G.player.pitch = pitch; renderNow(); },
     lookAt(x, z, pitch = -0.1) { G.player.yaw = Math.atan2(-(x - G.player.x), -(z - G.player.z)); G.player.pitch = pitch; renderNow(); },
     setPaused(b) { G.paused = !!b; G.manualStep = !!b; },
-    step(dt = 1 / 60) { const n = Math.max(1, Math.round(dt / STEP)); for (let i = 0; i < n; i++) simStep(STEP, i === 0); renderNow(n * STEP); return this.state; },
+    step(dt = 1 / 60) { const n = Math.max(1, Math.round(dt / STEP)); if (G.botTeam) teamTick(G, n * STEP); for (let i = 0; i < n; i++) simStep(STEP, i === 0); renderNow(n * STEP); return this.state; },
+    // v8.13 balance: an n-player co-op run on this page, players 1..n-1 bot-driven (qaTeam.js). Call after start(seed).
+    botTeam(n = 2, classes = null, seed = G.seed) {
+      const cl = classes || ['lamplighter', 'arcwright', 'keeper', 'tinkerer'];
+      G.coop = n > 1; G.botTeam = n > 1;
+      G.roster = Array.from({ length: n }, (_, i) => ({ id: i, remote: i > 0, cls: i === 0 ? G.player.cls : cl[i % cl.length] }));
+      startRun(seed); G.input.exitLock();
+      for (const P of G.players) if (P.remote) { makeSinks(P); P.net = { b: 0, u: 0, s: 0, my: 0, pl: 0, cy: 0 }; }
+      return { players: G.players.map((P) => P.cls), coopScale: G.coopScale, murkHp: G.murkHp, bossHp: G.bossHp };
+    },
+    team() { return G.players.map((P) => ({ id: P.id, x: +P.x.toFixed(1), z: +P.z.toFixed(1), oil: +P.oil.toFixed(0), state: P.state })); },
     god(b = true) { G.god = !!b; },
     hold(inputs) { G.forceInput = inputs ? { moveX: 0, moveY: 0, ...inputs } : null; },
     spawn(type, x, z) { const e = spawnEnemy(G, type, x, z); e.rise = 1; return G.enemies.length; },
@@ -96,7 +107,7 @@ export function installQA(ctx) {
     navNext(tx, tz, fx = G.player.x, fz = G.player.z) { const nav = G.world.nav, f = fieldTo(nav, tx, tz, G.time, 1.0); const [x, z] = stepAlong(nav, f, fx, fz); return { x, z, d: pathDist(nav, f, fx, fz) }; },
     pathDist(ax, az, bx, bz) { const nav = G.world.nav, f = fieldTo(nav, bx, bz, G.time, 1.0); return pathDist(nav, f, ax, az); },
     reach() { return G.world.reach; },
-    pickCard(i = 0) { if (G.coop) { this.coopPick(i); return; } if (G.draft && G.draft[i]) pickCard(G.draft[i]); },
+    pickCard(i = 0) { if (G.coop) { teamDawn(G); this.coopPick(i); return; } if (G.draft && G.draft[i]) pickCard(G.draft[i]); },
     skipTo(phase) {
       const W = () => G.world;
       if (phase === 'night2' || phase === 'night3') { startNight(G, phase === 'night2' ? 1 : 2); enterPlay(false); }
@@ -125,6 +136,11 @@ export function installQA(ctx) {
     // the continue screen ("You're ready"); press its buttons: 'run' | 'title' | 'again'
     frScreen() { return !document.getElementById('frdone').classList.contains('hidden'); },
     frPress(b = 'run') { document.getElementById(b === 'run' ? 'fr-go' : b === 'title' ? 'fr-title' : 'fr-again').click(); return { phase: G.phase, fr: !!G.fr }; },
+    // ---- the opening scene (flag intro): introAt(t) stops its clock and draws that moment; introStep(dt) moves it on
+    playIntro() { G.intro.play(() => G.ui.screen('title')); G.intro.manual = true; return G.intro.info(); },
+    introAt(t) { G.intro.manual = true; G.intro.seek(t); renderNow(); return G.intro.info(); },
+    introStep(dt) { G.intro.manual = true; for (let i = 0; i < Math.round(dt * 20); i++) { G.intro.t += 0.05; G.intro.frame(0); } renderNow(); return G.intro.info(); },
+    introInfo() { return G.intro.info(); },
     frCaption() { const h = document.getElementById('hint'); return { text: h.textContent, shown: Number(h.style.opacity) > 0 }; },
     hintText() { return document.getElementById('hint').style.opacity > 0 ? document.getElementById('hint').textContent : ''; },
     feedbackUrl: () => feedbackUrl(G), runStats: () => runStats(G),
@@ -204,6 +220,10 @@ export function installQA(ctx) {
     jump() { if (G.forceInput) G.forceInput.jump = true; else G.forceInput = { moveX: 0, moveY: 0, jump: true }; return true; },
     playerY(id) { const P = id === undefined ? G.player : G.players.find((Q) => Q.id === id); return P ? +(P.y || 0).toFixed(3) : null; },
     coopState() { return { players: G.players.map((P) => ({ id: P.id, cls: P.cls, cards: P.cards.slice(), offers: (P.offers || []).map((o) => o.cards.slice()), y: +(P.y || 0).toFixed(2), oil: +P.oil.toFixed(1), lamps: P.lamps })), bar: this.bar(), flares: this.flares() }; },
+    audioInit() { realAudio.init(); return !!realAudio.ctx; },   // test mode never starts the audio on its own
+    // v8.12 flag sfx: the recorded sounds' loading and play counts (null without the flag)
+    sfx() { return realAudio.smp ? realAudio.smp.info() : null; },
+    sfxCoverage() { return realAudio.smp ? realAudio.smp.coverage() : null; },
     volume(v) { if (v !== undefined) setVolume(v); return realAudio.vol; },
     // v8.8 spectator view: who the camera follows (null = your own eyes) and where the camera is
     spectate() { const c = G.camera.position; return { ...G.spectate.info(), watching: G.watching ? G.watching.id : null, camX: +c.x.toFixed(2), camY: +c.y.toFixed(2), camZ: +c.z.toFixed(2) }; },

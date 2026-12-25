@@ -6,6 +6,63 @@ Read this after `CLAUDE.md` when starting a new session. Update it when you stop
 - **Live**: https://codename-jamo.github.io/Lumenfall/ (gh-pages; check `core/data.js` VERSION on `lamplighters` for what is built). The model gallery preview is at `/models/gallery.html` there.
 - Working branch is `lamplighters`. `main` is the dormant Unity project.
 
+## v8.13: live (2026-12-24): harder co-op, tougher co-op boss, co-op spin fix, low-oil warning (#30-#33)
+- Spin (#33): a network-started night asked for pointer lock without a click; the refusal switched on edge-turning
+  (`input.noLock`), so the client's view spun with the cursor near an edge. Now `requestLock(false)` just shows
+  "Click to look around". Regression check in `tests/coop.js`. Known: that first click also fires the beam briefly.
+- Co-op scaling (solo golden unchanged): `coop.scalePerExtraPlayer` 0.7->0.8, `coop.hpPerExtraPlayer` 0.1->0.2,
+  `lampEater.hpPerExtraPlayer` 0.5->1.0 (3p: 6000 HP), +1 boss wisp / +3 phase-2 wisps per extra player, lamp drink
+  heal x bossHp; revive hold 3 s, 25 oil after revive, self-revive 18 s. Bot-team numbers (`__game.botTeam(n)`,
+  `src/qaTeam.js`) rest on seeds 42 and 25362 only: 3p boss ~85 s -> ~330-400 s, still wins. **Needs a real 3p playtest.**
+- Low oil: `view/lowOilFx.js` (`#lowoil` vignette pulses with the heartbeat under 25 oil, red rim + red gauge under 10);
+  `samples.js` `lowOilDuck` ducks footsteps (to x0.3) and Murk beds/voices (to x0.65); heartbeat over own steps at
+  k=1 now 19.5 dB (was 6.6). `mixProbe` in `tests/sfx.js` asserts it.
+- Deployed gh-pages 6cf1bdf (announce OK); claude.ai copy updated (1798094309-034d).
+
+## v8.12.3: opening scene + story text (2026-12-24, PC session)
+
+## Opening scene: released in v8.12.3, flag `intro` ON by default (2026-12-24, feedback #26)
+- Plays on the first solo Play after the release, once per player (returning players too), before First Round, or from the "Opening scene" button on the title.
+  Off: `#flags=-intro`. About 29 s to its prompt; Skip / Esc at any time. It ends on "Click or press any key" because the browser needs a fresh
+  gesture to capture the mouse. After Esc the browser refuses capture until the next click (the game's normal fallback).
+- `view/introScene.js` is a world of its own, drawn instead of the game's; each frame is a pure function of the clock.
+  `ui/intro.js` has captions, sound cues, skip. Lines: `DATA.story.opening`. QA: `__game.playIntro()`, `introAt(t)`.
+  `tests/intro.js` (in `npm test`; `--shots` saves every shot). No rules changed.
+- The user watched it and approved it.
+- Co-op players and invite links never get it by themselves.
+
+## Story text: released in v8.12.3
+- Lines from `docs/LORE.md`: title screen, one per night, key moments, win / lose. Text in `DATA.story` (core/data.js), shown by
+  `G.ui.story(id)` in its own slot under the night banner (`#story`), so it never queues with hints. Text only, no rules changed.
+
+## v8.12.2: live (2026-12-24): recorded sounds ON by default (`#flags=-sfx` for synth); wind-up telegraphs and the
+Lamp-Eater's wind-up growl are positional (playAt, ref 14 m).
+
+## Feedback #24-#33 (triaged 2026-12-24)
+- Web, done in v8.13: co-op view "spinning" (#33); co-op too easy + boss too easy (#32, #33:
+  3 players won 36/36, 100%); low-oil warning: own footsteps drown the heartbeat, add visual cue (#30, #31).
+- Web, next: tutorial (#24, #26): text waits for you, intro/story reason, Snuffer snuffs out of sight, "charging the lamp"
+  unclear, teach going down, first Wisp burned by lamp light reads as random, edge arrow may be too subtle.
+  Also: oil refill next to a lit lamp slow (#32); music "more Victorian" (#32).
+- Godot PTR (PC session; #27, #28, #31): glowing power-line links, lit vs dim readability, down timer, spectator mode,
+  bug: can't advance after someone dies, maximized window cut off, controls screen / remap, Hearth lamp cooldown display.
+
+## v8.12.1: live (2026-12-24): louder recorded sounds (playtest: "enemy sounds quiet, heartbeat quiet")
+- `samples.js` MURK_K 2 -> 3.5; recorded heartbeat g p*2 -> p*4.5; recorded choir/whisper beds now get the low-oil duck
+  (recorded beds bypass `amb`); pour bed 0.045 -> 0.13, whistle 0.045 -> 0.072. Wind-up telegraphs still non-positional
+  (offered to make positional; user hasn't decided).
+- Class concept-art prompts for ChatGPT were given in chat (from avatars.py looks + class data).
+
+## v8.12: live (2026-12-24): recorded sounds preview (`#flags=sfx`, off by default)
+- All 373 recordings from the godot branch (`godot/audio/override/`, ChatGPT-made, see `art/audio/README.md` there)
+  converted to MP3 in `probe/web/sfx/` (5.2 MB) by `probe/tools/sfx/convert.mjs`; played by `audio/samples.js`, synth is
+  the fallback for anything not loaded. Footsteps, per-creature voices and presence loops are new to the web.
+- `probe/web/sfx/.gitattributes` turns off the repo-wide `*.mp3` LFS rule. Keep it, or Pages ships LFS pointers.
+- Heartbeat: v8.9.5 synth knock layer kept on top of the recorded lub-dub (one take was 10 dB weaker above 150 Hz).
+- Before making `sfx` the default: user listening pass; pour (-9 dB) and whistle (-4 dB) are quieter than synth; Murk
+  voices x2 as in Godot; decoded memory ~140 MB (lazy decode or mono beds for phones); Firefox/Safari untested;
+  telegraphs and the big growl are still non-positional. Tests: `tests/sfx.js` (npm test), `tests/sfxcoop.js` (test:coop).
+
 ## v8.11: live (2026-12-24): Murk AI ("The Murk moves better")
 - Gloams always hunt; watching is Wisp-only. Watchers pace the dark edge (`darkSpot`), never freeze, attack after at most
   `DATA.watchers.maxWait` 22 s or 1.2 s with no dark spot. Murk walk during the last 40% of their rise; separation

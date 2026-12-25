@@ -42,7 +42,7 @@ exports.run = async ({ browser, url, log }) => {
         for (const o of G.world.houses) if (o.id !== h.id) o.state = 'lost';   // the only target it can pick
         g.spawn('snuffer', n.cellX(nav, c), n.cellZ(nav, c));
         out.houses++; out.walk = (out.walk || []).concat(best);
-        for (let i = 0; i < 600 && G.world.houses[h.id].state === 'dark'; i++) g.step(0.1);
+        for (let i = 0; i < 900 && G.world.houses[h.id].state === 'dark'; i++) g.step(0.1);   // v8.15: 90 s (street districts: walks up to ~230 m)
         if (G.world.houses[h.id].state === 'lost') out.housesLost++;
         else { const e = G.enemies.find((q) => q.type === 'snuffer' && !q.dead); out.miss = (out.miss || []).concat([{ seed, h: [h.x, h.z], b: [b.x, b.z, b.w, b.d, b.rot], start: back, e: e && [+e.x.toFixed(1), +e.z.toFixed(1), e.target && e.target.kind, e.target && +e.target.x.toFixed(1), e.target && +e.target.z.toFixed(1), e.state, +e.snuffT.toFixed(1)] }]); }
       }
@@ -50,7 +50,7 @@ exports.run = async ({ browser, url, log }) => {
     return out;
   });
   if (r.miss) log('missed: ' + JSON.stringify(r.miss));
-  log(`seams tried ${r.seams}, still inside a wall after 2 s: ${r.stuck.length}${r.stuck.length ? ' ' + JSON.stringify(r.stuck.slice(0, 3)) : ''}; dark houses round a block (walk ${r.walk}) snuffed ${r.housesLost}/${r.houses} within 60 s`);
+  log(`seams tried ${r.seams}, still inside a wall after 2 s: ${r.stuck.length}${r.stuck.length ? ' ' + JSON.stringify(r.stuck.slice(0, 3)) : ''}; dark houses round a block (walk ${r.walk}) snuffed ${r.housesLost}/${r.houses} within 90 s`);
   assert(page.errs.length === 0, page.errs.join(' | '));
   assert(r.seams > 0, 'no building seams found to test');
   assert(r.stuck.length === 0, 'a Snuffer stayed stuck inside a building');

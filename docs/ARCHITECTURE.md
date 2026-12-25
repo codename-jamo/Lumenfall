@@ -11,13 +11,14 @@ The **rules** (the simulation) are kept apart from everything that draws, plays 
 | `rules/` | The simulation: `run` (run and night flow, stats), `world` (district layout from a seed), `chain`, `light`, `nav`, `lamps`, `houses`, `bar`, `cards`, `meta` (saved unlocks), `stations`, `surge`, `player`, `tutorial` (the old night 1 taught street), `firstRound` (the First Round tutorial: its hand-made layout, night data and beat script, flag `firstRound`). `world.authoredDistrict(layout)` builds a district from a hand-made layout instead of a seed | `core/`, `rules/` |
 | `rules/enemies/` | `index.js` (spawning, shared update, damage, targeting, watchers, steering: `nav.lookAhead` string-pulls along the flow field, separation slides round neighbours) plus one file per enemy: `wisp`, `gloam`, `snuffer`, `lampEater` | as `rules/` |
 | `rules/classes/` | `index.js` (ability runner, cooldowns, card hooks) plus one file per class: `lamplighter`, `keeper`, `arcwright`, `tinkerer` | as `rules/` |
-| `view/` | Everything drawn: `worldView`, `lampView`, `chainView`, `barView`, `surgeView`, `enemyView`, `tinkerView`, `viewmodel` (the lantern in your hand), `fx`, `shaders`, `geom` (three.js helpers), `houseModels`, `props`, `skyline`, `avatars`, `gallery` (the model gallery page), `aiDebug` (flag `aidebug`: Murk state labels and steering lines) | anything |
+| `view/` | Everything drawn: `worldView`, `lampView`, `chainView`, `barView`, `surgeView`, `enemyView`, `tinkerView`, `viewmodel` (the lantern in your hand), `lowOilFx` (v8.13: the low-oil pulse the vignette and gauge share), `fx`, `shaders`, `geom` (three.js helpers), `houseModels`, `props`, `skyline`, `avatars`, `gallery` (the model gallery page), `aiDebug` (flag `aidebug`: Murk state labels and steering lines) | anything |
 | `view/models/` | The v9 models: `rig`, `avatarModels`, `enemyModels`, behind the `newModels` flag | `three`, `view/` |
 | `ui/` | `ui` (screens, toasts), `hud82` (the HUD), `guide` (help, feedback link), `input`, `firstRound` (the tutorial's step bar, Skip button, target marker and oil-gauge callout) | anything |
-| `audio/` | `audio` (sound effects), `music` | `core/` |
+| `audio/` | `audio` (sound effects, synthesised), `samples` (v8.12, flag `sfx`: the recorded sounds in `probe/web/sfx/`, played in place of the synth ones once they decode, plus footsteps and Murk voices worked out from `G.players` / `G.enemies`), `music` | `core/` |
 | `net/` | `net.js`: PeerJS co-op. The host simulates; clients send intents and draw snapshots. | anything |
 | `main.js` | Boot, the frame loop, screens, and the co-op glue | anything |
 | `qa.js` | `window.__game`, the QA hooks that tests and the balance bot drive the game through | anything |
+| `qaTeam.js` | v8.13 QA only: bot-driven co-op teammates for balance runs (`__game.botTeam(n)`, `runBot({ team })`) | anything |
 
 ## The one rule: rules never reach out
 
@@ -37,10 +38,11 @@ The **rules** (the simulation) are kept apart from everything that draws, plays 
 
 | Command | Runs |
 | --- | --- |
-| `npm test` | `check`, then `smoke` (the game boots in four modes), `mapcheck` (controls), the `snuffer` check, the quick `golden` check (seed 3, 300 s, every class) and `firstround` (a bot plays the whole First Round tutorial through `window.__game`, then tests Skip). About 1–2 min. |
+| `npm test` | `check`, then `smoke` (the game boots in four modes), `mapcheck` (controls), the `snuffer` check, the quick `golden` check (seed 3, 300 s, every class), `firstround` (a bot plays the whole First Round tutorial through `window.__game`, then tests Skip), `murk` and `sfx`. About 1–2 min. |
 | `npm run test:firstround` | Only the First Round bot. `--shots[=DIR]` saves a screenshot of every beat |
 | `npm run test:full` | Full golden check (seeds 3/11/27, up to 2400 s each, every class). About 10 min on an idle machine. Run it before merging. |
-| `npm run test:coop` | Two browsers through an in-process PeerJS server: join, class pick, bar, offers, flare, jump |
+| `npm run test:coop` | Two browsers through an in-process PeerJS server: join, class pick, bar, offers, flare, jump; then `sfxcoop` (the recorded sounds in co-op) |
+| `npm run test:sfx` | The recorded sounds (`tests/sfx.js`, also in `npm test`): files load and decode, loops are seamless, every key is mapped, calls start recordings, ducking and the heartbeat |
 | `npm run golden:record` | Re-records the baseline. **Only when gameplay is meant to change**, and say so in the commit. |
 
 **Golden check.** The balance bot (`tests/bot.js`) plays each class on fixed seeds. Every 20 sim seconds it takes a fingerprint of the rules state and compares it with `tests/golden/baseline.json`. "same" means gameplay did not change. A mismatch means something did: find out why before re-recording.
@@ -52,6 +54,7 @@ The **rules** (the simulation) are kept apart from everything that draws, plays 
 - **A class:** add `rules/classes/<name>.js` and register it in `rules/classes/index.js`. Put its data in `core/data.js` (`classes`), its first-person look in `view/viewmodel.js`, and its avatar in `view/avatars.js`.
 - **A visual-only change:** work in `view/`. The golden check must stay "same".
 - **Behind a flag:** use `flag('name')` from `core/flags.js`. Defaults live in `FLAGS`; turn flags on with `#flags=name` in the URL.
+- **A sound:** add a method to `audio/audio.js` (the synth version) and call it from the rules as `G.audio.name()`, or `G.audio.playAt('name', x, z)` for a world sound. A world sound co-op clients should hear goes in `BROADCAST` in `main.js`. With a recording, convert it (`probe/tools/sfx/README.md`) and add a handler in `audio/samples.js`; the synth method stays the fallback.
 - **A new QA hook:** add it in `qa.js`. Values local to `main.js` come in through the `installQA({...})` call.
 
 ## Working in parallel

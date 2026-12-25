@@ -8,6 +8,11 @@
 //         mus ─┘   reverb (send)┘   (bells, choir, growls get a send into a short "smog" room)
 //
 // Gaslamp horror palette: hissing gas, brass and iron clanks, clockwork, bells, a choir in the smog.
+//
+// v8.12 flag `sfx`: recorded sounds (samples.js) play in place of these wherever a recording has loaded; each method
+// below stays the fallback (the wrapper at the end asks samples.js first, and update() hands it the beds).
+import { flag } from '../core/flags.js';
+import { Samples } from './samples.js';
 
 const MAX_VOICES = 56; // one-shot oscillator/noise voices alive at once
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -23,7 +28,8 @@ const SPATIAL_REF = {
   relight: 9, plant: 8, snuff: 9, zap: 10, mirror: 8, bellLamp: 10, steamHiss: 12, tripZap: 10, ratchet: 10,
   springThunk: 12, decoyBurst: 14, splice: 14, lampPickup: 7, emberSpawn: 10, mend: 12, sanctuary: 14, flare: 14,
   flash: 12, bellAbility: 22, enemyDie: 9, burst: 12, crit: 9, sizzle: 8, snufferHiss: 14, slam: 14, growl: 16, gulp: 14,
-  watcherCue: 10, watcherScatter: 10, watcherCommit: 10,
+  watcherCue: 10, watcherScatter: 10, watcherCommit: 10, wispTell: 10,
+  telegraph: 14,   // v8.12.2: wind-ups come from the Murk winding up (loud up close, faint across the map)
 };
 
 export class Audio {
@@ -32,6 +38,9 @@ export class Audio {
     this.ends = []; this.last = Object.create(null); this.G = null;
     this.prevBeam = false; this.beatT = 0; this.step = 0; this.hbT = 0;
     this.musicMode = 'ambient'; this.gustT = 0;   // v8.8: main.js sets the music setting; Ambient leans on the wind
+    // v8.12: the recorded sounds, fetched in the background a moment after boot (never blocks the title)
+    this.smp = flag('sfx') ? new Samples(this) : null;
+    const smp = this.smp; if (smp && globalThis.setTimeout) setTimeout(() => smp.load(), 1200);
   }
 
   init() {
@@ -264,13 +273,20 @@ export class Audio {
     // ducks itself on the 'lowOil' cue, sent from heartbeat)
     const duck = 1 - 0.4 * clamp01(((this.hbK || 0) - 0.6) / 0.4);
     this.set(this.amb.gain, 0.75 * amb * duck, hush ? 0.35 : 0.8);
+    // v8.12 recorded beds (flag sfx): a bed plays its recording at Godot's level once that has decoded, and its synth
+    // parts go silent; until then (or without the flag) the synth bed plays as before. Recordings already hold their
+    // bus gain, so beds routed through the amb bus (for the hush, the gusts and the lamp pan) are divided by its 0.75.
+    const S = this.smp; if (S) S.tick();
+    const bed = (key, v, tc, out, rate) => !!S && S.bed(key, v, tc, out, rate);
     // v8.8 wind: louder and gustier than before (most in the Ambient music setting, where it carries the mood), the howl
     // rising on the Murk's ground and with a surge
     const amM = this.musicMode === 'ambient' ? 1 : 0, wk = (playing ? 1 : 0.45) * (1 + 0.45 * amM);
     const surgeK = playing && G.surge ? G.surge.intensity || 0 : 0, murkK = playing && P.inMurk ? 1 : 0;
-    this.set(this.wind.g.gain, 0.12 * wk, 0.6); this.set(this.wind2.g.gain, 0.1 * wk, 0.6);
+    const wR = bed('wind', wk / 0.75, 0.6, this.windBus) ? 0 : 1;
+    this.set(this.wind.g.gain, 0.12 * wk * wR, 0.6); this.set(this.wind2.g.gain, 0.1 * wk * wR, 0.6);
     const howl = (0.012 + 0.02 * amM + 0.012 * murkK + 0.03 * surgeK) * (playing ? 1 : 0.6);
-    this.set(this.howl.g.gain, howl, 1.2); this.set(this.howl2.g.gain, howl * 0.6, 1.2);
+    const hR = bed('howl', howl / 0.75, 1.2, this.windBus) ? 0 : 1;
+    this.set(this.howl.g.gain, howl * hR, 1.2); this.set(this.howl2.g.gain, howl * 0.6 * hR, 1.2);
     if (now >= this.gustT) {   // gusts: the whole wind swells and falls on its own slow clock (Math.random: sound only)
       const big = Math.random() < 0.3;
       this.set(this.windBus.gain, big ? 1.5 + Math.random() * 0.5 : 0.6 + Math.random() * 0.6, big ? 1.4 : 2.5);
@@ -285,23 +301,29 @@ export class Audio {
       if (k > 0) { lampL += k; lx += (l.x - P.x) * k; lz += (l.z - P.z) * k; }
     }
     lampL = Math.min(1.3, lampL);
-    this.set(this.lampHiss.g.gain, lampL * 0.035, 0.25); this.set(this.lampFlame.g.gain, lampL * 0.16, 0.25);
+    const lR = bed('lamp', lampL / 0.75, 0.25, this.lampPan) ? 0 : 1;
+    this.set(this.lampHiss.g.gain, lampL * 0.035 * lR, 0.25); this.set(this.lampFlame.g.gain, lampL * 0.16 * lR, 0.25);
     if (lampL > 0) { const d = Math.hypot(lx, lz) || 1; this.set(this.lampPan.pan, ((lx * Math.cos(P.yaw || 0) - lz * Math.sin(P.yaw || 0)) / d) * 0.6, 0.2); }
 
     // beam
     const on = live && P.beamOn, h = clamp01(P.heat || 0);
-    if (on && !this.prevBeam && this.gate('beamOn', 0.15)) { this.Nz({ type: 'highpass', f: 2500, dur: 0.12, peak: 0.05 }); this.T({ f: 1400, dur: 0.03, type: 'square', peak: 0.015, lp: 3000 }); }
-    if (!on && this.prevBeam && live && P.lock <= 0 && this.gate('beamOff', 0.15)) { this.Nz({ type: 'bandpass', f: 1800, to: 600, q: 1.2, dur: 0.18, peak: 0.04 }); }
+    if (on && !this.prevBeam && this.gate('beamOn', 0.15) && !(S && S.play('beamOn'))) { this.Nz({ type: 'highpass', f: 2500, dur: 0.12, peak: 0.05 }); this.T({ f: 1400, dur: 0.03, type: 'square', peak: 0.015, lp: 3000 }); }
+    if (!on && this.prevBeam && live && P.lock <= 0 && this.gate('beamOff', 0.15) && !(S && S.play('beamOff'))) { this.Nz({ type: 'bandpass', f: 1800, to: 600, q: 1.2, dur: 0.18, peak: 0.04 }); }
     this.prevBeam = on;
-    this.set(this.beamRoar.g.gain, on ? 0.11 + h * 0.05 : 0, 0.035);
+    // the recorded beam: three heats (0 / 50 / 100) crossfaded by heat, as Godot; its hum and whistle pitched with heat
+    const bR = (S && S.hasBed('beam_0') && S.hasBed('beam_50') && S.hasBed('beam_100')) ? 0 : 1;
+    if (!bR) { bed('beam_0', on && h < 0.5 ? 1 - h * 2 : 0, 0.035); bed('beam_50', on ? 1 - Math.abs(h - 0.5) * 2 : 0, 0.035); bed('beam_100', on && h > 0.5 ? h * 2 - 1 : 0, 0.035); }
+    const humR = bed('hum', on ? 1 + h : 0, 0.05, null, (68 + h * 62) / 68) ? 0 : 1;
+    this.set(this.beamRoar.g.gain, on ? (0.11 + h * 0.05) * bR : 0, 0.035);
     this.set(this.beamRoar.f.frequency, 700 + h * 1100, 0.1);
-    this.set(this.beamJet.g.gain, on ? 0.05 + h * 0.05 : 0, 0.035);
+    this.set(this.beamJet.g.gain, on ? (0.05 + h * 0.05) * bR : 0, 0.035);
     this.set(this.beamJet.f.frequency, 1500 + h * 1700, 0.1);
-    this.set(this.beamHum.g.gain, on ? 0.05 + h * 0.05 : 0, 0.05);
+    this.set(this.beamHum.g.gain, on ? (0.05 + h * 0.05) * humR : 0, 0.05);
     this.set(this.beamHum.osc.frequency, 68 + h * 62, 0.12); this.set(this.beamHum.f.frequency, 380 + h * 700, 0.12);
-    this.set(this.beamHum2.g.gain, on ? 0.02 + h * 0.03 : 0, 0.05); this.set(this.beamHum2.osc.frequency, 136 + h * 124, 0.12);
+    this.set(this.beamHum2.g.gain, on ? (0.02 + h * 0.03) * humR : 0, 0.05); this.set(this.beamHum2.osc.frequency, 136 + h * 124, 0.12);
     const warn = on ? clamp01((h - 0.72) / 0.28) : 0;
-    this.set(this.whistle.g.gain, warn * warn * 0.045, 0.06); this.set(this.whistle.osc.frequency, 1700 + warn * 900, 0.08);
+    const whR = bed('whistle', warn * warn * 0.072, 0.06, null, (1700 + warn * 900) / 1700) ? 0 : 1;
+    this.set(this.whistle.g.gain, warn * warn * 0.045 * whR, 0.06); this.set(this.whistle.osc.frequency, 1700 + warn * 900, 0.08);
 
     // v8.9 low oil: a soft, low heartbeat (lub-dub) from below DATA.player.lowOil; it quickens (about 48 -> 105 a minute)
     // and grows a little louder as oil runs out, and stops once you are back above it. Always YOUR lantern (G.local):
@@ -312,12 +334,17 @@ export class Audio {
     let tide = 0;
     if (playing) tide = Math.max(P.inMurk ? 0.22 : 0, (G.surge && G.surge.intensity) || 0);
     if (G.phase === 'boss') tide = Math.max(tide, 0.55);
-    this.set(this.choir.gain, hush ? 0 : Math.pow(tide, 1.5) * 0.45, hush ? 0.3 : 0.5);
-    this.set(this.whisper.gain, hush ? 0 : clamp01((tide - 0.35) / 0.65) ** 2 * 0.5, 0.6);
+    const choirV = hush ? 0 : Math.pow(tide, 1.5) * 0.45, whisperV = hush ? 0 : clamp01((tide - 0.35) / 0.65) ** 2 * 0.5;
+    const cR = bed('choir', choirV * duck, hush ? 0.3 : 0.5) ? 0 : 1, wsR = bed('whisper', whisperV * duck, 0.6) ? 0 : 1;   // recorded beds skip amb: duck them here
+    this.set(this.choir.gain, choirV * cR, hush ? 0.3 : 0.5);
+    this.set(this.whisper.gain, whisperV * wsR, 0.6);
 
     // a station refilling you: a soft pouring hiss
     const pour = live && P.oilRate > 3 && P.station;
-    this.set(this.pour.g.gain, pour ? 0.045 : 0, 0.15);
+    const pR = bed('pour', pour ? 0.13 : 0, 0.15) ? 0 : 1;   // v8.12.1: recording was 9 dB under the synth
+    this.set(this.pour.g.gain, pour ? 0.045 * pR : 0, 0.15);
+    // v8.12 (flag sfx, Godot-only extras): footsteps, the Murk's voices and their presence loops
+    if (S) S.update(G, playing, hush);
 
     // v8 positional ambience: skitters and breathing from Murk you can't see (in the dark, near you), rate-limited
     if (live && !hush && G.enemies && this.gate('ambCheck', 0.5)) {
@@ -343,14 +370,16 @@ export class Audio {
   }
   standStep(d, s, lost, prog) {
     const k = 0.7 * (0.75 + 0.25 * prog + 0.1 * lost);
-    if (s % 4 === 0) { // piston chuff + thump
+    // v8.12 (flag sfx): each machine part plays its recording when it has one (recorded at k = 1, Godot's levels)
+    const rec = (key, g = 1) => !!this.smp && this.smp.play(key, { g, delay: d });
+    if (s % 4 === 0 && !rec('stand_piston', k)) { // piston chuff + thump
       this.T({ f: 74, to: 46, dur: 0.18, peak: 0.12 * k, delay: d, a: 0.004 });
       this.Nz({ type: 'lowpass', f: 900, to: 180, q: 0.8, dur: 0.22, peak: 0.09 * k, delay: d, buf: this.brownBuf });
     }
-    if (s % 4 === 2) this.Nz({ type: 'highpass', f: 3500, to: 2000, dur: 0.12, peak: 0.035 * k, delay: d }); // steam release
-    if (s % 8 === 4 || (lost >= 1 && s % 8 === 7)) this.metal(this.r(318, 326), 0.07 * k, 0.35, d, [1, 2.71, 5.1], this.sfx, 0.12);
-    if (lost >= 2 && s % 2 === 1) this.T({ f: 2400 * this.r(0.97, 1.03), dur: 0.02, type: 'square', peak: 0.012, delay: d, lp: 4000 }); // escapement tick
-    if (lost >= 3 && s % 16 === 0) this.churchBell(98, 0.05 + 0.01 * lost, d, 2.5, this.mus, 0.5); // low toll for the lost
+    if (s % 4 === 2 && !rec('stand_steam', k)) this.Nz({ type: 'highpass', f: 3500, to: 2000, dur: 0.12, peak: 0.035 * k, delay: d }); // steam release
+    if ((s % 8 === 4 || (lost >= 1 && s % 8 === 7)) && !rec('stand_metal', k)) this.metal(this.r(318, 326), 0.07 * k, 0.35, d, [1, 2.71, 5.1], this.sfx, 0.12);
+    if (lost >= 2 && s % 2 === 1 && !rec('stand_tick')) this.T({ f: 2400 * this.r(0.97, 1.03), dur: 0.02, type: 'square', peak: 0.012, delay: d, lp: 4000 }); // escapement tick
+    if (lost >= 3 && s % 16 === 0 && !rec('stand_bell', (0.05 + 0.01 * lost) / 0.1)) this.churchBell(98, 0.05 + 0.01 * lost, d, 2.5, this.mus, 0.5); // low toll for the lost
   }
 
   // ---- one-shots
@@ -558,11 +587,18 @@ export class Audio {
     while (this.hbT < now + 0.15) {
       const d = this.hbT - now, gap = 1.25 - 0.68 * k, p = 0.075 + 0.055 * k;
       // lub: a felt sine thump with a lowpassed breath of brown noise for body; dub: softer, a little lower
-      this.T({ f: 58, to: 40, dur: 0.17, peak: p, delay: d, a: 0.012, lp: 180 });
-      this.Nz({ type: 'lowpass', f: 150, to: 80, dur: 0.12, peak: p * 0.5, delay: d, a: 0.01, buf: this.brownBuf });
+      // (v8.12 flag sfx: the recorded lub and dub, recorded at half level as Godot plays them, replace these two thumps)
       const dub = d + Math.min(0.3, 0.2 + 0.08 * (1 - k));
-      this.T({ f: 52, to: 37, dur: 0.2, peak: p * 0.68, delay: dub, a: 0.014, lp: 160 });
-      this.Nz({ type: 'lowpass', f: 130, to: 70, dur: 0.12, peak: p * 0.3, delay: dub, a: 0.012, buf: this.brownBuf });
+      const S = this.smp, rec = !!S && S.has('heart_lub') && S.has('heart_dub');
+      // v8.12.1: was p*2, too quiet (playtest); v8.13: x(4.5 + 1.5k), a little more as oil runs out (footsteps duck too, samples.js)
+      const hg = p * (4.5 + 1.5 * k);
+      if (rec) { S.play('heart_lub', { g: hg, delay: d }); S.play('heart_dub', { g: hg, delay: dub }); }
+      else {
+        this.T({ f: 58, to: 40, dur: 0.17, peak: p, delay: d, a: 0.012, lp: 180 });
+        this.Nz({ type: 'lowpass', f: 150, to: 80, dur: 0.12, peak: p * 0.5, delay: d, a: 0.01, buf: this.brownBuf });
+        this.T({ f: 52, to: 37, dur: 0.2, peak: p * 0.68, delay: dub, a: 0.014, lp: 160 });
+        this.Nz({ type: 'lowpass', f: 130, to: 70, dur: 0.12, peak: p * 0.3, delay: dub, a: 0.012, buf: this.brownBuf });
+      }
       // v8.9.5 (#22, #23): the thump above sits below what laptop speakers and most headsets play, so each beat also gets
       // an audible body (an octave or two up) and a soft knock on top; quiet at first, plain once oil is nearly gone
       const q = 0.05 + 0.09 * k;
@@ -655,17 +691,24 @@ export class Audio {
   splice(x, z) { if (!this.gate('splice', 0.3)) return; const [g, pan] = this.spatial(x, z, 16); this.Nz({ type: 'bandpass', f: 900, to: 2600, q: 2, dur: 0.3, peak: 0.05 * g + 0.02, pan }); this.metal(880, 0.04 * g + 0.015, 0.8, 0.25, [1, 2.0, 3.0], this.sfx, 0.3, pan); }
   decoyBurst(x, z) { if (!this.gate('decoyBurst', 0.3)) return; const [g, pan] = this.spatial(x, z, 14); this.Nz({ type: 'lowpass', f: 1600, to: 300, dur: 0.5, peak: 0.12 * g + 0.03, pan, a: 0.005 }); this.T({ f: 80, to: 40, dur: 0.4, peak: 0.1 * g, pan }); this.metal(660, 0.04 * g, 0.6, 0.05, [1, 2.3, 3.7], this.sfx, 0.3, pan); }
   tripZap(x, z) { if (!this.gate('tripZap', 0.12)) return; const [g, pan] = this.spatial(x, z, 10); this.T({ f: 1400, to: 500, dur: 0.12, type: 'sawtooth', peak: 0.04 * g + 0.01, lp: 3500, pan }); this.Nz({ type: 'bandpass', f: 2600, q: 3, dur: 0.06, peak: 0.05 * g, pan }); }
+  // v8.12: a Wisp's tell before it lunges (rules/enemies/wisp.js always called it): no synth sound (as before); the
+  // recorded build plays the Wisp's attack cry (samples.js)
+  wispTell() {}
   nightStart() { this.churchBell(196, 0.14, 0, 4); this.churchBell(146.8, 0.11, 0.7, 4); }
   win() { this.dawn(); this.churchBell(523, 0.12, 1.6, 4); this.churchBell(784, 0.08, 1.8, 4); }
 }
 
-// Every method is silent without a context and never throws into the game loop.
+// Every method is silent without a context and never throws into the game loop. With the sfx flag, a sound that has
+// a decoded recording plays that instead (samples.js call(): its handler keeps the method's rate gate and gain).
 for (const name of Object.getOwnPropertyNames(Audio.prototype)) {
   if (name === 'constructor' || name === 'init' || name === '_build') continue;
   const fn = Audio.prototype[name]; if (typeof fn !== 'function') continue;
   Audio.prototype[name] = function (...args) {
     if (!this.ctx && name !== 'setVolume' && name !== 'setMuted') return undefined;
     if (this.onCue && !(this._at && this._at.g < 0.3)) { try { this.onCue(name, args); } catch (e) { /* music is optional */ } } // MUSIC HOOK: duck the score under cues
-    try { return fn.apply(this, args); } catch (e) { if (!this._warned) { this._warned = true; console.warn('audio:', name, e); } return undefined; }
+    try {
+      if (this.smp && this.smp.call(name, args)) return undefined;   // v8.12 flag sfx: its recording played instead
+      return fn.apply(this, args);
+    } catch (e) { if (!this._warned) { this._warned = true; console.warn('audio:', name, e); } return undefined; }
   };
 }

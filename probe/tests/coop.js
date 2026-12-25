@@ -38,10 +38,35 @@ exports.run = async ({ browser, url, log }) => {
     await C.waitForFunction(() => __game.state.phase === 'walk', null, { timeout: 15000 });
     await sleep(2000);
     await H.evaluate(() => __game.god(true));
+    // v8.13 "character is spinning in multiplayer" (#33): the client's night starts from a network message, so the browser
+    // refuses its pointer lock; that used to switch on the edge-turning fallback and the view spun whenever the cursor
+    // rested near a screen edge. Now it waits for a click instead (and says so).
+    const ci = await C.evaluate(() => ({ noLock: window.G.input.noLock, needClick: window.G.input.needClick, locked: window.G.input.locked }));
+    await C.mouse.move(640, 360); await sleep(150); await C.mouse.move(1272, 360, { steps: 4 }); await sleep(150);
+    const yawE0 = await C.evaluate(() => window.G.player.yaw); await sleep(1500);
+    const yawE1 = await C.evaluate(() => window.G.player.yaw);
+    const prompt = await C.evaluate(() => { const e = document.getElementById('lockprompt'); return !!e && !e.classList.contains('hidden'); });
+    await C.mouse.move(640, 360);
+    log(`client lock after a network start: ${JSON.stringify(ci)}, prompt ${prompt}; cursor at the edge 1.5 s: yaw ${yawE0.toFixed(2)} -> ${yawE1.toFixed(2)}`);
+    assert(!ci.noLock, 'a refused network-started pointer lock switched the client to edge turning');
+    assert(Math.abs(yawE1 - yawE0) < 0.01, `client view turns on its own with the cursor at the screen edge: ${yawE0} -> ${yawE1}`);
+    assert(ci.locked || prompt, 'no "click to look around" prompt while the client waits for a click');
+    // ...and teammates' yaw replicates the short way round across +-pi: the host turns through it, both screens draw it
+    const turn = [];
+    for (let i = 0; i < 24; i++) {
+      const w = Math.atan2(Math.sin(2.5 + i * 0.07), Math.cos(2.5 + i * 0.07));
+      await H.evaluate((w) => { window.G.player.yaw = w; }, w); await sleep(60);
+      turn.push(await C.evaluate(() => { const a = window.G.avatars.map.get(0); return a ? a.g.rotation.y : null; }));
+    }
+    const wrapA = (d) => Math.atan2(Math.sin(d), Math.cos(d));
+    let maxStep = 0; for (let i = 3; i < turn.length; i++) if (turn[i] !== null && turn[i - 1] !== null) maxStep = Math.max(maxStep, Math.abs(wrapA(turn[i] - turn[i - 1])));
+    log(`host turned through +-pi: client-drawn avatar yaw ${turn.filter((_, i) => i % 6 === 0).map((v) => v === null ? '-' : v.toFixed(2)).join(' ')}, max step ${maxStep.toFixed(2)} rad`);
+    assert(turn[turn.length - 1] !== null && turn[turn.length - 1] < -1.5 && maxStep < 0.6, `teammate avatar yaw across +-pi: max step ${maxStep}, last ${turn[turn.length - 1]} (should have crossed to about -2.3)`);
     // v8.8 team scaling: two lamplighters = Murk caps / surges x1.7 and health x1.1 (DATA.coop)
     // v8.9: the Lamp-Eater's own factor x1.5 (DATA.enemies.lampEater.hpPerExtraPlayer)
+    // v8.13 (co-op harder): caps / surges x1.8, health x1.2, the Lamp-Eater x2
     const sc = await H.evaluate(() => [window.G.coopScale, window.G.murkHp, window.G.bossHp]);
-    assert(Math.abs(sc[0] - 1.7) < 1e-6 && Math.abs(sc[1] - 1.1) < 1e-6 && Math.abs(sc[2] - 1.5) < 1e-6, `team scaling for 2 players: ${sc}`);
+    assert(Math.abs(sc[0] - 1.8) < 1e-6 && Math.abs(sc[1] - 1.2) < 1e-6 && Math.abs(sc[2] - 2) < 1e-6, `team scaling for 2 players: ${sc}`);
     const hh = await H.evaluate(() => __game.state.hearth);
     // shared bar: embers the client collects fill the bar on both screens
     await H.evaluate((h) => __game.teleport(h.x + 8, h.z + 8), hh);
@@ -62,8 +87,11 @@ exports.run = async ({ browser, url, log }) => {
     assert(!o0.some((x) => o1.includes(x)), `offers overlap: ${o0} / ${o1}`);
     // a client's ability shows on the host (client as Lamplighter throws a Flare)
     await H.evaluate(() => { __game.qaSetClass(1, 'lamplighter'); __game.qaSetClass(0, 'keeper'); }); await sleep(1200);
-    const spot = await H.evaluate(() => { const L = __game.streetLampInfo(), h = __game.state.hearth; const l = L.filter((q) => !q.lit && Math.hypot(q.x - h.x, q.z - h.z) > 30).sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z))[0]; return { x: l.x + 2, z: l.z + 2 }; });
-    await Promise.all([C.evaluate((s) => { __game.teleport(s.x, s.z); __game.lookAt(s.x + 6, s.z, -0.2); }, spot), H.evaluate((s) => __game.teleportPlayer(1, s.x, s.z), spot)]);
+    const spot = await H.evaluate(() => { const L = __game.streetLampInfo(), h = __game.state.hearth; const l = L.filter((q) => !q.lit && Math.hypot(q.x - h.x, q.z - h.z) > 30).sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z))[0]; const W = window.G.world, wk = (x, z) => W.nav.walk[Math.floor(z) * W.nav.n + Math.floor(x)];   // v8.15: open ground by the lamp, facing open street (street districts are not a grid)
+      const near = [[2, 2], [-2, 2], [2, -2], [-2, -2], [0, 2], [2, 0], [0, -2], [-2, 0]].map(([a, b]) => [l.x + a, l.z + b]).find(([x, z]) => wk(x, z)) || [l.x, l.z];
+      let look = [near[0] + 6, near[1]]; for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8, p = [near[0] + Math.cos(a) * 6, near[1] + Math.sin(a) * 6]; if ([1, 2, 3, 4, 5, 6].every((t) => wk(near[0] + Math.cos(a) * t, near[1] + Math.sin(a) * t))) { look = p; break; } }
+      return { x: near[0], z: near[1], lx: look[0], lz: look[1] }; });
+    await Promise.all([C.evaluate((s) => { __game.teleport(s.x, s.z); __game.lookAt(s.lx, s.lz, -0.2); }, spot), H.evaluate((s) => __game.teleportPlayer(1, s.x, s.z), spot)]);
     await sleep(1500);
     await C.evaluate(() => __game.ability(0)); await sleep(1000);
     const flares = await H.evaluate(() => __game.flares());

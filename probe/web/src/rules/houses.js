@@ -21,6 +21,7 @@ export function saveHouse(G, h) {
   G.audio.houseSaved();
   G.ui.toast(`The ${h.name} household is saved`, 'good');
   G.ui.hint(DATA.hints.houseSaved, 'houseSaved', true);
+  G.ui.story('saved');
   G.ui.pulseOil();
   spawnBarEmbers(G, h.lanternX, h.lanternZ, DATA.bar.embers.house, 'house');
 }
@@ -35,6 +36,7 @@ export function loseHouse(G, h, why) {
   if (near) G.audio.houseLost();
   G.ui.toast(why === 'snuffer' ? `A Snuffer took the ${h.name} house` : `The ${h.name} household is lost`, 'bad');
   G.ui.hint(DATA.hints.lost, 'lost');
+  if (why === 'snuffer') G.ui.story('taken');   // only these come back as Murk at the beacon
 }
 
 

@@ -1,5 +1,8 @@
 // Keyboard + mouse (pointer lock) and touch (left stick, right-half look, on-screen buttons).
-// Left/right arrows turn (A/D strafe); without pointer lock the cursor at a screen edge also turns.
+// Left/right arrows turn (A/D strafe); when pointer lock is refused (noLock) the cursor at a screen edge also turns.
+// v8.13: a lock asked for without a click of yours (a co-op night started by the host) that the browser refuses does NOT
+// switch to the edge-turning fallback (the view spun on its own whenever the cursor rested near an edge); the game asks
+// you to click instead (needClick), and that click captures the mouse.
 const TOUCH_LOOK = 4.0;        // touch drag px -> mouse px
 const KEY_TURN = 2.4;          // rad/s for the arrow keys
 const EDGE = 0.1, EDGE_TURN = 2.6; // outer 10% of the screen turns at up to this rad/s while unlocked
@@ -16,6 +19,8 @@ export class Input {
     this.locked = false;
     this.noLock = false;        // pointer lock refused right now: mouse-position look + edge turning; retried on the next click
     this.mouseX = -1;           // last cursor x (0..1) while unlocked, for edge-of-screen turning
+    this.needClick = false;     // a lock asked for without a click was refused: show "click to look around"
+    this.promptEl = null;
     this.enabled = false;      // gameplay input active
     this.isTouch = false;
     this.touch = { stickId: null, ox: 0, oy: 0, x: 0, y: 0, lookId: null, lx: 0, ly: 0, beam: false, use: false, hold: false };
@@ -62,21 +67,34 @@ export class Input {
     canvas.addEventListener('wheel', (e) => { if (this.enabled) { this.cycleQ = true; e.preventDefault(); } }, { passive: false });
     document.addEventListener('pointerlockchange', () => {
       this.locked = document.pointerLockElement === canvas;
-      if (this.locked) { this.noLock = false; this.mouseX = -1; }
+      if (this.locked) { this.noLock = false; this.needClick = false; this.mouseX = -1; }
       if (this.onLockChange) this.onLockChange(this.locked);
     });
-    document.addEventListener('pointerlockerror', () => { this.noLock = true; this.locked = false; });
+    document.addEventListener('pointerlockerror', () => { if (this.lastDirect === false) this.needClick = true; else this.noLock = true; this.locked = false; });
     document.documentElement.addEventListener('mouseleave', () => { this.mouseX = -1; });
     addEventListener('touchstart', () => this.setTouch(true), { passive: true, once: true });
   }
 
   // A refusal (sandboxed iframe, Chrome's re-lock cooldown after Esc) only switches to the fallback until
-  // the next click, which asks again.
-  requestLock() {
+  // the next click, which asks again. direct = false: asked for without a click of the player's (a network message);
+  // the browser refuses those, so a refusal only asks for a click (needClick), never the edge-turning fallback.
+  requestLock(direct = true) {
+    this.lastDirect = direct;
+    const refused = () => { if (direct) this.noLock = true; else this.needClick = true; };
     try {
       const p = this.canvas.requestPointerLock && this.canvas.requestPointerLock();
-      if (p && p.catch) p.catch(() => { this.noLock = true; });
-    } catch (err) { this.noLock = true; }
+      if (p && p.catch) p.catch(refused);
+    } catch (err) { refused(); }
+  }
+  // the "click to look around" note while the mouse waits to be captured (only after a refused indirect lock)
+  updatePrompt() {
+    const show = this.enabled && this.needClick && !this.locked && !this.noLock && !this.isTouch;
+    if (!this.promptEl) {
+      if (!show || typeof document === 'undefined') return;
+      this.promptEl = document.createElement('div'); this.promptEl.id = 'lockprompt'; this.promptEl.className = 'caps hidden';
+      this.promptEl.textContent = 'Click to look around'; document.body.appendChild(this.promptEl);
+    }
+    this.promptEl.classList.toggle('hidden', !show);
   }
   exitLock() { if (document.pointerLockElement) document.exitPointerLock(); }
 
@@ -169,12 +187,13 @@ export class Input {
       let turn = 0;
       if (k.has('ArrowRight')) turn += KEY_TURN;
       if (k.has('ArrowLeft')) turn -= KEY_TURN;
-      if (!this.locked && !this.isTouch && this.mouseX >= 0) {
+      if (this.noLock && !this.locked && !this.isTouch && this.mouseX >= 0) {
         if (this.mouseX < EDGE) turn -= EDGE_TURN * (EDGE - this.mouseX) / EDGE;
         else if (this.mouseX > 1 - EDGE) turn += EDGE_TURN * (this.mouseX - (1 - EDGE)) / EDGE;
       }
       out.lookX += turn * STEP * Math.min(1.6, this.sens);
     }
+    if (first) this.updatePrompt();
     return out;
   }
   clear() { this.lookDX = this.lookDY = 0; this.plantQ = this.cycleQ = false; this.abQ = [false, false]; this.jumpQ = false; this.pickQ = -1; this.laterQ = false; this.mouseBeam = false; const T = this.touch; T.beam = T.use = false; }

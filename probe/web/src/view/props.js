@@ -134,7 +134,17 @@ export function lighthouseModel(B, walls) {
 export function streetDressing(world, walls) {
   const ar = makeRng(hashSeed('art3-dress', world.seed, world.nightIndex));
   const K = 0.28, KH = 0.13;
-  for (const blk of world.blocks) {
+  if (world.blockMap) {
+    // v8.15 street districts: bollards at the corners of the open squares; kerbs and railings come with the canal
+    for (const q of world.squares) {
+      if (q.kind === 'court') continue;
+      for (const [a, b] of [[1, 1], [1, -1], [-1, -1], [-1, 1]]) {
+        const lx = a * (q.hw - 0.5), lz = b * (q.hd - 0.5), cx = q.x + q.ax * lx - q.az * lz, cz = q.z + q.az * lx + q.ax * lz;
+        add(walls, cyl(0.13, 0.17, 0.75, 6), cx, 0.38, cz);
+        add(walls, oct(0.16), cx, 0.8, cz);
+      }
+    }
+  } else for (const blk of world.blocks) {
     const { x0, x1, z0, z1 } = blk;
     const water = (zz) => world.water.some((w) => zz > w.z0 - 0.5 && zz < w.z1 + 0.5);
     // north / south edges (skip where the canal kerb already runs)
@@ -152,7 +162,7 @@ export function streetDressing(world, walls) {
     }
   }
   // canal railings: posts every ~2 m on the kerb + a top rail and a mid rail (water is solid anyway)
-  for (const w of world.water) {
+  if (!world.canal) for (const w of world.water) {
     const L = w.x1 - w.x0;
     for (const zz of [w.z0 + 0.15, w.z1 - 0.15]) {
       add(walls, box(L, 0.07, 0.07), (w.x0 + w.x1) / 2, 1.0, zz);
@@ -166,7 +176,7 @@ export function streetDressing(world, walls) {
     }
   }
   // bridges: stone piers at the four corners and an iron bowstring arch along each side (over the existing rails)
-  for (const bi of world.bridges) {
+  if (world.canalLine >= 0) for (const bi of world.bridges) {
     const z0 = world.canalLine * world.pitch, z1 = z0 + world.S, zc = (z0 + z1) / 2, half = (z1 - z0) / 2;
     for (const xx of [bi * world.pitch + 0.15, bi * world.pitch + world.S - 0.15]) {
       if (xx < 0.5 || xx > world.E - 0.5) continue;

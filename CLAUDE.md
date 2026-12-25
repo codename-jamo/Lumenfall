@@ -12,7 +12,8 @@ burn the Murk with your lantern beam. Rules: `docs/LAMPLIGHTERS.md`. Game README
 
 ## Stack
 - `probe/web`: Three.js r187 vendored in `vendor/` (import map `three`), plain ES modules, **no build step, no bundler**.
-  All sound is synthesised. There are no network fetches except co-op signaling.
+  All sound is synthesised by default; the `sfx` flag (v8.12) plays recorded sounds from `probe/web/sfx/` (fetched in
+  the background, synth as the fallback). There are no other network fetches except co-op signaling.
 - Co-op: PeerJS (vendored, loaded only on Host/Join), **host-authoritative**. The host's browser runs the simulation
   and clients send intents. 2–4 players. `#signal=host:port` points at a local signaling server.
 - QA hooks: `window.__game` (tests and the balance bot drive the game through it, so keep it working).

@@ -5,6 +5,71 @@ import { DATA } from './data.js';
 const TK = DATA.classes.tinkerer.name;   // the 4th class's name lives in one place (data.js)
 export const CHANGELOG = [
   {
+    v: 'v8.15', date: '2026-12-24', title: 'Real streets instead of a grid',
+    notes: [
+      'The districts are no longer a neat grid of identical blocks. Each night is a real street map: a winding high street, side streets and back streets, narrow lanes ending in little courts, terraces of houses that follow the street, and a market square.',
+      'The beacon is no longer at the end of a straight road. It hides in a corner of the district, down one or two crooked back streets, so reaching it means finding your way and lighting the streets as you go.',
+      'Canal nights have a proper winding canal now, crossed by two or three bridges.',
+      'The map shows the street network, and reclaimed ground turns amber street by street.',
+    ],
+  },
+  {
+    v: 'v8.14', date: '2026-12-24', title: 'A kinder First Round, and quicker oil by the lamps',
+    notes: [
+      'Standing right by a lit lamp now refills your oil much faster (5 a second, up to half), so a quick stop at the nearest lamp gets you going again. Stations are still the only way back to full.',
+      'The tutorial waits for you: every line stays up long enough to read, even if you have already done what it asks (a tick shows you did).',
+      'Relighting is explained better in the tutorial: hold E at the lamp while the ring fills, and it tells you to keep holding if you let go too soon.',
+      'In the tutorial a Snuffer only rises, and only snuffs, while you can see the lamp it goes for. Look away and it waits.',
+      'When the first Wisp burns up in the lamp\'s light, the tutorial says so: where lamp and lantern light meet, the Murk burns.',
+      'The tutorial now tells you what happens at 0 oil: alone it ends the run; in co-op you go down until a friend holds E on you or you crawl into lamplight.',
+      'The tutorial\'s arrow to your next goal is bigger and glows at the edge of the screen, and a goal behind you shows at the side, not under the text.',
+    ],
+  },
+  {
+    v: 'v8.13', date: '2026-12-24', title: 'Harder co-op, a tougher Lamp-Eater, and a clearer low-oil warning',
+    notes: [
+      'Co-op is harder: each extra lamplighter now brings more Murk at once, bigger surges and tougher Murk than before. A team that sticks together and works for it still wins, but losing a house or a lamp is normal now.',
+      'The Lamp-Eater is much tougher in co-op: far more health for each extra player, more wisps around it, a bigger ring of wisps when it roars, and a lamp it drinks heals it properly. Keep it away from your lamps. Solo is unchanged.',
+      'Reviving a guttering teammate takes a little longer (3 s), they get up with less oil, and getting back up on your own in connected light takes longer. Going down now costs the team something.',
+      'Fixed: in co-op your view could spin by itself. When a night started from the host, the game couldn\'t capture the mouse and fell back to turning whenever the cursor rested near a screen edge. Now it just shows "Click to look around" until you click.',
+      'Low oil is easier to notice. Below 25 oil the edges of the screen darken and beat with your heartbeat, and under 10 oil they glow ember red and your oil gauge beats red too. The middle of the screen stays clear.',
+      'Below 25 oil your footsteps (and a little of the Murk\'s noise) quieten so the heartbeat sits on top, and the heartbeat gets a bit louder as your oil runs out.',
+    ],
+  },
+  {
+    v: 'v8.12.3', date: '2026-12-24', title: 'The night the lights went out',
+    notes: [
+      'A new opening scene: see how Lumenport lost its light, and why you carry a lantern. It plays once, before your next solo game. Skip it with the Skip button or Esc, or watch it again from "Opening scene" on the title screen.',
+      'The game now tells its story as you play: new lines on the title screen, at the start of each night, at the big moments, and when you win or lose.',
+    ],
+  },
+  {
+    v: 'v8.12.2', date: '2026-12-24', title: 'Recorded sounds for everyone',
+    notes: [
+      'The recorded sound effects are now on for everyone: footsteps, a voice for each kind of Murk, and recorded versions of the street, the lamps, your beam, the cards and the bells. No need to add anything to the address any more.',
+      'The warning sound before a Murk strikes now comes from that Murk, so you can hear which side the hit is coming from. Up close it is as loud as ever; one winding up at your teammate across the street is quieter.',
+      'The Lamp-Eater\'s growl as it winds up comes from the Lamp-Eater too.',
+      'Prefer the old sounds? Add #flags=-sfx to the end of the address.',
+    ],
+  },
+  {
+    v: 'v8.12.1', date: '2026-12-24', title: 'Recorded sounds: louder Murk and heartbeat',
+    notes: [
+      'With the recorded sounds preview on (#flags=sfx): the Murk\'s voices, footsteps, growls and deaths are clearly louder.',
+      'The low-oil heartbeat is louder, and the Murk\'s whispers and choir now fade back when your oil is nearly gone so you can hear it.',
+      'The pour of oil at a refill station and the steam whistle warning are louder.',
+    ],
+  },
+  {
+    v: 'v8.12', date: '2026-12-24', title: 'Recorded sounds (preview)',
+    notes: [
+      'An opt-in preview of real recorded sound effects in place of the made-on-the-fly ones: add #flags=sfx to the end of the game\'s address and reload. Nothing changes if you leave it off.',
+      'With the preview on you hear footsteps (yours, your teammates\' and the Murk\'s), and each kind of Murk has its own voice: a cry when it comes for you, mutters while it prowls nearby, a yelp when your beam catches it, a snarl as it attacks, and its own sound as it dies.',
+      'The street, the wind, the lamps, your beam, the cards, the bells and the Lamp-Eater all get recorded versions too. The sounds load in the background while you play, so the game starts as fast as before.',
+      'The low-oil heartbeat still cuts through, and the music still drops back under warnings. Tell us how it sounds with Send feedback.',
+    ],
+  },
+  {
     v: 'v8.11', date: '2026-12-23', title: 'The Murk moves better',
     notes: [
       'Gloams no longer stand around in the dark waiting: every Gloam comes for you. Only Wisps hang back as glowing eyes at the edge of your light.',

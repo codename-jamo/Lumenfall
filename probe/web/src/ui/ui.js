@@ -7,6 +7,7 @@ import { stationList } from '../rules/stations.js';
 import * as Meta from '../rules/meta.js';
 import { lv, tlv } from '../rules/cards.js';
 import { teamHTML } from './hud82.js';
+import { lowOilPulse } from '../view/lowOilFx.js';
 import { chipInfo, cardDelta, cardText, draftWhy, KIND_LABEL, tagHTML, renderFieldGuide, refreshFeedbackLinks, renderCodex } from './guide.js';
 
 const $ = (id) => document.getElementById(id);
@@ -128,6 +129,13 @@ export class UI {
   flash(a) { this.flashA = Math.min(0.6, this.flashA + a); }
   pulseOil() { this.flash(0.15); }
   banner(title, sub, hold = 4) { $('night-title').textContent = title; $('night-sub').textContent = sub; $('banner').style.opacity = 1; this.bannerT = hold; }
+  // a story line under the night banner (DATA.story, docs/LORE.md). Its own slot: it never queues with or hides a hint.
+  story(id) {
+    const S = DATA.story, text = S.lines[id], key = 'story:' + id;
+    if (!text) return;
+    if (S.once.includes(id)) { if (this.hintShown.has(key)) return; this.hintShown.add(key); this.persist(); }
+    $('story').textContent = text; $('story').style.opacity = 1; this.storyT = S.hold;
+  }
   fade(on) { $('fade').style.opacity = on ? 1 : 0; }
 
   update(dt) {
@@ -150,12 +158,20 @@ export class UI {
     }
     if (this.bannerT !== undefined) { this.bannerT -= dt; if (this.bannerT < 0) $('banner').style.opacity = G.phase === 'stand' || G.phase === 'boss' ? 1 : 0.0; }
 
+    if (this.storyT > 0) { this.storyT -= dt; if (this.storyT <= 0) $('story').style.opacity = 0; }
+
     this.hurtA = Math.max(0, this.hurtA - dt * 1.6);
     this.flashA = Math.max(0, this.flashA - dt * 3);
     $('vignette').style.opacity = this.hurtA;
     $('flash').style.opacity = this.flashA;
-    const oilF = P.oil / DATA.player.maxOil;
-    $('lowoil').style.opacity = G.world && P.alive ? Math.max(0, (0.35 - oilF) / 0.35) * 0.8 * (0.85 + 0.15 * Math.sin(G.time * 6)) : 0;
+    // low oil: the screen edges close in from 35 oil; v8.13 below the heartbeat threshold they darken further and beat with
+    // the heartbeat, and under 10 oil the edge turns a deep ember red (the centre always stays clear: no full-screen flash)
+    const oilF = P.oil / DATA.player.maxOil, LP = lowOilPulse(G);
+    const pre = G.world && P.alive ? Math.max(0, (0.35 - oilF) / 0.35) * 0.55 : 0;
+    const lo = LP.k >= 0 ? 0.5 + 0.3 * LP.k + LP.pulse * (0.12 + 0.18 * LP.k) : 0;
+    $('lowoil').style.opacity = Math.min(1, Math.max(pre, lo)).toFixed(3);
+    $('lowoil').classList.toggle('crit', LP.crit > 0);
+    $('lowoil').style.setProperty('--crit', (LP.crit > 0 ? 0.45 + 0.55 * LP.crit : 0).toFixed(3));
     // surge: teal smog creeps in at the screen edges as it closes in
     const si = G.world && P.alive && ['walk', 'stand'].includes(G.phase) ? (G.surge.intensity || 0) : 0;
     $('surgewarn').style.opacity = si > 0.05 ? Math.min(1, si * 1.1) * (0.8 + 0.2 * Math.sin(G.time * 3)) : 0;
@@ -323,7 +339,7 @@ export class UI {
       return u.length > 7 ? [...u.slice(0, 6), `${u.length - 6} more`] : u;
     };
     const list = (arr) => (arr.length < 2 ? arr.join('') : arr.slice(0, -1).join(', ') + ' and ' + arr[arr.length - 1]);
-    const fam = [];
+    const fam = [`<span class="story">${esc(DATA.story.lines[won ? 'won' : 'lost'])}</span>`];
     if (R.saved.length) fam.push(`The ${list(names(R.saved))} household${R.saved.length > 1 ? 's are' : ' is'} safe.`);
     else fam.push('No window was relit this time. The street will wait for you.');
     if (R.lost.length) fam.push(`<span class="lost">The Murk took the ${list(names(R.lost))} household${R.lost.length > 1 ? 's' : ''}.</span>`);
@@ -444,6 +460,7 @@ const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 // you (arrow), and the surge (teal wedge + line to its target, the target ringed during the warning).
 // Text glyphs are always drawn upright (positions go through the same transform, the glyph itself is not rotated).
 const mapCache = new WeakMap();
+const blockMapCache = new WeakMap();   // v8.15: per-district block image for the minimap
 function drawMap(G, cv, big) {
   const W = G.world; if (!W || !cv || !W.nav) return;
   const c = cv.getContext('2d'), S = cv.width, E = W.E, k = S / E;
@@ -482,7 +499,34 @@ function drawMap(G, cv, big) {
   c.drawImage(m.off, 0, 0, S, S);
   // blocks: teal -> amber by how much of the ground around them is reclaimed
   const fr = G.chain.blockFrac || [];
-  for (const b of W.blocks) {
+  if (W.blockMap) {
+    // v8.15 street districts: blocks are drawn cell by cell (teal -> amber), the squares as shapes
+    let bm = blockMapCache.get(W);
+    if (!bm) { const off = document.createElement('canvas'); off.width = off.height = n; bm = { off, img: off.getContext('2d').createImageData(n, n), key: '' }; blockMapCache.set(W, bm); }
+    const key = fr.map((v) => Math.round(v * 40)).join(',');
+    if (bm.key !== key) {
+      bm.key = key;
+      const bd = bm.img.data;
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+        const id = W.blockMap[j * n + i], o = ((n - 1 - j) * n + (n - 1 - i)) * 4;
+        if (id < 0) { bd[o + 3] = 0; continue; }
+        const fb = Math.min(1, (fr[id] || 0) * 1.4);
+        bd[o] = Math.round(30 + (192 - 30) * fb); bd[o + 1] = Math.round(64 + (127 - 64) * fb); bd[o + 2] = Math.round(62 + (44 - 62) * fb); bd[o + 3] = 255;
+      }
+      bm.off.getContext('2d').putImageData(bm.img, 0, 0);
+    }
+    c.drawImage(bm.off, 0, 0, S, S);
+    for (const q of W.squares) {
+      if (q.kind !== 'hearth' && q.kind !== 'beacon' && q.kind !== 'market') continue;
+      c.fillStyle = q.kind === 'hearth' ? 'rgba(192,127,44,0.55)' : 'rgba(150,190,200,0.18)';
+      c.beginPath();
+      for (const [a, b2] of [[1, 1], [1, -1], [-1, -1], [-1, 1]]) {
+        const x = q.x + q.ax * a * q.hw - q.az * b2 * q.hd, z = q.z + q.az * a * q.hw + q.ax * b2 * q.hd;
+        c.lineTo(X(x), Y(z));
+      }
+      c.closePath(); c.fill();
+    }
+  } else for (const b of W.blocks) {
     const fb = Math.min(1, (fr[b.id] || 0) * 1.4), pad = 0.8 * k;
     const r = Math.round(30 + (192 - 30) * fb), g = Math.round(64 + (127 - 64) * fb), bl = Math.round(62 + (44 - 62) * fb);
     c.fillStyle = b.kind === 'hearth' ? '#c07f2c' : `rgb(${r},${g},${bl})`;

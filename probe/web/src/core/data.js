@@ -8,7 +8,7 @@
 // =====================================================================================
 
 // Shown on the title screen, in the pause screen and in feedback reports. Bump on every deploy.
-export const VERSION = 'v8.11';
+export const VERSION = 'v8.15';
 // PTR (public test realm): a separate build at /ptr/ for testing the grounded-realism look. Own saves (index.html
 // prefixes storage keys), own co-op rooms (idPrefix), feedback labelled 'ptr'. The live game is CHANNEL 'live'.
 export const CHANNEL = 'ptr';
@@ -46,6 +46,9 @@ export const DATA = {
     oilTrickleCapBlazing: 0.75,   // v8.8: ...and Blazing trickles up to this share of max oil (Lit stops at oilTrickleCap)
     gaugeRestAlpha: 0.45,         // oil gauge opacity when full and steady (it never fades out while playing)
     oilTrickleCap: 0.5,           // share of max oil the light trickle stops at
+    // v8.14 (feedback #32: "regaining oil standing next to a lit lamp is slow"): right by the post of a connected, lit
+    // lamp (street or planted) the trickle runs at oilTricklePost instead of 1.5/s. Same cap (half; Blazing 3/4).
+    oilTricklePost: 5.0, oilPostRadius: 2.5,
     lowOil: 25,                   // telemetry: "time below this much oil" (run stats + feedback report)
     // JUMP (v8.2, Space): a simple vertical hop. While higher than jumpClear m you clear low obstacles (the Hearth's
     // brazier rim, the fountain basin); buildings and the canal water stay solid.
@@ -250,7 +253,10 @@ export const DATA = {
     snuffer: { hp: 34, speed: 2.8, radius: 0.45, snuffTimeLamp: 3.0, snuffTimeHouse: 4.0, seekRange: 60, keepTarget: 1.5,
                regenDark: 2, mass: 1.0 },
     // v8.9 hpPerExtraPlayer: co-op boss health x (1 + this x (players - 1)) INSTEAD of coop.hpPerExtraPlayer (solo x1)
-    lampEater: { hp: 2000, hpPerExtraPlayer: 0.5, speed: 2.0, radius: 1.5, slamDamage: 22, slamRange: 4.0, windup: 1.0, cooldown: 2.4,
+    // v8.13 (#32/#33, 3 players won with 36/36 houses and "the boss needs to be harder to kill"): 0.5 -> 1.0, and in co-op
+    // every extra player adds coopWisps to each wisp spawn and coopPhase2Wisps to the roar's ring; coopDrinkScale: a drunk
+    // lamp heals drinkHeal x the team health factor (a flat 120 was nothing against a 3-player boss). Solo is unchanged.
+    lampEater: { hp: 2000, hpPerExtraPlayer: 1.0, coopWisps: 1, coopPhase2Wisps: 3, coopDrinkScale: true, speed: 2.0, radius: 1.5, slamDamage: 22, slamRange: 4.0, windup: 1.0, cooldown: 2.4,
                drinkRange: 16, drinkTime: 2.0, drinkHeal: 120, drinkGrow: 0.1, spawnWispEvery: 5, mass: 14,
                // only Blazing light hurts its core: damage from anything while it is NOT in Blazing is multiplied by this
                // v8.2: 0 -> 0.35. Blazing is rarer (two placed Lit cores), and at 0 bots reached the boss and lost 14 of 15 fights
@@ -318,18 +324,20 @@ export const DATA = {
     // (v8: two players' glows no longer make Blazing, so co-op is harder without touching this)
     // v8.8 (testers: solo "difficult", co-op "wasn't super difficult"): 0.6 -> 0.7, solo x0.85, and Murk health grows
     // with the team (every extra lamplighter brings another beam)
-    scalePerExtraPlayer: 0.7,
+    // v8.13 (#32/#33 "co-op too easy"): 0.7 -> 0.8 (0.85 with the health below snowballed: a stalled bot team met
+    // 100+ Murk surges, since surges also grow with the surge count and the night's drag)
+    scalePerExtraPlayer: 0.8,
     soloScale: 0.85,             // solo: Murk caps and surge sizes x this
-    hpPerExtraPlayer: 0.1,        // Murk health x (1 + this x (players - 1)); solo x1. The boss uses enemies.lampEater.hpPerExtraPlayer
+    hpPerExtraPlayer: 0.2,        // Murk health x (1 + this x (players - 1)); solo x1. The boss uses enemies.lampEater.hpPerExtraPlayer (v8.13: 0.1 -> 0.2)
     // GUTTERING (the co-op down state): at 0 oil you go down for downTime s as a dim cut-off light
     downTime: 30,
     downGlow: 2.2,                // Dim radius of a downed lamplighter's light (no Lit band: never a Blazing owner)
     downCrawl: 0.3,               // move speed x this while down (drag yourself toward the light)
-    reviveHold: 2.0,              // s a teammate holds E on you
+    reviveHold: 3.0,              // s a teammate holds E on you (v8.13: 2 -> 3; 6 downs and 6 revives cost a team nothing)
     reviveRange: 2.6,
     reviveCost: 20,               // oil the reviver gives up...
-    reviveOil: 35,                // ...and you wake with this much
-    reviveInLight: 12,            // s lying inside CONNECTED Lit light revives you on your own
+    reviveOil: 25,                // ...and you wake with this much (v8.13: 35 -> 25: back up, but on the heartbeat)
+    reviveInLight: 18,            // s lying inside CONNECTED Lit light revives you on your own (v8.13: 12 -> 18)
     colors: ['#ffcf7a', '#7ad8ff', '#ff94b8', '#a6ef8a'],
     names: ['Lamplighter 1', 'Lamplighter 2', 'Lamplighter 3', 'Lamplighter 4'],
     spawn: [[1.5, 4.2], [-1.5, 4.2], [3.2, 5.6], [-3.2, 5.6]], // offsets from the Hearth at night start
@@ -626,6 +634,36 @@ export const DATA = {
     trapCold: 'That trap is COLD (grey): traps only work in connected Lit light. A Flare arms one out in the dark. Hold E on your own trap to pick it up.',
   },
 
+  // STORY LINES (docs/LORE.md): one short line under the night banner (G.ui.story(id)). They never teach a rule on their
+  // own: the plain instruction still comes through hint / caption / toast. `once` = shown once per player.
+  story: {
+    hold: 7,                      // s a line stays up
+    once: ['cut', 'saved', 'snuffer', 'taken'],
+    // the opening scene's captions (flag intro): seconds on screen; the shots are timed in view/introScene.js
+    opening: [
+      { at: 1.0, to: 5.9, text: 'For forty years, Lumenport had no night.' },
+      { at: 7.0, to: 10.8, text: 'We were proud of that.' },
+      { at: 14.2, to: 18.2, text: 'Now every one of them has come back.' },
+      { at: 20.6, to: 23.7, text: 'One fire never ran on their Engine.' },
+      { at: 26.3, to: 1e9, text: 'Take your lantern. Bring them home.' },
+    ],
+    lines: {
+      night1: 'The Guild\u2019s first route. Every apprentice learned it blindfold, for a joke.',
+      night2: 'The stokers lived here. They hung blankets over the windows to sleep.',
+      night3: 'This is where they put it. Under the water, where nobody would look.',
+      firstLamp: 'That flame came from the Hearth. Keep it joined, and it will hold.',
+      cut: 'It has lost its way home. Join it up again, quickly.',
+      saved: 'They\u2019re awake. Write them in the Ledger.',
+      taken: 'They\u2019ll be at the beacon tonight. Not as themselves.',
+      snuffer: 'It knows which lamp to take. It used to light them.',
+      beacon: 'Hold it. The night has to go through you to leave.',
+      dawn: 'One night paid.',
+      boss: 'It learned to eat from the Engine.',
+      won: 'Three nights paid. The harbour can see the morning.',
+      lost: 'The Hearth still burns. Another crew goes out tomorrow.',
+    },
+  },
+
   // Onboarding words (src/guide.js). Plain language; numbers come from the stats above.
   guide: {
     tutorialMaxHold: 120,          // night 1: normal spawns wait for relight+beam+plant, or this many s
@@ -651,6 +689,8 @@ export const DATA = {
     // the live light chip answers two questions only: is my oil refilling or draining, and am I in a burst zone?
     chip: {
       up: 'Connected light: trickles back to half',
+      upPost: 'By the lamp: refilling quickly, to half',
+      frHold: 'Low on purpose: the tutorial holds your oil',
       upFast: 'Two lights overlap: refilling faster, to 3/4',
       station: 'Station: refilling from its reservoir',
       hearth: 'The Hearth: refilling \u00B7 it never runs dry',

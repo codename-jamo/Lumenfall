@@ -4,7 +4,8 @@ A playable first-person probe of `docs/LAMPLIGHTERS.md`, built to answer one que
 **is the Reclaim loop fun?** Walk out of the last lit Hearth into a dark district, relight dead lamps into a
 chain of light, save households, carry the chain to the great beacon, and hold it while the Murk surges back.
 Rules: `docs/LAMPLIGHTERS.md` ("The rules (Reclaim core)"). Three.js r187 (vendored), plain ES modules, no build step,
-no network fetches (except online co-op signaling, only when you pick co-op), all sound synthesised. It is not the
+no network fetches (except online co-op signaling, only when you pick co-op, and the recorded sounds behind the `sfx`
+flag), all sound synthesised by default. It is not the
 product; Unity stays the engine.
 
 ## Run it locally
@@ -24,13 +25,14 @@ From `probe/` (Node 18+; Playwright with Chromium, preinstalled in Claude's clou
 
 | Command | Does |
 | --- | --- |
-| `npm test` | version/syntax check (`npm run check`), smoke (boots on 4 URLs, 30 s of play, no errors), minimap orientation, golden (quick), firstround (a bot plays the whole First Round tutorial and tests Skip), murk (the bot plays 2 seeds x 6 min: fails if Gloams stand still for no reason, a watcher stands still over 1.5 s or waits over 25 s, or a Murk is stalled against a wall over 2 s; ~25 s) |
+| `npm test` | version/syntax check (`npm run check`), smoke (boots on 4 URLs, 30 s of play, no errors), minimap orientation, golden (quick), firstround (a bot plays the whole First Round tutorial and tests Skip; v8.14: every caption stays up at least 2.5 s, the hold-E feedback, the first Wisp's burn callout, and that a Snuffer neither rises nor snuffs while the player looks away, with the edge arrow showing), intro (the opening scene: captions, prompt, skip, replay), murk (the bot plays 2 seeds x 6 min: fails if Gloams stand still for no reason, a watcher stands still over 1.5 s or waits over 25 s, or a Murk is stalled against a wall over 2 s; ~25 s) |
 | `npm run check` | only the fast check: `VERSION` = newest changelog entry, every JS file parses |
 | `npm run test:full` | the above + 2-browser co-op over a local signaling server + the full golden set (~30 min) |
-| `npm run test:coop` | co-op only |
+| `npm run test:coop` | co-op only: `coop`, then `sfxcoop` (v8.12: two browsers with `#flags=sfx`; the client hears the Murk's footsteps, voices and loops from the replicated state, a broadcast world sound and a Wisp's tell; each player's hurt plays only on their own machine) |
+| `npm run test:sfx` | v8.12 recorded sounds only (tests/sfx.js, also part of `npm test`): with the flag off no `sfx/` file is fetched; with `#flags=sfx` the manifest (with `?v=`) and all 373 files load and decode, loops are seamless at their loop points, every manifest key is mapped, a short play starts recordings for a sampled set of calls, the beds, footsteps, Murk voices and a presence loop with no synth fallbacks, the music still ducks under a recorded cue, and the low-oil heartbeat keeps its energy above 150 Hz |
 | `npm run test:firstround` | First Round only. `node tests/run.js firstround --shots[=DIR]` also saves a screenshot of every beat |
 | `npm run test:murk` | Murk movement only (tests/murk.js) |
-| `node tests/run.js <names...>` | any of `smoke`, `mapcheck`, `snuffer`, `golden`, `coop`, `firstround`, `murk` |
+| `node tests/run.js <names...>` | any of `smoke`, `mapcheck`, `snuffer`, `golden`, `coop`, `firstround`, `intro`, `murk`, `sfx`, `sfxcoop` |
 | `npm run serve` | serve the game locally and print the URL |
 | `npm run deploy [-- --push]` | build, cache-bust and boot-check the GitHub Pages build; dry run unless `--push` (see Releasing) |
 
@@ -49,6 +51,9 @@ URL hash options (only `#name` hashes pass through the claude.ai artifact host):
 | `#test-firstround` | QA mode that turns the `firstRound` flag on and starts the **First Round** tutorial at once (Skip goes to the title). QA hooks: `__game.firstRound()`, `startFirstRound()`, `skipFirstRound()` |
 | `#flags=aidebug` | AI debug view (flag `aidebug`, off by default; view only): a label over each Murk with its type and what it is doing (`gloam · hunt`, `gloam · between swings`, `wisp · watch`, `snuffer · → lamp 12`, `· path` when it follows the nav field, `· stalled` in red) and a thin line to the point it steers at (amber: straight, teal: along the nav field) |
 | `#flags=firstRound` | Preview of the First Round tutorial (flag `firstRound`, off by default). It is a short, hand-made solo level that plays by itself on your first Play (until you finish or skip it), can be skipped at any time (the Skip button, or Esc and then Skip tutorial), and is replayed from the **Tutorial** button on the title screen. While the flag is on, the old night 1 taught street is not shown |
+| `#flags=-streets` | (v8.15) The old 6x6 grid district instead of the street network (flag `streets`, on by default). Street districts (`src/rules/streets.js`): a winding high street north from the Hearth that leaves the district on the far side from the beacon, side streets, back streets, lanes and courts, a market square, a winding canal with 2-3 bridges on canal nights; the beacon hides in a north corner behind one or two crooked back streets, and a layout is kept only if the walk to the beacon is at least 1.45x the straight line with no straight stretch over 55 m |
+| `#flags=-intro` | Turns off the opening scene (flag `intro`, on by default). It plays once, before your first solo Play, and from the **Opening scene** button on the title. Skip or Esc ends it. QA hooks: `__game.playIntro()`, `introAt(seconds)`, `introStep(dt)`, `introInfo()` |
+| `#flags=sfx` | (v8.12) Recorded sound effects (flag `sfx`, off by default): the recordings made for the Godot build play in place of the synthesised sounds, plus footsteps and Murk voices. See "v8.12: recorded sounds" below |
 | `#join-ABCDE` | Invite link: opens straight into joining co-op game `ABCDE` |
 | `#signal=host:port[/path][,secure]` | Co-op: use your own PeerJS signaling server instead of the public one (e.g. `#signal=127.0.0.1:9000`); combine with a join code as `#join-ABCDE&signal=...` |
 
@@ -77,6 +82,117 @@ If mouse capture is refused (sandboxed host, or Chrome's short re-lock cooldown 
 plain mouse movement plus **edge turning** (hold the cursor in the outer 10% of the screen) and the left/right arrows,
 and asks for capture again on your next click. The game pauses when the window loses focus or the tab is hidden.
 
+## v8.14: First Round fixes, quicker oil by the lamps (feedback #24, #26, #32)
+
+**Oil by the lamp post** (#32, "regaining oil standing next to a lit lamp is slow"). Why it was slow: connected Lit
+light trickled oil back at only 1.5/s (`oilTrickleLit`), the same anywhere in a lamp's 5.4 m Lit core, and nothing at
+all above half (`oilTrickleCap` 0.5, by design since v8). From 20 to 50 oil that was 20 s of standing still. Now, within
+`DATA.player.oilPostRadius` (2.5 m) of a **connected, lit lamp with a Lit core** (a street lamp or a planted lamp; not
+dim-only embers, not houses, the Hearth or the beacon, which are stations or never matter) the trickle runs at
+`oilTricklePost` 5/s: 20 to 50 in 6 s. The cap is unchanged (half; 3/4 in Blazing), so stations are still the only way
+back to full. `P.atPost` (rules/player.js `nearPost`); the light chip says "By the lamp: refilling quickly, to half".
+Bot, seeds 1-6 x 4 classes, 2400 s cap (noisy: a change this size reshuffles every run): wins 4 -> 5 of 24, losses
+(oil-outs) 6 -> 7, runs that hit the cap 14 -> 12, time below 25 oil 0.4% -> 0.3%, station refills per run 22 -> 26,
+time the bot waits at a lamp for the trickle 4.2 s -> 0.9 s per run. Damage taken in finished runs went up (160 -> 290
+per run, 4.9 -> 9.4 per minute), mostly two Keeper runs; the bot spends less time waiting and more time fighting.
+Golden re-recorded.
+
+**First Round** (`rules/firstRound.js`, `ui/firstRound.js`; #24, #26)
+- Captions wait for the player: a step moves on only after its caption has been up `readTime` (1.2 s + 0.3 s a word,
+  at least 2.5 s), even when the player already did it; a done step shows a tick until then. Its `onDone` runs at once
+  (the scripted Snuffer dissolves as soon as its lamp is out). Info steps last at least their read time too.
+- The scripted Snuffers (beats 5 and 6) rise only once the player can see lamp C (`playerSees`: within 30 m, within 40
+  degrees of where they face, no building in between), and their snuff pauses while the player looks away (`e.hold`,
+  read by `rules/enemies/snuffer.js`; never set outside the tutorial). The caption says "turn and watch it" until then.
+  Normal play is unchanged: Snuffers out of sight are part of the game (the toast and the minimap mark show them).
+- "Charging the lamp": the first relight says that lamps burn your oil and to hold E; while the ring fills it says
+  "keep holding: your oil pours in as the ring fills", let go early and "Not yet! Hold E until the ring is full" (also
+  for saving the house). `T.fill` reads `P.interact.progress`.
+- New info step `lightBurns` after the first Wisp. While it burns in Blazing light (lamp core + lantern core) the caption
+  and its marker say "burning in the lamp's light" (`e.burnT`, set by `damageEnemy` for `burn`; `e.killedBy`).
+- New info steps `lowOil` and `down` before the station refill (oil held at 20 so the heartbeat plays; `G.fr.holdOil`
+  stops the light trickle and station draws meanwhile, and the chip says so): at 0 oil your
+  lantern gutters out; alone that ends the run; in co-op you go down, then crawl into lamplight or a friend holds E.
+  (Solo has no getting back up except the Keeper's Second Wind.)
+- The edge arrow (target off screen) is a 48 px ringed arrow that glows in and out, with its label on a dark plate; a
+  target behind the player shows on the left or right edge (angle clamped to 99 degrees), never at the bottom over the
+  caption.
+
+## v8.13: harder co-op, a tougher co-op boss, the spinning fix, the low-oil warning
+
+**Co-op scaling** (`DATA.coop`, `rules/run.js` `teamScales`; solo is untouched: every change below needs 2+ players)
+
+| | solo | 2 players | 3 players | 4 players |
+| --- | --- | --- | --- | --- |
+| Murk caps and surge sizes (`G.coopScale`, 1 + 0.8 per extra; was 0.7) | x0.85 | x1.8 (was 1.7) | x2.6 (was 2.4) | x3.4 (was 3.1) |
+| Murk health (`G.murkHp`, 1 + 0.2 per extra; was 0.1) | x1 | x1.2 | x1.4 (was 1.2) | x1.6 |
+| Lamp-Eater health (`G.bossHp`, 1 + 1.0 per extra; was 0.5) | 2000 | 4000 (was 3000) | 6000 (was 4000) | 8000 |
+| Wisps per Lamp-Eater spawn (2 + `coopWisps` 1 per extra) | 2 | 3 | 4 | 5 |
+| Wisps in its phase 2 roar ring (4 + `coopPhase2Wisps` 3 per extra) | 4 | 7 | 10 | 13 |
+| Lamp it drinks heals (`drinkHeal` x `G.bossHp` with `coopDrinkScale`) | 120 | 240 | 360 | 480 |
+
+- **Reviving costs more** (`DATA.coop`): hold E for 3 s (was 2), the revived player wakes with 25 oil (was 35), and
+  lying in connected Lit light gets you up on your own in 18 s (was 12). The reviver still pays 20 oil.
+- **Why** (#32, #33): a 3-player team on v8.12 won all three nights (seed 25362, 26 min) with 36/36 houses, 100%
+  reclaimed and 6 downs / 6 revives; both testers said too easy and the boss needs to be harder to kill.
+- **Measured** with the balance bot plus bot-driven teammates (`__game.botTeam(n)`, `src/qaTeam.js`: players 2..n
+  follow the bot in formation, beam the nearest Murk, revive, refill, take cards and use abilities; a team that sticks
+  together, so it measures fighting strength more than map control). Seeds 25362 / 42, Lamplighter bot, v8.12 -> v8.13:
+  see the v8.13 commit and the handoff report for the table. Solo golden fingerprints are unchanged.
+
+**The spinning view in co-op** (#33, `ui/input.js`, `main.js` `enterPlay`): a co-op night (and a client's first night)
+starts from a network message, not a click, so the browser refuses the pointer lock. That refusal used to switch on the
+"lock refused" fallback, where the cursor near a screen edge turns you, so the view spun whenever the cursor rested near
+an edge. A lock asked for without a click (`requestLock(false)`) that is refused now only shows **Click to look
+around** (`#lockprompt`); the click captures the mouse. Edge turning is only for a refusal of a lock you clicked for
+(`noLock`). `tests/coop.js` checks it (client cursor at the edge for 1.5 s: yaw unchanged) and that a teammate turning
+through ±π is drawn the short way round on the other screen.
+
+**Low-oil warning** (#30, #31, #22, #23; local player only)
+- Screen edges (`#lowoil`, `ui/ui.js`, `view/lowOilFx.js`): they start closing in at 35 oil as before; below the heartbeat
+  threshold (25 oil) they darken further and beat with the heartbeat (timed from `audio.hbT`, the game clock without
+  audio); under 10 oil an ember-red rim joins them. The centre stays clear (no full-screen flash). DOM overlay, so it
+  is the same with `post` on and off.
+- Oil gauge (`view/viewmodel.js`, `gaugeMaterial` `uPulse`): under 10 oil the empty track glows ember red, the fill
+  burns red-white and the gauge swells slightly on each beat.
+- Mix (`audio/samples.js` `lowOilDuck`): below 25 oil footsteps (yours and teammates') duck x0.7 -> x0.3 at 0 oil, the
+  Murk's footsteps, voices and presence loops x0.9 -> x0.65 (telegraphs and attack calls are not ducked); the recorded
+  heartbeat goes from x4.5 to x(4.5 + 1.5k). `tests/sfx.js` renders the mix offline: heartbeat over your footsteps above
+  150 Hz at k=0.5 / k=1 went from 1.6 / 6.0 dB to 9.3 / 18.7 dB.
+
+## v8.12: recorded sounds (flag `sfx`, off by default)
+
+Add `#flags=sfx` to the address. The recorded sound effects made for the Godot build (godot branch,
+`godot/audio/override/`, sources in its `art/audio/README.md`) then play in place of the synthesised ones.
+- **Files:** `sfx/` holds 373 mono MP3s (LAME VBR `-q:a 5`, 5.2 MB) and `sfx/manifest.json`, all made by
+  `probe/tools/sfx/convert.mjs` (its README says how to re-make them). MP3 because every browser's `decodeAudioData`
+  takes it, including Safari and Firefox on Linux, which can't decode AAC without system codecs. Loops hold their first
+  0.2 s again at the end and play from 0.1 s in, so they loop sample-exact whatever padding a browser's MP3 decoder
+  leaves at the start.
+- **Loading** (`src/audio/samples.js`): 1.2 s after boot the manifest (`sfx/manifest.json?v=<VERSION>`) and the files
+  (`?h=<content hash>`, so a changed file is never served stale) are fetched in the background, 6 at a time, and decoded
+  once the audio has started. Nothing waits for them: every sound plays its synth version until its recording has
+  decoded, and for good if a file fails to load.
+- **Mapping:** every `G.audio.*` sound with a recording (player, abilities and traps, district and night, menu and
+  cards, boss phase plus the Lamp-Eater's roar, Murk telegraphs and deaths) and the beds (wind, howl, whisper, choir,
+  lamp, pour, the beam's hum and whistle, and the beam at heats 0 / 50 / 100 crossfaded by heat). Names, rate gates,
+  levels and distance gain follow the Godot build (`godot/play/audio_view.gd`): a random take, never the last one twice;
+  pitch and volume jitter only on footsteps; Murk sounds x2 (Godot's playtest lift). Positional sounds use the same
+  distance gain and pan as the synth (`spatial` / `playAt`); personal and UI sounds stay on the machine they belong to.
+- **New with the flag (Godot only until now):** footsteps (yours and teammates' one per 1.65 m walked; Gloams,
+  Snuffers and the Lamp-Eater by their own stride; Wisps float), each Murk's voice (a cry when it first comes for you
+  within 14 m, mutters every few seconds while near, a yelp when the beam catches it or it loses health, its attack cry
+  on a Gloam's or the Lamp-Eater's wind-up, a Wisp's tell and a Snuffer starting on a lamp, its own death sound) and the
+  presence loops of the nearest 6 Murk within 22 m. At most 16 footsteps, 8 voices and 40 other recordings play at once.
+  All of it is worked out from `G.players` / `G.enemies`, which co-op clients already get in snapshots: nothing new is
+  sent. The one new rules call: a Wisp's tell is now `playAt('wispTell', x, z)` (it was a call to a sound that didn't exist).
+- **Low-oil heartbeat:** the recorded lub-dub replaces the low thumps; the v8.9.5 audible body and knock stay on top,
+  because one of the three recorded beats has about 10 dB less energy above 150 Hz than the synth beat (the other two
+  match it). With the knock on top every take has 1.5 to 4 dB more than the synth beat had (tests/sfx.js measures each
+  take every run).
+- **Credits:** the recorded sounds were generated with ChatGPT (2026-12-23; see `art/audio/README.md` on the godot
+  branch).
+
 ## v8.9: from playtests (changes on top of v8.8 below)
 
 **Rules**
@@ -89,7 +205,7 @@ and asks for capture again on your next click. The game pauses when the window l
 - **Houses refill in about a minute** (`DATA.stations.house.recover` 1.67/s, was 1.0): an anchored house's 100-oil
   reservoir comes back from empty in ~60 s (was 100 s) while nobody draws on it (Wellspring still multiplies it).
 - **The boss scales with the team** (`DATA.enemies.lampEater.hpPerExtraPlayer` 0.5, `rules/run.js` `teamScales` ->
-  `G.bossHp`): in co-op the Lamp-Eater's health is x(1 + 0.5 per extra player) instead of the general Murk x(1 + 0.1):
+  `G.bossHp`; v8.13: 1.0, see above): in co-op the Lamp-Eater's health is x(1 + 0.5 per extra player) instead of the general Murk x(1 + 0.1):
   2000 solo, 3000 for two, 4000 for three, 5000 for four (was 2200 / 2400 / 2600). Its health bar and phase 2 (at half)
   use the scaled maximum. A player leaving mid-fight scales a live boss down by the same share (its health % stays).
 - **Pick up your own traps** (`src/rules/player.js` interact, `src/rules/classes/tinkerer.js` `pickUpTinker`,
@@ -553,13 +669,18 @@ of this README name files by their pre-v8.8 paths (`src/enemies.js` is now `src/
 | `src/view/` | Everything drawn: world, lamps, chain links, bar, surge, enemies, Tinkerer kit, viewmodel, fx, shaders, post-processing (`post.js`: bloom and colour grade over the drawn frame, flag `post`, tuning in `POST`), avatars, houses, props, skyline; `models/` holds the v9 models |
 | `src/view/models/wispMesh.js`, `gloamMesh.js`, `snufferMesh.js`, `lampEaterMesh.js`, `avatarMesh.js`, `viewmodelMesh.js` | GENERATED: the Murk bodies (the Lamp-Eater's quills stay in code: they are the street-lamp prop), the four class avatars (avatarMesh.js holds one body per class) and the first-person lanterns with the gloved hand, sleeve and cuff (viewmodelMesh.js, shading baked into vertex colours plus normals for the live rim light from the flame; the heat needle stays in code), modelled in Blender. Sources `probe/art/<name>.blend` (Git LFS), built by `probe/tools/models/blender/<name>.py` (the avatars: `avatars.py`, `avatars.blend`; the lanterns: `viewmodel.py`, `viewmodel.blend`); rebuild with `python probe/tools/models/blender/run.py <name>` (needs Blender 4.2+, found via `$BLENDER`, PATH or the Microsoft Store install). The rigs and animations stay in `enemyModels.js` and `avatarModels.js` |
 | `src/ui/` | Screens and HUD (`ui.js`, `hud82.js`), onboarding and feedback link (`guide.js`), input |
-| `src/audio/` | WebAudio sound effects and music |
+| `src/audio/` | WebAudio sound effects (`audio.js`), the recorded sounds behind the `sfx` flag (`samples.js`), music |
+| `sfx/` | v8.12 recorded sounds: MP3s and `manifest.json`, GENERATED by `probe/tools/sfx/convert.mjs` (flag `sfx`) |
 | `src/net/net.js` | Co-op networking (PeerJS, host snapshots, client input) |
 | `src/main.js` | Boot, renderer, fixed 60 Hz simulation loop, screens, co-op glue |
 | `src/qa.js` | The QA hooks below (`window.__game`) |
 | `vendor/peerjs.min.js` | PeerJS 1.5.5 (MIT, `vendor/PEERJS_LICENSE`), loaded on demand for co-op only |
 
 ## QA hooks
+
+**v8.12 additions**: `audioInit()` (start the audio, which `#test` never does by itself), `sfx()` (flag `sfx`: {manifest,
+files, fetched, decoded, errors, started: {key: count}, total, fallback: {method: count}, beds, murkLoops}; null without
+the flag), `sfxCoverage()` (manifest keys, loops, and what the game maps them to).
 
 `window.__game` exposes `state` (phase, night, seed, player incl. `inMurk`, `connLevel`, `oilRate`, `plantPreview`,
 oil, heat, lamps with `connected`/`gutter`, street lamps lit/connected, houses, enemies (with `surge`), `chain`

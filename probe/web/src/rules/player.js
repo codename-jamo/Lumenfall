@@ -205,6 +205,9 @@ export function updatePlayer(G, dt, input) {
   // faster and goes higher (oilTrickleBlazing / oilTrickleCapBlazing). Your own lantern never counts for oil (else every
   // lamp's core would count, since your glow always covers your own feet): it rewards building overlaps, like the kill bonus.
   if (cl.level === BLAZING) cap = Math.max(cap, st.maxOil * D.oilTrickleCapBlazing);
+  // v8.14 AT THE POST: within oilPostRadius of a connected lit lamp (street or planted) the trickle is quicker (same cap)
+  P.atPost = cl.level >= LIT && nearPost(G, P.x, P.z);
+  if (P.atPost) rate = Math.max(rate, D.oilTricklePost);
   // Hearth Lamp (Keeper): standing in the Lit core of one of your own Hearth lamps trickles past half
   const hl = lv(P, 'hearth_lamp');
   if (hl) for (const l of G.lamps) if (l.type === 'hearth' && (l.owner || 0) === (P.id || 0) && l.lit && (l.x - P.x) ** 2 + (l.z - P.z) ** 2 <= l.litR * l.litR) {
@@ -222,6 +225,7 @@ export function updatePlayer(G, dt, input) {
   if (P.shutT > G.time) doil = Math.max(doil, 0);   // Shutter: a closed lantern burns nothing
   if (G.phase === 'bossIntro' || G.phase === 'boss') doil = Math.max(doil, 0); // the lit lighthouse holds the harbour
   if (G.god) doil = Math.max(doil, 0);
+  if (G.fr && G.fr.holdOil) doil = Math.min(doil, 0);   // First Round (v8.14): the low-oil lesson keeps your oil low
   if (doil > 0 && !(P.lifelineT === G.time)) doil = Math.min(doil, Math.max(0, cap - P.oil) / dt);
   const fromStation = drawStation(G, P, dt, st.maxOil) / dt;
   if (fromStation > 0) doil = Math.max(0, doil) + fromStation;
@@ -387,6 +391,16 @@ export function connectedLevel(G, x, z) {
   }
   _cl.level = litN >= 2 ? BLAZING : lvl; _cl.any = any; _cl.cut = cut;
   return _cl;
+}
+
+// v8.14: is (x, z) right by the post of a connected lamp with a Lit core (a street lamp or a planted lamp)?
+export function nearPost(G, x, z) {
+  const r2 = DATA.player.oilPostRadius ** 2;
+  for (const s of G.lights) {
+    if (s.player || !s.connected || !(s.lit > 0) || (s.kind !== 'street' && s.kind !== 'lamp')) continue;
+    if ((x - s.x) ** 2 + (z - s.z) ** 2 <= r2) return true;
+  }
+  return false;
 }
 
 // Would a lamp planted at (x, z) touch a connected source's ring (with a clear line, v8.2)?

@@ -1,6 +1,6 @@
 // The Wisp: small, quick, shy of the beam. Spirals in, stops dead and flares (the tell), then lunges where you stood;
 // touches and retreats. Called from updateEnemies (index.js) with the steering state `sv` ({ tx, tz, speed, want } in/out).
-import { findBell, sfx } from './index.js';
+import { findBell } from './index.js';
 
 export function updateWisp(G, e, sv) {
   const { P, D, dpx, dpz, dP, guttering, beam } = sv;
@@ -32,7 +32,7 @@ export function updateWisp(G, e, sv) {
     e.state = 'tell'; e.tellEnd = e.t + D.tellTime;
     // lock on a little past you, so a lunge you don't dodge connects
     e.lockX = P.x + dpx / (dP || 1) * 0.8; e.lockZ = P.z + dpz / (dP || 1) * 0.8;
-    sfx(G, 'wispTell');
+    G.audio.playAt('wispTell', e.x, e.z);   // v8.12: from where it is (a recording with flag sfx; the synth has none)
   } else if (!bell) {
     // spiral in
     const side = Math.sin(e.t * 1.7 + e.seed * 10) * 2.5;

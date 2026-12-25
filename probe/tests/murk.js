@@ -43,7 +43,7 @@ function sampler() {
         if ((e.stallT || 0) > 0) { tr.stall += dt; if (tr.stall > S.stallMax) { S.stallMax = tr.stall; S.worst = { t: +G.time.toFixed(1), type: e.type, x: +e.x.toFixed(1), z: +e.z.toFixed(1) }; } continue; }
         if (meant || e.beamed || e.gutter > 0) continue;
         if (tr.meant && sp > lastSp + 0.05) continue;   // setting off again after a meant stop
-        if (e.type === 'gloam') S.gloamNoReason += dt;
+        if (e.type === 'gloam') { S.gloamNoReason += dt; if (!S.nrAt || S.gloamNoReason > S.nrAt[0]) S.nrAt = [+S.gloamNoReason.toFixed(1), G.world.nightIndex + 1, +e.x.toFixed(1), +e.z.toFixed(1), e.state]; }
       }
       return r;
     };
@@ -59,6 +59,7 @@ exports.run = async ({ browser, url, log }) => {
     const r = await runBot(page, url, { seed, policy: 'careful', cls: 'lamplighter', patch: { __maxT: maxT } });
     const S = await page.evaluate(() => window.__murk);
     await page.close();
+    if (S.nrAt) log(`  (last no-reason Gloam still: night ${S.nrAt[1]} at ${S.nrAt[2]}, ${S.nrAt[3]}, ${S.nrAt[4]})`);
     log(`seed ${seed}, ${maxT} s: Gloams still for no reason ${S.gloamNoReason.toFixed(1)} s (${S.gloamSamples} samples), watchers ${S.watchers} (Gloams ${S.gloamWatchers}), longest watcher stand ${S.watchStillMax.toFixed(1)} s, longest wait ${S.watchTotalMax.toFixed(1)} s, longest stall ${S.stallMax.toFixed(1)} s`);
     if (r.errors.length) fails.push(`seed ${seed}: page errors ${r.errors.slice(0, 2).join(' | ')}`);
     if (S.gloamNoReason > NO_REASON) fails.push(`seed ${seed}: Gloams stood still for no reason ${S.gloamNoReason.toFixed(1)} s (max ${NO_REASON})`);
