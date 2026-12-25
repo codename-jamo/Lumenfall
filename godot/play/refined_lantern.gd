@@ -5,14 +5,17 @@ extends Node3D
 ## - Fuel: set_fuel() turns the dial's needle. The pilot's own dial faces across the handle, so in the fist you would
 ##   only see its edge; a copy of its bezel, face and needle sits on the base panel that faces you. Both are live.
 ## - Flame: the 24-frame atlas on the wick; burn() takes the game's brightness, colour and sputter.
-## - Heat: the baked lantern's own heat dial, cut from its mesh and sized to match the fuel dial, on the next panel.
-##   Its needle is viewmodel.gd's, unchanged.
+## - Heat: the baked lantern's own heat dial, cut from its mesh and sized to match the fuel dial, on the next panel, with
+##   a dark face of its own (tools/heat_dial.py: a flame and a red zone) so it isn't taken for a second fuel dial.
+##   viewmodel.gd turns the needle as before; set_heat() lights the flame and the red zone.
 ## Made in the lantern group's frame: grip along x at y +0.005, the player on the -x side.
 
 const DIR := "res://assets/lantern-refined/"
 const SHELL := DIR + "lamplighter_shell.glb"
 const PARTS := DIR + "lamplighter_inner_parts.glb"
 const ATLAS := DIR + "oil_flame_atlas.png"
+const HEAT_FACE := DIR + "heat_dial.png"
+const HEAT_GLOW := DIR + "heat_dial_glow.png"
 
 const SIZE := 0.805                        # its 2.6 cm leather grip becomes the 2.1 cm one the fist is closed on
 const GRIP := Vector3(0.0, 0.387, -0.002)  # the grip's centre in the asset
@@ -34,6 +37,8 @@ const FLAME_PX := 0.000112
 const FLAME_Y := 0.0185                    # the sprite's centre above the wick
 const HEAT_AT := Vector3(-0.085, -0.255, 0.0)   # the baked lantern's heat dial (viewmodel.py GAUGE)
 const HEAT_R := 0.0355
+const HEAT_FACE_R := 0.0300                # its new face, just inside the bezel
+const HEAT_FACE_X := -0.0911               # over the printed face, under the needle (at -0.0925)
 const HEAT_SIZE := 0.64
 const HEAT_TURN := deg_to_rad(45.0)        # the next panel round from the fuel dial, the one turned more toward you
 
@@ -45,13 +50,14 @@ var glass_mesh: ArrayMesh
 var glass_mat: StandardMaterial3D
 var glass: MeshInstance3D
 var heat_mount := Node3D.new()             # holds the heat dial and viewmodel.gd's needle, in the baked lantern's frame
+var heat_mat: StandardMaterial3D
 var own_light: OmniLight3D
 var fuel := -1.0
 var clock := 0.0
 
 
 static func available() -> bool:
-	for p in [SHELL, PARTS, ATLAS]:
+	for p in [SHELL, PARTS, ATLAS, HEAT_FACE, HEAT_GLOW]:
 		if not ResourceLoader.exists(p): return false
 	return true
 
@@ -164,6 +170,12 @@ func burn(lit: bool, b: float, col: Color, sputter: bool, dt: float) -> void:
 	sprite.modulate = Color(col.r, col.g, col.b, 1)
 
 
+## The heat dial's glow: 0 cold .. 1 about to lock, faint at first and strong in the red; locked, it pulses.
+func set_heat(h: float, locked: bool, t: float) -> void:
+	h = clampf(h, 0, 1)
+	heat_mat.emission_energy_multiplier = 0.9 + 0.5 * sin(t * 12) if locked else 0.25 * h + 0.75 * h * h * h
+
+
 # ---------------------------------------------------------------- the dials
 func _front_dial(bezel: ArrayMesh, mat: Material, dial: Node3D) -> void:
 	var turn := Node3D.new()                    # +z (the asset's dial side) turned to the side facing you
@@ -185,9 +197,44 @@ func _heat_dial(baked: ArrayMesh, mat: Material) -> void:
 	var m := _part(baked, 0, Transform3D.IDENTITY, func(p: Vector3) -> bool:
 		return p.x < -0.0725 and Vector2(p.y - HEAT_AT.y, p.z).length() < HEAT_R)
 	if m != null: _add(heat_mount, m, mat)
+	heat_mat = StandardMaterial3D.new()
+	heat_mat.albedo_texture = load(HEAT_FACE)
+	heat_mat.roughness = 0.55
+	heat_mat.emission_enabled = true
+	heat_mat.emission = Color.BLACK             # added to the texture
+	heat_mat.emission_texture = load(HEAT_GLOW)
+	heat_mat.emission_energy_multiplier = 0.0
+	var face := _add(heat_mount, _disc(HEAT_FACE_R), heat_mat)
+	face.position = Vector3(HEAT_FACE_X, HEAT_AT.y, 0)
+	face.rotation.y = -PI / 2                   # as the needle's pivot
+
+
+## The needle viewmodel.gd made, dressed for the dark face.
+func dress_needle(needle: MeshInstance3D) -> void:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.95, 0.89, 0.74)
+	m.roughness = 0.5
+	m.emission_enabled = true
+	m.emission = Color(0.95, 0.80, 0.55)
+	m.emission_energy_multiplier = 0.12
+	needle.material_override = m
+	needle.layers = LAYER
 
 
 # ---------------------------------------------------------------- mesh helpers
+## A flat disc facing +z, a texture's inscribed circle on it.
+func _disc(r: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_normal(Vector3(0, 0, 1))
+	for i in 48:
+		for a in [-1.0, float(i + 1), float(i)]:
+			var p := Vector2.ZERO if a < 0 else Vector2.from_angle(a * TAU / 48)
+			st.set_uv(Vector2(0.5 + p.x * 0.5, 0.5 - p.y * 0.5))
+			st.add_vertex(Vector3(p.x * r, p.y * r, 0))
+	return st.commit()
+
+
 func _add(to: Node3D, mesh: Mesh, mat: Material) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh

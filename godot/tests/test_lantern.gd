@@ -111,9 +111,15 @@ func _run() -> void:
 	await _wait(0.2)
 	var cool := vm.glass_col
 	_check(absf(_heat_angle() - 1.2) < 0.01, "cold: heat needle at rest")
+	if R != null: _check(R.heat_mat.emission_energy_multiplier < 0.01, "cold: heat dial dark")
+	hold.heat = 0.5
+	await _wait(0.2)
+	var warm: float = R.heat_mat.emission_energy_multiplier if R != null else 0.0
+	await _shot("warm")
 	hold.heat = 0.95
 	await _wait(0.3)
 	_check(absf(_heat_angle() - lerpf(1.2, -1.2, 0.95)) < 0.05, "hot: heat needle in the red")
+	if R != null: _check(warm > 0.05 and R.heat_mat.emission_energy_multiplier > warm * 2, "the heat dial glows as it heats: %.2f half way, %.2f hot" % [warm, R.heat_mat.emission_energy_multiplier])
 	_check(vm.glass_col.b < cool.b * 0.75, "hot: glass, flame and light turn red")
 	await _shot("hot")
 	hold.lock = 1.0
