@@ -1,10 +1,53 @@
-# Handoff: where things stand (2026-12-24)
+# Handoff: where things stand (2026-12-25)
 
 Read this after `CLAUDE.md` when starting a new session. Update it when you stop.
 
 ## Live
 - **Live**: https://codename-jamo.github.io/Lumenfall/ (gh-pages; check `core/data.js` VERSION on `lamplighters` for what is built). The model gallery preview is at `/models/gallery.html` there.
 - Working branch is `lamplighters`. `main` is the dormant Unity project.
+
+## v8.18: live (2026-12-25): a Victorian street band (#32)
+- `audio/music.js` re-voiced: harmonium, barrel organ (sour pipes, uneven crank), church organ, fiddle/cello, pizzicato,
+  church and hand-bells. Chorale voice-leading over hand-written phrase pools; 72 BPM, 3/4 waltz title/calm, 4/4
+  tension (dread > 0.64 in, < 0.56 out), surge, boss; C major hymn + bell changes at dawn; out-of-tune organ on lose.
+  API, ducking, drivers and MAX_VOICES unchanged; golden same. Ambient stays the default (tune-free chorale, far-off
+  organ now and then). QA: `musicInfo()` adds section/phrase/bar/cpuMs.
+- Before/after renders were in the cloud scratchpad (not kept). Nobody has listened yet: check sour pipes, hand-bell
+  brightness, boss low end, waltz mood; Ambient calm and lose are ~1.3 LU quieter than before.
+- Brief for recorded tracks: `docs/MUSIC_BRIEF.md` (user to generate; then build a blending player behind a flag).
+- Deployed gh-pages 7c06b86 (announce OK); claude.ai copy updated (1798158473-7836).
+- Follow-up: a cheap automated test that music sections change (title, walk, forced surge).
+
+## v8.17: live (2026-12-24): a tutorial that waits for you (#37)
+- Info steps are paused click-to-continue cards (`__game.frContinue()` for bots); action steps need the real action
+  with hints, never timeouts. HUD tour = 7 spotlight cards; light-levels card with diagram; first-link card; beacon
+  stand card + "Back inside the ring!" (tutorial stand 15 s).
+- Bugs fixed: snuffed-lamp relight now remembered (`T.cSnuffed`) and the bridge lamp is kept (`lamp.frKeep`); free-lamp
+  refill removed (297 plants); `house.locked` until its step; feedback button on "You're ready" (`#fb-frdone`);
+  tutorial Murk only die to beam/burst (`e.frShield`).
+- Deployed gh-pages 955d0b6 (announce OK); claude.ai copy updated (1798151823-5600).
+- Rough edges: light-levels card overlaps the minimap ~30 px at 1280 wide; map card mentions M on touch.
+
+## v8.16: live (2026-12-24): tutorial round 2 (#34-#36), oil gauge plate, pause screen fit
+- First Round: ember soft-lock fixed (`keepEmbers`, target >= 3); beacon locked until its step; 15 Murk walls
+  (`WALLS` in `rules/firstRound.js`, drawn by `view/murkWall.js`; hard-coded to the authored 3x3 tutorial map, update
+  them if that map changes); caption top-left on desktop; 6 new info steps (goal, district, rings, levels, levelsOil,
+  lampsMore) with HUD highlights; tutorial ~214 s bot time. QA: `__game.frGoto(id)`.
+- Oil gauge has a dark plate; pause screen lays out from the top (scrolls at <=1366x768). Story line no longer overlaps
+  the embers bar (desktop HUD rows moved down).
+- Changelog carries one line for the unannounced v8.14 changes. Deployed gh-pages 849143b (announce OK); claude.ai copy
+  updated (1798132332-0b61).
+- Still open from #34/#36: control remapping, more lamps in solo, lamp colour per upgrade; #32 Victorian music.
+
+## v8.14: live inside v8.15 (2026-12-24): First Round fixes (#24, #26), quicker oil by a lit lamp (#32)
+- Deployed by the PC session as part of v8.15 (streets), gh-pages 0f8072c. The Discord post only carried the v8.15
+  notes, so the v8.14 tutorial/oil notes were never announced. claude.ai copy updated to v8.15 (1798125289-39ec).
+- First Round: every step has a read time (1.2 s + 0.3 s/word, min 2.5 s); scripted Snuffers wait until lamp C is in
+  sight and pause while you look away (`e.hold`, tutorial only); hold-E captions; Wisp burn callout (`e.burnT`,
+  `e.killedBy`); two going-down steps; bigger edge arrow on the side edges. Tutorial ~181 s (was 118).
+- Oil: within `oilPostRadius` 2.5 m of a connected lit lamp the trickle is `oilTricklePost` 5/s (was 1.5), same cap
+  (half, 3/4 Blazing). Golden re-recorded for this.
+- Leftover: the v8.12.3 story line at the top overlaps the Embers bar label.
 
 ## v8.13: live (2026-12-24): harder co-op, tougher co-op boss, co-op spin fix, low-oil warning (#30-#33)
 - Spin (#33): a network-started night asked for pointer lock without a click; the refusal switched on edge-turning

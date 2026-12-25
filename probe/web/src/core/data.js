@@ -8,7 +8,7 @@
 // =====================================================================================
 
 // Shown on the title screen, in the pause screen and in feedback reports. Bump on every deploy.
-export const VERSION = 'v8.15';
+export const VERSION = 'v8.18';
 // PTR (public test realm): a separate build at /ptr/ for testing the grounded-realism look. Own saves (index.html
 // prefixes storage keys), own co-op rooms (idPrefix), feedback labelled 'ptr'. The live game is CHANNEL 'live'.
 export const CHANNEL = 'ptr';
@@ -44,7 +44,7 @@ export const DATA = {
     oilTrickleLit: 1.5,           // oil/s in the Lit band of connected light, only while below the cap
     oilTrickleBlazing: 4.0,       // oil/s in connected Blazing: 2+ connected placed Lit cores at your feet (v8.8: 1.5 -> 4.0)
     oilTrickleCapBlazing: 0.75,   // v8.8: ...and Blazing trickles up to this share of max oil (Lit stops at oilTrickleCap)
-    gaugeRestAlpha: 0.45,         // oil gauge opacity when full and steady (it never fades out while playing)
+    gaugeRestAlpha: 0.75,         // oil gauge opacity when full and steady (it never fades out while playing; v8.16: 0.45 -> 0.75, #36)
     oilTrickleCap: 0.5,           // share of max oil the light trickle stops at
     // v8.14 (feedback #32: "regaining oil standing next to a lit lamp is slow"): right by the post of a connected, lit
     // lamp (street or planted) the trickle runs at oilTricklePost instead of 1.5/s. Same cap (half; Blazing 3/4).

@@ -5,6 +5,48 @@ import { DATA } from './data.js';
 const TK = DATA.classes.tinkerer.name;   // the 4th class's name lives in one place (data.js)
 export const CHANGELOG = [
   {
+    v: 'v8.18', date: '2026-12-24', title: 'A Victorian street band',
+    notes: [
+      'The music has been rewritten with period instruments: a wheezy harmonium, a street barrel organ with a few sour pipes, church and hand-bells, a lone fiddle or cello, and pizzicato strings.',
+      'With Music set to Full, a quiet night and the title screen are a slow, slightly melancholy waltz on the barrel organ, which comes and goes as if it were playing round the corner.',
+      'In the dark the waltz gives way to a fiddle over a creeping pizzicato bass; a surge brings running low strings, diminished chords and timpani.',
+      'The Lamp-Eater gets a church organ over heavy pedal notes, with the lamplighter\'s tune slowed and darkened in the low reeds.',
+      'Dawn and victory are a hymn in C major, then hand-bells ringing changes. Losing winds the barrel organ down, out of tune.',
+      'Ambient music (the default) is still almost tune-free, but now sounds of the period: slow harmonium chords, low strings that swell with danger, distant bells and, now and then, a barrel organ far off down the street.',
+    ],
+  },
+  {
+    v: 'v8.17', date: '2026-12-24', title: 'A tutorial that waits for you',
+    notes: [
+      'Every tutorial lesson now waits for you. Info cards pause the game until you click, tap or press Space, and nothing moves behind them.',
+      'Lessons that ask you to do something wait until you really do it: burn the first Wisp with your beam, press Q for your Flare, beam the surge. Take too long and a hint appears; nothing is skipped.',
+      'A real tour of the screen: the game pauses and spotlights your oil gauge, the map (M opens the big map), the district reclaimed, the ember bar, your lamps, your ability slots and the light chip, one by one.',
+      'Your first relit lamp now shows its link to the Hearth on the ground and explains why that matters.',
+      'The light levels get their own card with a diagram: Dark, Dim, Lit and Blazing, and what each does to the Murk and to your oil.',
+      'The beacon lesson says it plainly: stay inside its ring while it fills, and burn the Murk that come for it. The caption shows how far it has filled.',
+      'The first Wisp and the surge Murk in the tutorial only die to your beam, so you learn to use it (lamplight used to burn them for you).',
+      'Fixed: relighting the snuffed lamp sometimes didn\'t count and left you stuck.',
+      'Fixed: the tutorial could hand out endless lamps. You have your real lamps now; take one back with E if you run out.',
+      'Fixed: the Wren house could be saved before the tutorial asked. It waits for its lesson now.',
+      'The tutorial\'s end screen has a Send feedback button.',
+    ],
+  },
+  {
+    v: 'v8.16', date: '2026-12-24', title: 'A tutorial that explains the game, and a clearer oil gauge',
+    notes: [
+      'The tutorial can no longer get stuck at the embers: if they are gone before the ember lesson, fresh ones appear.',
+      'The beacon in the tutorial only lights at the end, when the tutorial asks you to.',
+      'Walls of Murk close the tutorial street ahead of you, so you can\'t run past a lesson. Each one lifts when you finish the lesson in front of it.',
+      'The tutorial text now sits at the top left on a dark plate, easy to read.',
+      'New tutorial lines: what a night is for, how lamps link (rings that touch), the light levels (Dim, Lit, Blazing) and what they do to your oil, and how to get more lamps.',
+      'A short tour of the screen: the tutorial lights up the map, the district reclaimed, the oil gauge, the ember bar, your lamps and your abilities as it talks about them.',
+      'The oil gauge on your lantern sits on a dark plate, so it stands out on bright Blazing ground too.',
+      'The pause screen fits on the screen again: its top is no longer cut off, and on small screens it scrolls.',
+      'The story line at the top no longer runs into the ember bar.',
+      'Also new since v8.14 (not announced before): standing right by a lit lamp now refills your oil about three times faster (still up to half), and the tutorial waits for you to read each line, calls out when lamplight burns a Wisp, and explains running out of oil.',
+    ],
+  },
+  {
     v: 'v8.15', date: '2026-12-24', title: 'Real streets instead of a grid',
     notes: [
       'The districts are no longer a neat grid of identical blocks. Each night is a real street map: a winding high street, side streets and back streets, narrow lanes ending in little courts, terraces of houses that follow the street, and a market square.',

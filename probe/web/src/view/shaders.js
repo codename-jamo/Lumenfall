@@ -634,11 +634,13 @@ uniform float uFill; uniform vec2 uTick; uniform float uMode; uniform float uAlp
 varying vec2 vUv;
 void main(){
   float x = vUv.x, y = vUv.y;
-  float edge = smoothstep(0.0, 0.1, y) * smoothstep(1.0, 0.9, y);
+  float edge = smoothstep(0.0, 0.04, y) * smoothstep(1.0, 0.96, y);   // v8.16: a crisper edge (it sits on a dark plate now)
   float rim = 1.0 - smoothstep(0.0, 0.22, min(y, 1.0 - y));          // a dark outline so it reads on bright ground
   vec3 track = vec3(0.05, 0.035, 0.02);
   float on = step(x, uFill);
-  vec3 c = uCol * 1.25 + vec3(0.08, 0.05, 0.0);
+  // v8.16: a deeper, more saturated fill (uCol squared: amber -> orange amber) with a pale core line, so it doesn't match
+  // pale Blazing ground (teammates' arcs keep their class colour the same way)
+  vec3 c = mix(uCol * uCol * 1.05, mix(uCol, vec3(1.0), 0.55), smoothstep(0.32, 0.0, abs(y - 0.5)));
   if (uMode > 2.5) c = mix(vec3(1.0, 0.25, 0.08), vec3(1.0, 0.7, 0.4), 0.5 + 0.5 * sin(uT * 10.0));   // low: hot, pulsing
   else if (uMode > 1.5) c = mix(c, vec3(0.6, 0.95, 0.88), 0.2 + 0.12 * sin(uT * 6.0));              // draining: cooled
   // refilling: a bright band climbing toward the fill line
@@ -653,7 +655,7 @@ void main(){
   col = mix(col, vec3(0.02, 0.012, 0.0), rim * 0.85);
   float tick = max(smoothstep(0.014, 0.0, abs(x - uTick.x)), smoothstep(0.014, 0.0, abs(x - uTick.y)));
   col = mix(col, vec3(1.0, 0.96, 0.86), tick * 0.95);
-  float a = (mix(0.72, 0.97, on) * edge + tick * 0.7 * (1.0 - edge)) * uAlpha;
+  float a = (mix(0.9, 1.0, on) * edge + tick * 0.7 * (1.0 - edge)) * uAlpha;   // v8.16: the empty track 0.72 -> 0.9
   gl_FragColor = vec4(col, a);
 }`;
 export function gaugeMaterial(col = 0xffc35a) {
@@ -662,6 +664,19 @@ export function gaugeMaterial(col = 0xffc35a) {
       uCol: { value: new THREE.Color(col) }, uT: U.uTime },
     vertexShader: GAUGE_VERT, fragmentShader: legacy(GAUGE_FRAG), transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide,
   });
+}
+// v8.16 (#36: "the oil bar blends in with the Blazing light on the ground"): a dark plate behind the gauge, a little wider
+// than it with soft ends, so the gauge reads on bright Blazing ground as well as in the dark. uAlpha follows the gauge's.
+const GAUGE_PLATE_FRAG = /* glsl */`
+uniform float uAlpha;
+varying vec2 vUv;
+void main(){
+  float e = smoothstep(0.0, 0.14, vUv.y) * smoothstep(1.0, 0.86, vUv.y) * smoothstep(0.0, 0.04, vUv.x) * smoothstep(1.0, 0.96, vUv.x);
+  gl_FragColor = vec4(0.03, 0.018, 0.01, 0.9 * e * min(1.0, uAlpha * 1.25));
+}`;
+export function gaugePlateMaterial() {
+  return new THREE.ShaderMaterial({ uniforms: { uAlpha: { value: 0 } }, vertexShader: GAUGE_VERT, fragmentShader: GAUGE_PLATE_FRAG,
+    transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide });
 }
 // a ring sector a0..a1 (radians, counter-clockwise in xy) between radii r0 and r1, uv.x along the arc from a0 to a1
 export function arcGeometry(r0, r1, a0, a1, seg = 40) {

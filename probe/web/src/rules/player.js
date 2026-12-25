@@ -72,7 +72,7 @@ function interactCandidates(G) {
   }
   // v8.2 pick up one of your own planted lamps (hold E): not with Murk close by
   for (const lamp of G.lamps) {
-    if ((lamp.owner || 0) !== (P.id || 0) || !lamp.lit) continue;
+    if ((lamp.owner || 0) !== (P.id || 0) || !lamp.lit || lamp.frKeep) continue;   // frKeep: the First Round's bridging lamp (v8.17)
     const d = Math.hypot(lamp.x - P.x, lamp.z - P.z);
     if (d >= R) continue;
     const A = DATA.lamps.pickup, mr = G.stats0.pickupMurk ?? A.murkRange;   // Tinkerer: 0.6 s, Murk as close as 4 m
@@ -98,7 +98,7 @@ function interactCandidates(G) {
     }
   }
   for (const h of W.houses) {
-    if (h.state !== 'dark') continue;
+    if (h.state !== 'dark' || h.locked) continue;   // h.locked: the First Round, until its house step (v8.17)
     const d = Math.min(Math.hypot(h.x - P.x, h.z - P.z), Math.hypot(h.lanternX - P.x, h.lanternZ - P.z) + 0.6);
     if (d < R + 0.4) out.push({ kind: 'house', obj: h, d: d - 0.3, hold: DATA.houses.holdTime, label: `Save the ${h.name} household` });
   }
@@ -117,7 +117,7 @@ function interactCandidates(G) {
   const b = W.beacon;
   if (G.phase === 'walk') {
     const d = Math.hypot(b.x - P.x, b.z - P.z) - b.r;
-    if (d < R + 0.6) out.push({ kind: 'beacon', obj: b, d, hold: DATA.beacon.startHold, label: W.isHarbour ? 'Light the harbour lighthouse' : 'Light the beacon' });
+    if (d < R + 0.6 && !b.locked) out.push({ kind: 'beacon', obj: b, d, hold: DATA.beacon.startHold, label: W.isHarbour ? 'Light the harbour lighthouse' : 'Light the beacon' });   // b.locked: the First Round, until its beacon step
   }
   // Prefer what the player is looking at, so a street lamp beside a door doesn't steal the house.
   const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw);

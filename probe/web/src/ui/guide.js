@@ -173,8 +173,9 @@ export function renderFieldGuide(G) {
   $('fieldguide').innerHTML =
     `<div class="fg-col fg-map"><div class="fg-h caps">The district \u00B7 ${pct}% reclaimed</div><canvas id="bigmap" width="360" height="360"></canvas>` +
     `<div class="fg-note">${esc(Gd.goal)}</div></div>` +
-    `<div class="fg-col"><div class="fg-h caps">The chain of light</div>${chain}<div class="fg-h caps">Light</div>${tiers}<div class="fg-note">${esc(Gd.blazingRule)}</div></div>` +
-    `<div class="fg-col"><div class="fg-note">${esc(Gd.houses)}</div>` +
+    `<div class="fg-col"><div class="fg-h caps">The chain of light</div>${chain}</div>` +
+    // v8.16 (#36: the top of the pause screen was cut off): Light moved to the short third column, so the guide is less tall
+    `<div class="fg-col"><div class="fg-note">${esc(Gd.houses)}</div><div class="fg-h caps">Light</div>${tiers}<div class="fg-note">${esc(Gd.blazingRule)}</div>` +
     `<div class="fg-h caps">Murk</div>${foes}<div class="fg-h caps">Your lamps (${G.player.lamps} left)</div>${lamps}</div>` +
     `<div class="fg-ctl">${esc(ctl)}</div>`;
   if (G.ui.drawMap) G.ui.drawMap($('bigmap'), true);

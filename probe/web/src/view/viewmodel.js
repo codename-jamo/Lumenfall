@@ -3,7 +3,7 @@
 // Moved out of rules/player.js (reorg step 2): drawing only, no rules state is written here.
 import * as THREE from 'three';
 import { DATA } from '../core/data.js';
-import { beamMaterial, gaugeMaterial, arcGeometry } from './shaders.js';
+import { beamMaterial, gaugeMaterial, gaugePlateMaterial, arcGeometry } from './shaders.js';
 import { clamp, lerp } from '../core/math.js';
 import { radialTexture } from './geom.js';
 import { flag } from '../core/flags.js';
@@ -72,6 +72,10 @@ export class Viewmodel {
     this.gauge = new THREE.Mesh(arcGeometry(0.11, 0.142, Math.PI * 1.2, Math.PI * 0.58, 48), this.gaugeMat);
     this.gauge.position.set(0.005, -0.215, 0); this.gauge.renderOrder = 30; this.gauge.frustumCulled = false;
     g.add(this.gauge);
+    // v8.16 (#36): a dark plate behind it, so it never melts into bright Blazing ground
+    this.gaugePlate = new THREE.Mesh(arcGeometry(0.092, 0.161, Math.PI * 1.2 + 0.06, Math.PI * 0.58 - 0.06, 48), gaugePlateMaterial());
+    this.gaugePlate.renderOrder = 29; this.gaugePlate.frustumCulled = false;
+    this.gauge.add(this.gaugePlate);
     this.gaugeState = { alpha: 0, fill: 1, mode: 'steady', visible: false, ticks: [0, 0] };
     this.steadyT = 0; this.sputT = 0; this.sputNext = 0;
     this.scene.add(g);
@@ -233,7 +237,7 @@ export class Viewmodel {
     const target = want ? 1 : this.steadyT > 1.2 ? rest : Math.max(rest, this.gaugeState.alpha);
     const a = this.gaugeState.alpha + (target - this.gaugeState.alpha) * Math.min(1, dt * (target > this.gaugeState.alpha ? 6 : 1.8));
     const U2 = this.gaugeMat.uniforms;
-    U2.uFill.value = f; U2.uAlpha.value = a;
+    U2.uFill.value = f; U2.uAlpha.value = a; this.gaugePlate.material.uniforms.uAlpha.value = a;
     U2.uTick.value.set(clamp(DATA.streetLamps.relightCost / max, 0, 1), DATA.player.oilTrickleCap);
     U2.uMode.value = mode === 'low' ? 3 : mode === 'drain' ? 2 : mode === 'refill' ? 1 : 0;
     // v8.13 under 10 oil the gauge beats red with the heartbeat (a small swell, no flashing of the screen)
