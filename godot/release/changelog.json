@@ -2,6 +2,20 @@
   "note": "The Godot PTR's own versions, newest first. tools/release.mjs builds the top entry; its notes become the GitHub release text and the Discord post. Add a new entry above the last before each release.",
   "releases": [
     {
+      "v": "0.4.0",
+      "date": "2026-12-25",
+      "title": "A new First Round (level with Live v8.18)",
+      "notes": [
+        "The tutorial is rebuilt: short cards pause the game to explain each idea. Click, or press Space or Enter, to carry on.",
+        "A tour of the HUD: each card points at the part it's about (oil gauge, map, district, ember bar, lamps, abilities, the light here).",
+        "A Light levels card shows Dark, Dim, Lit and Blazing as rings, with what each does to the Murk and your oil.",
+        "Walls of Murk hold the tutorial street to one route and lift as you learn each step.",
+        "The oil gauge sits on a dark plate, so it reads on bright Blazing ground.",
+        "The pause screen's field guide is shorter: Light moved to the third column.",
+        "Not yet in the PTR: the live game's new street band music. The PTR keeps the previous score for now."
+      ]
+    },
+    {
       "v": "0.3.0",
       "date": "2026-12-25",
       "title": "Streets (level with Live v8.15)",
