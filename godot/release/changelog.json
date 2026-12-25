@@ -12,6 +12,8 @@
         "Walls of Murk hold the tutorial street to one route and lift as you learn each step.",
         "The oil gauge sits on a dark plate, so it reads on bright Blazing ground.",
         "The pause screen's field guide is shorter: Light moved to the third column.",
+        "The Lamplighter carries a new lantern: a finer model with a living flame and a fuel dial that follows your oil (new in 0.3.0, missing from its notes).",
+        "The lantern's heat dial is easy to tell from the fuel dial: a black face with a flame and a red zone, glowing as the lantern heats up and pulsing when it overheats.",
         "Not yet in the PTR: the live game's new street band music. The PTR keeps the previous score for now."
       ]
     },
