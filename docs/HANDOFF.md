@@ -1,10 +1,22 @@
-# Handoff: where things stand (2026-12-24)
+# Handoff: where things stand (2026-12-25)
 
 Read this after `CLAUDE.md` when starting a new session. Update it when you stop.
 
 ## Live
 - **Live**: https://codename-jamo.github.io/Lumenfall/ (gh-pages; check `core/data.js` VERSION on `lamplighters` for what is built). The model gallery preview is at `/models/gallery.html` there.
 - Working branch is `lamplighters`. `main` is the dormant Unity project.
+
+## v8.18: live (2026-12-25): a Victorian street band (#32)
+- `audio/music.js` re-voiced: harmonium, barrel organ (sour pipes, uneven crank), church organ, fiddle/cello, pizzicato,
+  church and hand-bells. Chorale voice-leading over hand-written phrase pools; 72 BPM, 3/4 waltz title/calm, 4/4
+  tension (dread > 0.64 in, < 0.56 out), surge, boss; C major hymn + bell changes at dawn; out-of-tune organ on lose.
+  API, ducking, drivers and MAX_VOICES unchanged; golden same. Ambient stays the default (tune-free chorale, far-off
+  organ now and then). QA: `musicInfo()` adds section/phrase/bar/cpuMs.
+- Before/after renders were in the cloud scratchpad (not kept). Nobody has listened yet: check sour pipes, hand-bell
+  brightness, boss low end, waltz mood; Ambient calm and lose are ~1.3 LU quieter than before.
+- Brief for recorded tracks: `docs/MUSIC_BRIEF.md` (user to generate; then build a blending player behind a flag).
+- Deployed gh-pages 7c06b86 (announce OK); claude.ai copy updated (1798158473-7836).
+- Follow-up: a cheap automated test that music sections change (title, walk, forced surge).
 
 ## v8.17: live (2026-12-24): a tutorial that waits for you (#37)
 - Info steps are paused click-to-continue cards (`__game.frContinue()` for bots); action steps need the real action
