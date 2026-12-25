@@ -214,6 +214,7 @@ func set_class(c: String) -> void:
 	hold.add_child(needle)
 	needle_pivot.add_child(hold)
 	(L if refined == null else refined.heat_mount).add_child(needle_pivot)
+	if refined != null: refined.dress_needle(needle)
 
 
 func _build_pbr(c: String, D: Dictionary) -> void:
@@ -378,6 +379,7 @@ func update(dt: float) -> void:
 	halo.scale = Vector3.ONE * (0.12 + 0.55 * b if burning else 0.0) * (1.3 if beam_now else 1.0) * (K.halo * halo_k if is_pbr else 1.0)
 	halo_mat.albedo_color = Color(1, 1, 1, 0.5 + 0.4 * b)
 	needle_pivot.get_node("needle").rotation.z = lerpf(1.2, -1.2, hot) + (sin(t * 50) * 0.08 if JS.num(P, "lock") > 0 else 0.0)
+	if refined != null: refined.set_heat(hot, JS.num(P, "lock") > 0, t)
 	_update_glass()
 	_extras()
 	_update_gauge(P, dt)
