@@ -82,6 +82,36 @@ If mouse capture is refused (sandboxed host, or Chrome's short re-lock cooldown 
 plain mouse movement plus **edge turning** (hold the cursor in the outer 10% of the screen) and the left/right arrows,
 and asks for capture again on your next click. The game pauses when the window loses focus or the tab is hidden.
 
+## v8.18: a Victorian street band (feedback #32)
+
+The score (`src/audio/music.js`) is rewritten with period instruments and harmony. Same API, same adaptive drivers
+(warmth, dread, brightness, the surge envelope), same ducking under cues, same Full / Ambient / Off setting.
+- **Instruments (all synthesised)**: harmonium / reed organ (one reed wave per note, slightly detuned, through a nasal
+  formant pair and a slow bellows swell, plus a breath of air), its bass reeds (follow the bass in Full, a tonic pedal in
+  Ambient), a street barrel organ (flute + octave pipes with a chiff, cranked slightly unevenly, a tremulant and a few
+  sour, wavering pipes; the `far` copy is muffled, panned and mostly echo), a church organ (principal + reed stop), a
+  lone fiddle / cello (bowed saw, scoop, soft attack, vibrato fading in), pizzicato, church bells and hand-bells. The
+  music box is kept for stingers. The glass voices and the A/Bb phrygian cluster are gone.
+- **Harmony**: A minor home, C major for light and dawn. Functional progressions from hand-written phrase pools (open
+  phrases end on the dominant, close ones on the tonic), voice-led by a small chorale voicer: secondary dominants (A7,
+  E7, C7, B7), diminished sevenths, the Neapolitan (Bb/D) and German sixth for menace, plagal Amen cadences.
+- **One tempo, 72 BPM.** Title and calm night: a 3/4 waltz (phrases A, A2, B in C major, B2 back home; the tune is
+  "the lamplighter's round" rewritten as a waltz). In a walk the barrel organ plays on some phrases (more in the light,
+  never two running); otherwise the harmonium holds the chords over a pizzicato bass. Dread above 0.64 (back below 0.56)
+  switches to tension, 4/4: a fiddle (or cello deep in the dark) over a creeping pizzicato bass (root, fifth, a chromatic
+  step into the next bar). A surge: running low strings in eighths (warning, with one high held fiddle note) then
+  sixteenths (rolling, with diminished arpeggios and timpani). Boss: church organ march over pedal tones, low string
+  eighths, timpani, a toll every phrase, and the round in the low reed stop. Dawn / victory: an original hymn tune in C
+  with a plagal Amen, then hand-bells ringing rounds, Queens and Tittums. Lose: the barrel organ winds down (slower,
+  sagging out of tune, out of air), then a low chord and the toll. Beacon stand: one chord per beacon bell (Am E7 F Dm
+  C/E G7, landing on the C major beacon stinger), an organ arpeggio locked to the pistons.
+- **Ambient** (still the default, still no tune): the bass reeds on an A pedal, a slow harmonium chorale (a chord
+  every two bars; dim7 / Neapolitan phrases as danger rises), low strings bowing tremolando on the chord that swell with
+  danger and surges, creaks, knocks, the Murk's breath, distant tolls (hand-bell rounds at dawn) and, every few chorale
+  phrases when it is calm, four bars of the barrel organ round a corner. Stingers stay bells only.
+- **CPU**: the low strings and the far-organ chain are unplugged while silent. `music()` adds `section`, `phrase`,
+  `bar`, `notes` (notes started per instrument) and `cpuMs` (main-thread ms per conductor call).
+
 ## v8.17: a First Round that waits for the player (feedback #37)
 
 Gameplay outside the tutorial is unchanged (golden "same"). The playtester's lesson: timed lines don't work, so every
@@ -576,7 +606,7 @@ everywhere. v8 fixes those. Every number is in `src/data.js`.
   report: time below 25 oil (% of the run), downs / revives, station refills taken and oil drawn, cut-offs, embers
   made / relit / restored, time in Blazing.
 - **(v8.8) Music style**: Full / Ambient / Off on the title, the co-op screen and the pause menu (remembered in this
-  browser as `lamplighters.musicMode`; Ambient is the default). Full is the adaptive score (`src/audio/music.js`).
+  browser as `lamplighters.musicMode`; Ambient is the default). Full is the adaptive score (`src/audio/music.js`; re-voiced in v8.18, see above).
   Ambient has no melody: the drone, a dread cluster that swells with danger and surges, creaks, distant knocks, the
   Murk's breath, a rare far toll and a heartbeat pulse under surges / the stand / the boss; stingers are bells only.
   The wind (audio.js) is louder and gusts, with a whistling howl that rises on the Murk's ground and with a surge (most

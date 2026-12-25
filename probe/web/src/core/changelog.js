@@ -5,6 +5,17 @@ import { DATA } from './data.js';
 const TK = DATA.classes.tinkerer.name;   // the 4th class's name lives in one place (data.js)
 export const CHANGELOG = [
   {
+    v: 'v8.18', date: '2026-12-24', title: 'A Victorian street band',
+    notes: [
+      'The music has been rewritten with period instruments: a wheezy harmonium, a street barrel organ with a few sour pipes, church and hand-bells, a lone fiddle or cello, and pizzicato strings.',
+      'With Music set to Full, a quiet night and the title screen are a slow, slightly melancholy waltz on the barrel organ, which comes and goes as if it were playing round the corner.',
+      'In the dark the waltz gives way to a fiddle over a creeping pizzicato bass; a surge brings running low strings, diminished chords and timpani.',
+      'The Lamp-Eater gets a church organ over heavy pedal notes, with the lamplighter\'s tune slowed and darkened in the low reeds.',
+      'Dawn and victory are a hymn in C major, then hand-bells ringing changes. Losing winds the barrel organ down, out of tune.',
+      'Ambient music (the default) is still almost tune-free, but now sounds of the period: slow harmonium chords, low strings that swell with danger, distant bells and, now and then, a barrel organ far off down the street.',
+    ],
+  },
+  {
     v: 'v8.17', date: '2026-12-24', title: 'A tutorial that waits for you',
     notes: [
       'Every tutorial lesson now waits for you. Info cards pause the game until you click, tap or press Space, and nothing moves behind them.',

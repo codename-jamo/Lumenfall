@@ -8,7 +8,7 @@
 // =====================================================================================
 
 // Shown on the title screen, in the pause screen and in feedback reports. Bump on every deploy.
-export const VERSION = 'v8.17';
+export const VERSION = 'v8.18';
 
 export const DATA = {
   // Light field ------------------------------------------------------------------------
