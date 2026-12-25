@@ -15,9 +15,13 @@ static func update_lamp_eater(G: Dictionary, e: Dictionary, sv: Dictionary):
 	e.spawnT -= dt
 	e.lungeCd = JS.num(e, "lungeCd") - dt
 	if JS.flag(e, "phase2"): sv.speed *= D.phase2Speed
+	# v8.13 co-op pressure (#33 "the boss needs to be harder to kill"): every extra lamplighter adds coopWisps to each
+	# spawn and coopPhase2Wisps to the roar's ring, and a drunk lamp heals in proportion to its team-scaled health
+	var players = G.get("players")
+	var extra: int = maxi(0, (players.size() if players != null and players.size() > 0 else 1) - 1)
 	if e.spawnT <= 0:
 		e.spawnT = D.spawnWispEvery
-		for k in 2:
+		for k in 2 + extra * int(JS.num(D, "coopWisps")):
 			var wx: float = e.x + (G.rng.next() - 0.5) * 4
 			var wz: float = e.z + (G.rng.next() - 0.5) * 4
 			G.spawnNear.call("wisp", wx, wz)
@@ -29,8 +33,9 @@ static func update_lamp_eater(G: Dictionary, e: Dictionary, sv: Dictionary):
 		G.ui.toast("The Lamp-Eater roars: it hungers faster now!", "bad")
 		G.fx.puff(e.x, 0.3, e.z, 24, 3, true, 1.5)
 		var k := 0
-		while k < D.phase2Wisps:
-			var ang: float = k / D.phase2Wisps * PI * 2
+		var ring: float = D.phase2Wisps + extra * JS.num(D, "coopPhase2Wisps")
+		while k < ring:
+			var ang: float = k / ring * PI * 2
 			var w = G.spawnNear.call("wisp", e.x + sin(ang) * 4.5, e.z + cos(ang) * 4.5)
 			if JS.truthy(w): w.rise = 0.5
 			k += 1
@@ -57,7 +62,7 @@ static func update_lamp_eater(G: Dictionary, e: Dictionary, sv: Dictionary):
 			if e.t > e.drinkEnd:
 				if l.get("kind") == "planted": Lamps.remove_lamp(G, l)
 				else: Lamps.snuff_street_lamp(G, l)
-				e.hp = minf(e.maxHp, e.hp + D.drinkHeal)   # heals, but never past its starting health
+				e.hp = minf(e.maxHp, e.hp + D.drinkHeal * (float(JS.or_(G.get("bossHp"), 1.0)) if extra and JS.truthy(D.get("coopDrinkScale")) else 1.0))   # heals, but never past its starting health
 				e.scale = minf(1.6, e.scale + D.drinkGrow)
 				G.audio.playAt("gulp", e.x, e.z); G.ui.toast("The Lamp-Eater drinks a lamp and grows", "bad")
 				e.state = "approach"

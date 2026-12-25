@@ -90,6 +90,7 @@ static func update_snuffer(G: Dictionary, e: Dictionary, sv: Dictionary) -> bool
 		if dT < 1.4 and e.target.kind == "decoy":
 			sv.want = false
 			if e.rise >= 1: e.target.obj.snuffing = true
+		elif dT < 1.4 and JS.truthy(e.get("hold")): sv.want = false   # First Round (v8.14): it waits at the lamp while the player looks away
 		elif dT < 1.4:
 			sv.want = false
 			e.snuffT += dt
@@ -105,7 +106,8 @@ static func update_snuffer(G: Dictionary, e: Dictionary, sv: Dictionary) -> bool
 			if e.snuffT > 0.3 and not JS.flag(e, "announced"):
 				e.announced = true
 				if dP < 35:
-					G.ui.hint(DATA.hints.snuffer, "snuffer", true); G.audio.playAt("snufferHiss", e.x, e.z)
+					G.ui.hint(DATA.hints.snuffer, "snuffer", true); if G.get("fr") == null and G.ui.has_method("story"): G.ui.story("snuffer")
+					G.audio.playAt("snufferHiss", e.x, e.z)
 				else: G.ui.toast("A house is going dark: see the map" if e.target.kind == "house" else "A lamp is going out: see the map", "bad")
 				G.audio.playAt("telegraph", e.x, e.z, "snuffer", ((D.snuffTimeHouse * float(Cards.snuff_slow(G, "house"))) if e.target.kind == "house" else (D.snuffTimeLamp * float(Cards.snuff_slow(G)))) - 0.3)
 			if G.fx.rng.next() < dt * 12: G.fx.puff(sv.tx, 1 + G.fx.rng.next() * 2, sv.tz, 1, 1, true, 1.4)

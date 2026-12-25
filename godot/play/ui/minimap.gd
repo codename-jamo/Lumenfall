@@ -13,6 +13,9 @@ var _img: Image
 var _tex: ImageTexture
 var _world = null
 var _key := ""
+var _bimg: Image   # v8.15 street districts: the blocks cell by cell
+var _btex: ImageTexture
+var _bkey := ""
 
 
 func setup(g: Dictionary, is_big: bool) -> void:
@@ -55,6 +58,30 @@ func _ground(W: Dictionary) -> void:
 	else: _tex.update(_img)
 
 
+# v8.15 street districts (W.blockMap): every block cell teal -> amber by its block's reclaimed share
+func _blocks(W: Dictionary, fr: Array) -> void:
+	var n: int = W.nav.n
+	var key := JS.str(fr.map(func(v): return roundi(float(v if v != null else 0.0) * 40)))
+	if _btex != null and _bimg.get_width() == n and key == _bkey and is_same(_world, W): return
+	_bkey = key
+	var bm: PackedInt32Array = W.blockMap
+	var data := PackedByteArray()
+	data.resize(n * n * 4)
+	for j in n:
+		for i in n:
+			var id: int = bm[j * n + i]
+			if id < 0: continue
+			var o := ((n - 1 - j) * n + (n - 1 - i)) * 4
+			var fb := minf(1, (float(fr[id]) if id < fr.size() and fr[id] != null else 0.0) * 1.4)
+			data[o] = roundi(30 + (192 - 30) * fb); data[o + 1] = roundi(64 + (127 - 64) * fb); data[o + 2] = roundi(62 + (44 - 62) * fb); data[o + 3] = 255
+	if _bimg == null or _bimg.get_width() != n:
+		_bimg = Image.create_from_data(n, n, false, Image.FORMAT_RGBA8, data)
+		_btex = ImageTexture.create_from_image(_bimg)
+	else:
+		_bimg.set_data(n, n, false, Image.FORMAT_RGBA8, data)
+		_btex.update(_bimg)
+
+
 func _draw() -> void:
 	if G.is_empty() or G.world == null or not G.world.has("nav"): return
 	var W: Dictionary = G.world
@@ -87,7 +114,18 @@ func _draw() -> void:
 	draw_texture_rect(_tex, Rect2(0, 0, S, S), false)
 	# blocks: teal -> amber by how much of the ground around them is reclaimed
 	var fr: Array = JS.or_(G.chain.get("blockFrac"), [])
-	for b in W.blocks:
+	if W.has("blockMap"):
+		_blocks(W, fr)
+		draw_texture_rect(_btex, Rect2(0, 0, S, S), false)
+		for q in W.squares:
+			if q.kind != "hearth" and q.kind != "beacon" and q.kind != "market": continue
+			var pts := PackedVector2Array()
+			for ab in [[1, 1], [1, -1], [-1, -1], [-1, 1]]:
+				var x: float = q.x + q.ax * ab[0] * q.hw - q.az * ab[1] * q.hd
+				var z: float = q.z + q.az * ab[0] * q.hw + q.ax * ab[1] * q.hd
+				pts.append(Vector2(X.call(x), Y.call(z)))
+			draw_colored_polygon(pts, Color(192 / 255.0, 127 / 255.0, 44 / 255.0, 0.55) if q.kind == "hearth" else Color(150 / 255.0, 190 / 255.0, 200 / 255.0, 0.18))
+	for b in ([] if W.has("blockMap") else W.blocks):
 		var fb: float = minf(1, (float(fr[int(b.id)]) if int(b.id) < fr.size() and fr[int(b.id)] != null else 0.0) * 1.4)
 		var pad := 0.8 * k
 		var col := Color("#c07f2c") if b.kind == "hearth" else Color8(int(round(30 + 162 * fb)), int(round(64 + 63 * fb)), int(round(62 - 18 * fb)))

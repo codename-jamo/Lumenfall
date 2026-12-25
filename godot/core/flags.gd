@@ -5,6 +5,7 @@ extends RefCounted
 
 const DEFAULTS := {
 	firstRound = true,   # v8.10.2: on by default. The First Round tutorial (rules/first_round.gd) replaces the night 1 lesson
+	streets = true,      # v8.15: street-network districts (rules/streets.gd); --flags=-streets for the old 6x6 grid
 	aidebug = false,     # v8.11: AI debug labels (not drawn in Godot yet)
 }
 

@@ -50,7 +50,9 @@ func build(W) -> void:
 	_hearth(W.hearth)
 	_beacon(W)
 	if W.get("fountain") != null: _fountain(W.fountain)
-	for w in W.water: _canal(w)
+	if W.has("yard"): _street_dressing(W)   # v8.15 street districts
+	else:
+		for w in W.water: _canal(w)
 	_flush()
 	glass.bind(batches)
 	W.glass = glass              # the rules write to this (houses saved / lost, lamps lit / snuffed, the beacon)
@@ -258,6 +260,99 @@ func _canal(w: Dictionary) -> void:
 		for i in n:
 			var x: float = w.x0 + i * MOD_W if zz == w.z1 else w.x0 + (i + 1) * MOD_W
 			_put("DC_Quay_Wall", Transform3D(face, Vector3(x, 0, zz)))
+
+
+# ---------------------------------------------------------------- v8.15 street districts (worldView.js, props.js)
+## A box (unit cube scaled to size) turned rot_y about its centre, batched per key like the kit modules.
+func _box(key: String, mat: Material, size: Vector3, pos: Vector3, rot_y := 0.0) -> void:
+	if not batches.has(key): batches[key] = {mesh = BoxMesh.new(), mat = mat, xf = [], col = null}
+	batches[key].xf.append(Transform3D(Basis(Vector3.UP, rot_y).scaled_local(size), pos))
+	stats.instances += 1
+
+
+func _mesh_batch(key: String, mesh: Mesh, mat: Material, pos: Vector3) -> void:
+	if not batches.has(key): batches[key] = {mesh = mesh, mat = mat, xf = [], col = null}
+	batches[key].xf.append(Transform3D(Basis(), pos))
+	stats.instances += 1
+
+
+static func _seg_d(x: float, z: float, br: Dictionary) -> float:
+	var abx: float = br.x2 - br.x
+	var abz: float = br.z2 - br.z
+	var l2 := abx * abx + abz * abz
+	var t := clampf(((x - br.x) * abx + (z - br.z) * abz) / l2, 0, 1) if l2 > 0 else 0.0
+	return GMath.hypot(br.x + abx * t - x, br.z + abz * t - z)
+
+
+## The backs of the terraces (solid yard cells) as walls, in row runs; the winding canal (water, stone kerbs along both
+## banks, gaps at the bridges) with railed bridges; bollards at the corners of the open squares.
+func _street_dressing(W: Dictionary) -> void:
+	var n: int = W.yardN
+	var Y: PackedByteArray = W.yard
+	var yr := Rng.new(GMath.hash_seed(["yards", W.seed, W.nightIndex]))
+	var wall := _tri("PH_StoneWall05", 0.5)
+	for j in n:
+		var run := -1
+		for i in n + 1:
+			var on := i < n and Y[j * n + i] != 0
+			if on and run < 0: run = i
+			if not on and run >= 0:
+				var h := 3.4 + yr.next() * 0.6
+				_box("yard", wall, Vector3(i - run, h, 1), Vector3((run + i) / 2.0, h / 2, j + 0.5))
+				run = -1
+	var C = W.get("canal")
+	if C != null:
+		# the water: every row run in one mesh
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		st.set_normal(Vector3.UP)
+		for w in W.water:
+			var a := Vector3(w.x0, 0.03, w.z0)
+			var b := Vector3(w.x1, 0.03, w.z0)
+			var c := Vector3(w.x1, 0.03, w.z1)
+			var d := Vector3(w.x0, 0.03, w.z1)
+			for v in [a, c, b, a, d, c]: st.add_vertex(v)
+		var water := MeshInstance3D.new()
+		water.mesh = st.commit()
+		water.material_override = _water()
+		water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(water)
+		var kerb := _tri("DC_Stone", 0.55)
+		var pts: Array = C.pts
+		for i in pts.size() - 1:
+			var a: Array = pts[i]
+			var b: Array = pts[i + 1]
+			var L := GMath.hypot(b[0] - a[0], b[1] - a[1])
+			var tx: float = (b[0] - a[0]) / L
+			var tz: float = (b[1] - a[1]) / L
+			for sd in [1.0, -1.0]:
+				var u := 0.0
+				while u < L:
+					var sg := minf(2, L - u)
+					var mx: float = a[0] + tx * (u + sg / 2) - tz * sd * (C.w / 2.0 + 0.15)
+					var mz: float = a[1] + tz * (u + sg / 2) + tx * sd * (C.w / 2.0 + 0.15)
+					u += 2
+					if W.bridges.any(func(br): return _seg_d(mx, mz, br) < br.w / 2.0 + 0.3): continue
+					_box("kerb", kerb, Vector3(sg + 0.05, 0.45, 0.3), Vector3(mx, 0.22, mz), atan2(tx, tz) + PI / 2)
+		for br in W.bridges:
+			var L := GMath.hypot(br.x2 - br.x, br.z2 - br.z)
+			var tx: float = (br.x2 - br.x) / L
+			var tz: float = (br.z2 - br.z) / L
+			for sd in [1.0, -1.0]:
+				var ox: float = -tz * sd * (br.w / 2.0 - 0.15)
+				var oz: float = tx * sd * (br.w / 2.0 - 0.15)
+				_box("rail", _iron(), Vector3(0.15, 0.9, L), Vector3((br.x + br.x2) / 2 + ox, 0.45, (br.z + br.z2) / 2 + oz), atan2(tx, tz))
+	var post := _cylm(0.13, 0.17, 0.75, 8)
+	var cap := _cylm(0.16, 0.16, 0.12, 8)
+	for q in W.squares:
+		if q.kind == "court": continue
+		for ab in [[1, 1], [1, -1], [-1, -1], [-1, 1]]:
+			var lx: float = ab[0] * (q.hw - 0.5)
+			var lz: float = ab[1] * (q.hd - 0.5)
+			var cx: float = q.x + q.ax * lx - q.az * lz
+			var cz: float = q.z + q.az * lx + q.ax * lz
+			_mesh_batch("bollard", post, _iron(), Vector3(cx, 0.38, cz))
+			_mesh_batch("bollardCap", cap, _iron(), Vector3(cx, 0.8, cz))
 
 
 func _ground(W: Dictionary) -> void:

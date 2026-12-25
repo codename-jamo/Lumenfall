@@ -58,6 +58,7 @@ function drive(maxSec) {
     const s = st();
     if (!s || s.done || G.phase === 'frDone' || G.phase === 'frEnd') break;
     if (s.id !== id0) break;
+    if (s.ready) { tick({}, 0.25); continue; }   // done: the caption is still being read (v8.14)
     const m = s.mark, L = s.lamps;
     const nearLamp = (k) => { const l = L[k]; const p = P(); const a = Math.atan2(p.x - l.x, p.z - l.z); return [l.x + Math.sin(a) * 1.4, l.z + Math.cos(a) * 1.4]; };
     const relight = (k) => { const [x, z] = nearLamp(k); walk(x, z, 0.9); holdUse(L[k].x, L[k].z, 2.5, 0.25); };
@@ -78,7 +79,7 @@ function drive(maxSec) {
       case 'snuffer': { const c = L.C; walk(c.x - 3, c.z - 4, 1); g.lookAt(c.x, c.z, 0.1); tick({}, 0.2); break; }
       case 'cut': relight('C'); break;
       case 'loop': { const k = ['F', 'G', 'H', 'I'].find((q) => !(L[q].lit && L[q].connected)); if (k) relight(k); else tick({}, 0.3); break; }
-      case 'strike': { const c = L.C; g.lookAt(c.x, c.z, 0.1); tick({}, 0.2); break; }
+      case 'strike': { const c = L.C; walk(c.x - 3, c.z - 4, 1); g.lookAt(c.x, c.z, 0.1); tick({}, 0.2); break; }
       case 'house': { const h = s.house; walk(h.lanternX - 1.2, h.lanternZ - 0.6, 0.6); holdUse(h.lanternX, h.lanternZ, 3, 0); break; }
       case 'embers': { if (m) walk(m.x, m.z, 0.3, 4); else tick({}, 0.2); break; }
       case 'card': { const p = P(); if ((p.connLevel || 0) < 1 && s.station) walk(s.station.x, s.station.z, 0.6, 6); g.pick(0); tick({}, 0.2); break; }

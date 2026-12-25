@@ -54,6 +54,7 @@ static func damage_enemy(G: Dictionary, e: Dictionary, amount: float, source = n
 			G.fx.sparks(e.x, 2.2, e.z, 3, false, 2)
 			e.lastHitSnd = G.time
 		return
+	if source == "burn": e.burnT = G.time   # (the First Round tutorial calls out the first Wisp the light burns)
 	var lvl: int = int(e.lvl)
 	var st: Dictionary = G.stats0
 	var mult := 1.0
@@ -80,7 +81,7 @@ static func damage_enemy(G: Dictionary, e: Dictionary, amount: float, source = n
 static func _kill_enemy(G: Dictionary, e: Dictionary, source, lvl: int):
 	var DATA: Dictionary = GameData.DATA
 	var boss: bool = e.type == "lampEater"
-	e.dead = true; e.deadT = 0.0; e.hp = 0.0
+	e.dead = true; e.deadT = 0.0; e.hp = 0.0; e.killedBy = source
 	G.stats.kills += 1
 	G.fx.sparks(e.x, e.y + 1, e.z, 60 if boss else 12, lvl >= LIT, 4)
 	G.fx.puff(e.x, e.y + 0.6, e.z, 30 if boss else 5, 3.0 if boss else 1.2, true)

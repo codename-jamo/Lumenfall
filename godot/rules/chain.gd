@@ -256,7 +256,11 @@ static func update_chain(G: Dictionary, dt: float, view := false) -> void:
 		if o.connected: conn += 1
 		else: cut += 1
 		if not JS.same(was, o.connected): ch.changed = G.time
-		if not o.connected and (nd.kind == "street" or nd.kind == "lamp") and JS.num(o, "gutterT") > 0.6: G.ui.caption(DATA.guide.captions.cutoff, "cap:cutoff")
+		if not o.connected and (nd.kind == "street" or nd.kind == "lamp") and JS.num(o, "gutterT") > 0.6:
+			G.ui.caption(DATA.guide.captions.cutoff, "cap:cutoff")
+			if not ch.get("cutNoted", false) and G.get("fr") == null:   # once a night at most: this runs on every chain update
+				ch.cutNoted = true
+				if G.ui.has_method("story"): G.ui.story("cut")
 		if o.connected and nd.kind != "hearth" and nd.kind != "house" and JS.num(o, "gutterT") == 0 and not JS.flag(o, "joined"):
 			o.joined = true
 			if nd.kind == "street": G.ui.caption(DATA.guide.captions.connected, "cap:connected")
@@ -595,7 +599,28 @@ static func _compute_reclaimed(G: Dictionary) -> void:
 		# each walkable cell belongs to the nearest block (for the map's teal -> amber blocks)
 		var bc := PackedInt32Array(); bc.resize(n * n); bc.fill(-1)
 		var bt := PackedFloat32Array(); bt.resize(W.blocks.size())
-		for c in n * n:
+		if W.has("blockMap"):
+			# v8.15 street districts: blocks are cell sets; each walkable cell goes to the nearest one (BFS out of them)
+			var bm: PackedInt32Array = W.blockMap
+			var q := PackedInt32Array()
+			for c in n * n:
+				if bm[c] >= 0:
+					bc[c] = bm[c]
+					q.append(c)
+			while q.size() > 0:
+				var nq := PackedInt32Array()
+				for c in q:
+					var i := c % n
+					var j := c / n
+					for k in [c - 1 if i > 0 else -1, c + 1 if i < n - 1 else -1, c - n if j > 0 else -1, c + n if j < n - 1 else -1]:
+						if k >= 0 and bc[k] < 0:
+							bc[k] = bc[c]
+							nq.append(k)
+				q = nq
+			for c in n * n:
+				if not nav.walk[c]: bc[c] = -1
+				elif bc[c] >= 0: bt[bc[c]] += 1
+		for c in (0 if W.has("blockMap") else n * n):
 			if not nav.walk[c]: continue
 			var x := Nav.cell_x(nav, c)
 			var z := Nav.cell_z(nav, c)

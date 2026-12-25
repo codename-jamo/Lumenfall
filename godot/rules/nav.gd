@@ -184,7 +184,27 @@ static func _line_walkable(nav: Dictionary, i0: int, j0: int, i1: int, j1: int) 
 static func look_ahead(world: Dictionary, nav: Dictionary, dist: PackedInt32Array, x: float, z: float, r := 0.45, max_cells := 8) -> Array:
 	var n: int = nav.n
 	var c := cell_of(nav, x, z)
-	if dist[c] == UNREACHED: return step_along(nav, dist, x, z)
+	if dist[c] == UNREACHED:
+		# v8.15: standing off the grid (a wide Murk pressed into a cell the 0.45 m clearance calls blocked, common by angled
+		# houses): head for the nearby on-grid cell, best by field distance, that its own width can reach in a straight line;
+		# the plain nearest cell can sit behind the very corner it is stuck on
+		var i0 := c % n
+		var j0 := c / n
+		var best := -1
+		var bd := INF
+		for dj in range(-2, 3):
+			for di in range(-2, 3):
+				var i := i0 + di
+				var j := j0 + dj
+				if i < 0 or j < 0 or i >= n or j >= n: continue
+				var q := j * n + i
+				var d := dist[q]
+				if d == UNREACHED: continue
+				var score := d + GMath.hypot(di, dj) * 0.5
+				if score < bd and clear_path(world, x, z, cell_x(nav, q), cell_z(nav, q), r):
+					bd = score
+					best = q
+		return [cell_x(nav, best), cell_z(nav, best)] if best >= 0 else step_along(nav, dist, x, z)
 	var bx = null
 	var bz = null
 	for k in max_cells:

@@ -11,6 +11,22 @@ const OIL_FLOOR := 10.0        # the tutorial can't snuff you
 const RELIGHT_COST := 8.0      # relights are cheaper here and always affordable (the floor is above it)
 const LOW_OIL := 20.0          # beat 9 brings oil down to this (below DATA.player.lowOil: the heartbeat plays)
 const FIXED_OFFER := ["wide_glass", "fleet_boots", "oilskin"]   # beat 8: always the same three cards
+# v8.14 (feedback #24, #26: "the dialog goes by too fast"): a caption stays up at least long enough to read it, even when
+# the player has already done what it asks (a done step shows a tick until then)
+const READ_MIN := 2.5
+const READ_BASE := 1.2
+const READ_PER_WORD := 0.3
+# v8.14 (#26: "the snuffer snuffs around the corner, I need to see it"): the scripted Snuffers only rise, and only snuff,
+# while the player can see the lamp: within SEE_RANGE m, within SEE_DEG of where they face, no building in between
+const SEE_RANGE := 30.0
+static var SEE_COS := cos(40 * PI / 180)
+
+
+static func read_time(txt) -> float:
+	var words := 0
+	var rx := RegEx.create_from_string("\\S+")
+	words = rx.search_all(str(txt if txt != null else "")).size()
+	return maxf(READ_MIN, READ_BASE + READ_PER_WORD * words)
 
 # ------------------------------------------------------------------ the street
 # A 3 x 3 grid (blocks 19 m, streets 7 m, district 85 m). The Hearth square is the south-west block, the beacon square
@@ -69,6 +85,9 @@ static func _on(G: Dictionary, k: String) -> bool:
 static func _unlock(G: Dictionary, ks: Array) -> void:
 	for k in ks: _lamp(G, k).locked = false
 static func _house(G: Dictionary) -> Dictionary: return G.world.houses[0]
+# v8.12.3 story lines: the Godot screens don't show them yet (game_ui.gd has no story())
+static func _story(G: Dictionary, k: String) -> void:
+	if G.ui.has_method("story"): G.ui.story(k)
 static func _planted(G: Dictionary) -> Array:
 	return G.lamps.filter(func(l): return JS.truthy(l.get("lit")) and GMath.hypot(l.x - SPOT.x, l.z - SPOT.z) < 4)
 static func _lamp_mark(G: Dictionary, k: String, label: String) -> Dictionary:
@@ -85,6 +104,33 @@ static func _scripted_snuffer(G: Dictionary, l: Dictionary) -> Dictionary:
 	var e: Dictionary = Enemies.spawn_enemy(G, "snuffer", l.x + 1.0, l.z - 0.4)   # on the street side of the post
 	e.scripted = l; e.rise = 0.6
 	return e
+# can the player see (x, z)? (the camera looks along the player's yaw; its half-width is ~52 degrees at 16:9)
+static func player_sees(G: Dictionary, x: float, z: float) -> bool:
+	var P: Dictionary = G.player
+	var dx: float = x - P.x
+	var dz: float = z - P.z
+	var d := GMath.hypot(dx, dz)
+	if d > SEE_RANGE: return false
+	if d > 2 and (dx * -sin(P.yaw) + dz * -cos(P.yaw)) / d < SEE_COS: return false
+	return not Light.segment_blocked(G.world, P.x, P.z, x, z)
+# the Snuffer beats: it rises by lamp k only once the player is looking, and its snuff pauses whenever they look away
+# (e.hold, read by rules/enemies/snuffer.gd)
+static func _stage_snuffer(G: Dictionary, T: Dictionary, k: String) -> void:
+	var l := _lamp(G, k)
+	var sees := player_sees(G, l.x, l.z)
+	if T.get("foe") == null and JS.truthy(l.get("lit")) and sees: T.foe = _scripted_snuffer(G, l)
+	var e = _live_foe(G, T)
+	if e != null: e.hold = not sees
+static func _snuffer_cap(G: Dictionary, T: Dictionary, before: String, seen: String) -> String:
+	var e = _live_foe(G, T)
+	return before if T.get("foe") == null else ("Look back at the middle lamp: watch the Snuffer." if e != null and JS.truthy(e.get("hold")) else seen)
+# "charging" (#26: "charging the lamp part was confusing"): the hold-E ring. While it fills the caption says so; let go
+# half-way and it says to keep holding. T.fill: "filling" | "paused" | null (set in update_first_round)
+static func _hold_cap(_G: Dictionary, T: Dictionary, base: String, filling: String, paused: String) -> String:
+	return filling if T.get("fill") == "filling" else (paused if T.get("fill") == "paused" else base)
+# beat 3: the first Wisp (#24: "the wisp died, I didn't even flash my light"): when the light burns it, say so
+static func _burning(G: Dictionary, e) -> bool:
+	return e != null and JS.num(e, "burnT") > G.time - 0.4
 
 
 # ------------------------------------------------------------------ the beats
@@ -101,9 +147,11 @@ static func steps() -> Array:
 		{id = "oil", beat = 1.0, gauge = true, hold = 3.2,
 			cap = func(_G, _T): return "Out here your oil drains. Oil is your life."},
 		{id = "relightA", beat = 2.0,
-			cap = func(G, _T): return _key(G, "Hold E at the marked lamp to relight it.", "Hold USE at the marked lamp to relight it."),
-			mark = func(G, _T): return _lamp_mark(G, "A", "Relight"), done = func(G, _T): return _on(G, "A")},
-		{id = "linked", beat = 2.0, hold = 3.0,
+			cap = func(G, T): return _hold_cap(G, T, _key(G, "Lamps burn your oil. Stand at the marked lamp and hold E.", "Lamps burn your oil. Stand at the marked lamp and hold USE."),
+				_key(G, "Keep holding E: your oil pours in as the ring fills.", "Keep holding USE: your oil pours in as the ring fills."),
+				_key(G, "Not yet! Hold E until the ring is full.", "Not yet! Hold USE until the ring is full.")),
+			mark = func(G, T): return _lamp_mark(G, "A", "Filling" if T.get("fill") != null else "Hold E here"), done = func(G, _T): return _on(G, "A")},
+		{id = "linked", beat = 2.0, hold = 3.0, enter = func(G, _T): _story(G, "firstLamp"),
 			cap = func(_G, _T): return "Linked to the chain. Its light stops the drain."},
 		{id = "relightB", beat = 2.0, enter = func(G, _T): _unlock(G, ["B"]),
 			cap = func(_G, _T): return "Relight the next lamp along the street.", mark = func(G, _T): return _lamp_mark(G, "B", "Relight"), done = func(G, _T): return _on(G, "B")},
@@ -111,11 +159,13 @@ static func steps() -> Array:
 			cap = func(_G, _T): return "And the next one, round the corner.", mark = func(G, _T): return _lamp_mark(G, "C", "Relight"), done = func(G, _T): return _on(G, "C")},
 		{id = "beam", beat = 3.0,
 			enter = func(G, T): T.k0 = G.stats.kills; T.foe = Enemies.spawn_enemy(G, "wisp", WISP_AT[0], WISP_AT[1]),
-			cap = func(G, _T): return _key(G, "A Wisp! Hold left mouse to burn it.", "A Wisp! Hold BEAM to burn it."),
+			cap = func(G, T): return "It\u2019s burning in the lamp\u2019s light! Finish it off." if _burning(G, _live_foe(G, T)) else _key(G, "A Wisp! Hold left mouse to burn it.", "A Wisp! Hold BEAM to burn it."),
 			mark = func(G, T):
 				var e = _live_foe(G, T)
-				return {x = e.x, z = e.z, y = JS.num(e, "y") + 1.2, label = "Burn it", kind = "foe"} if e != null else null,
+				return {x = e.x, z = e.z, y = JS.num(e, "y") + 1.2, label = "Burning in the light" if _burning(G, e) else "Burn it", kind = "foe"} if e != null else null,
 			done = func(G, T): return G.stats.kills > T.k0 or _live_foe(G, T) == null},
+		{id = "lightBurns", beat = 3.0, hold = 3.5,
+			cap = func(_G, T): return "The lamp\u2019s light burned it! Where lamp and lantern glow meet, the Murk burns." if JS.truthy(T.get("burned")) else "Lamplight burns the Murk too, where it meets your lantern\u2019s glow."},
 		{id = "ability", beat = 3.0, enter = func(G, T): T.a0 = JS.num(G.player, "abUsed"),
 			cap = func(G, _T):
 				var slots: Array = Cards.ability_slots(G.player)
@@ -129,10 +179,14 @@ static func steps() -> Array:
 			done = func(G, _T): return _planted(G).any(func(l): return JS.truthy(l.get("connected")))},
 		{id = "bridge", beat = 4.0, enter = func(G, _T): _unlock(G, ["E"]),
 			cap = func(_G, _T): return "It bridges the gap. Relight the lamp past it.", mark = func(G, _T): return _lamp_mark(G, "E", "Relight"), done = func(G, _T): return _on(G, "E")},
-		{id = "snuffer", beat = 5.0, enter = func(G, T): T.foe = _scripted_snuffer(G, _lamp(G, "C")); T.cutLamp = _lamp(G, "C"),
-			cap = func(_G, _T): return "A Snuffer! Watch the middle lamp.",
+		{id = "snuffer", beat = 5.0, enter = func(G, T): T.foe = null; T.cutLamp = _lamp(G, "C"),
+			update = func(G, T): _stage_snuffer(G, T, "C"),
+			cap = func(G, T): return _snuffer_cap(G, T, "Something stirs by the middle lamp. Turn and watch it.", "A Snuffer! It creeps to a lamp and snuffs it out."),
 			mark = func(G, _T): return _lamp_mark(G, "C", "Watch"),
-			done = func(G, _T): return not JS.truthy(_lamp(G, "C").get("lit"))},
+			done = func(G, _T): return not JS.truthy(_lamp(G, "C").get("lit")),
+			onDone = func(G, T):
+				var e = _live_foe(G, T)
+				if e != null: _vanish(G, e)},
 		{id = "cut", beat = 5.0, enter = func(G, T):
 				var e = _live_foe(G, T)
 				if e != null: _vanish(G, e),
@@ -147,10 +201,14 @@ static func steps() -> Array:
 				return null,
 			# closed: losing the middle lamp C would cut nothing off any more (its cutValue was 2: the planted lamp and E)
 			done = func(G, _T): return ["F", "G", "H", "I"].all(func(k): return _on(G, k)) and _on(G, "C") and JS.num(_lamp(G, "C"), "cutValue") == 0},
-		{id = "strike", beat = 6.0, enter = func(G, T): T.foe = _scripted_snuffer(G, _lamp(G, "C")),
-			cap = func(_G, _T): return "Another Snuffer, same lamp. Watch the chain.",
+		{id = "strike", beat = 6.0, enter = func(_G, T): T.foe = null,
+			update = func(G, T): _stage_snuffer(G, T, "C"),
+			cap = func(G, T): return _snuffer_cap(G, T, "Another Snuffer stirs. Go back and watch the middle lamp.", "Another Snuffer, same lamp. Watch the chain."),
 			mark = func(G, _T): return _lamp_mark(G, "C", "Watch"),
-			done = func(G, _T): return not JS.truthy(_lamp(G, "C").get("lit"))},
+			done = func(G, _T): return not JS.truthy(_lamp(G, "C").get("lit")),
+			onDone = func(G, T):
+				var e = _live_foe(G, T)
+				if e != null: _vanish(G, e)},
 		{id = "loopsProtect", beat = 6.0, hold = 4.0,
 			enter = func(G, T):
 				var e = _live_foe(G, T)
@@ -158,7 +216,8 @@ static func steps() -> Array:
 				T.loopHeld = true,
 			cap = func(_G, _T): return "Loops protect. Nothing went dark."},
 		{id = "house", beat = 7.0,
-			cap = func(G, _T): return _key(G, "Dark windows: hold E at the door lantern to save them.", "Dark windows: hold USE at the door lantern to save them."),
+			cap = func(G, T): return _hold_cap(G, T, _key(G, "Dark windows: hold E at the door lantern to save them.", "Dark windows: hold USE at the door lantern to save them."),
+				"Keep holding: the ring fills, then the house lights.", _key(G, "Not yet! Hold E until the ring is full.", "Not yet! Hold USE until the ring is full.")),
 			mark = func(G, _T):
 				var h := _house(G)
 				return {x = h.lanternX, z = h.lanternZ, y = 2.4, label = "Save", kind = "house"},
@@ -180,12 +239,17 @@ static func steps() -> Array:
 		{id = "card", beat = 8.0, enter = func(G, T): T.p0 = JS.num(G.stats, "picks"),
 			cap = func(G, _T): return _key(G, "A full bar deals cards. Press 1, 2 or 3 to take one.", "A full bar deals cards. Tap one to take it."),
 			done = func(G, T): return JS.num(G.stats, "picks") > T.p0 or JS.or_(G.player.get("offers"), []).size() == 0},
-		{id = "station", beat = 9.0,
+		# v8.14 (#24: "there was no dying in the tutorial"): what 0 oil means, with the oil held low so the heartbeat plays
+		{id = "lowOil", beat = 9.0, gauge = true, hold = 3.5, pinOil = true,
 			enter = func(G, _T):
 				var P: Dictionary = G.player
 				if P.oil > LOW_OIL:
 					P.oil = LOW_OIL; G.fx.puff(P.x, 1.2, P.z, 6, 0.8, false, 1.2),
-			cap = func(_G, _T): return "Low oil: hear the heartbeat? Refill in the warm ring.",
+			cap = func(_G, _T): return "Low oil: hear the heartbeat? At 0 oil your lantern gutters out."},
+		{id = "down", beat = 9.0, gauge = true, hold = 4.0, pinOil = true,
+			cap = func(_G, _T): return "Alone, that ends the run. In co-op you go down: crawl into lamplight, or a friend holds E."},
+		{id = "station", beat = 9.0,
+			cap = func(_G, _T): return "Refill in the warm ring by the saved house.",
 			mark = func(G, _T):
 				var s = _station(G)
 				return {x = s.x, z = s.z, y = 0.2, label = "Refill", kind = "spot"} if s != null else null,
@@ -258,9 +322,10 @@ static func setup_first_round(G: Dictionary) -> void:
 
 static func _enter(G: Dictionary, T: Dictionary) -> void:
 	var s: Dictionary = steps()[int(T.i)]
-	T.stepT = 0.0; T.id = s.id; T.beat = s.beat
+	T.stepT = 0.0; T.id = s.id; T.beat = s.beat; T.ready = false; T.fill = null; T.lastFill = 0.0
 	T.log.append({id = s.id, beat = s.beat, t = JS.fixed(T.t, 2)})
 	if s.has("enter"): s.enter.call(G, T)
+	T.readT = read_time(s.cap.call(G, T))
 
 
 static func update_first_round(G: Dictionary, dt: float) -> void:
@@ -296,18 +361,40 @@ static func update_first_round(G: Dictionary, dt: float) -> void:
 			if ids.size(): of.cards = ids
 			G.offersDirty = true
 
+	# the hold-E ring (relight, save, beacon): filling, or let go half-way
+	var I: Dictionary = P.interact
+	var fp: float = I.progress if I.target != null and I.target.kind in ["street", "house", "beacon"] else 0.0
+	T.fill = "filling" if fp > JS.num(T, "lastFill") + 1e-6 else ("paused" if fp > 0.02 else null)
+	T.lastFill = fp
+	# beat 3: did the light burn the Wisp?
+	if T.id == "beam":
+		var fe = T.get("foe")
+		if fe != null and (JS.truthy(fe.get("burnT")) or fe.get("killedBy") == "burn" or fe.get("killedBy") == "burst"): T.burned = true
+
 	var S := steps()
 	var s = S[int(T.i)] if T.i < S.size() else null
+	if s != null and s.has("update"): s.update.call(G, T)
+	T.holdOil = s != null and JS.flag(s, "pinOil")   # (rules/player.gd and stations.gd: no refill while the low-oil lesson is up)
+	if T.holdOil and P.oil > LOW_OIL: P.oil = LOW_OIL
 	var guard := 0
-	while s != null and guard < 4 and ((T.stepT >= s.hold) if s.has("hold") else s.done.call(G, T)):
+	# a step is done once (T.ready latches: onDone runs then), and moves on only after its caption had time to be read
+	while s != null and guard < 4:
 		guard += 1
+		if not JS.truthy(T.get("ready")) and ((T.stepT >= s.hold) if s.has("hold") else s.done.call(G, T)):
+			T.ready = true
+			if s.has("onDone"): s.onDone.call(G, T)
+		if not JS.truthy(T.get("ready")) or T.stepT < T.readT: break
 		T.i += 1
 		s = S[int(T.i)] if T.i < S.size() else null
-		if s != null: _enter(G, T)
+		if s != null:
+			_enter(G, T)
+			if s.has("update"): s.update.call(G, T)
+			T.holdOil = JS.flag(s, "pinOil")
 	if s == null: return
 	T.gauge = JS.flag(s, "gauge")
-	T.mark = s.mark.call(G, T) if s.has("mark") else null
+	T.mark = s.mark.call(G, T) if s.has("mark") and not (JS.truthy(T.ready) and not s.has("hold")) else null
 	T.cap = s.cap.call(G, T)
+	if JS.truthy(T.ready) and not s.has("hold"): T.cap = "\u2714 " + T.cap
 	G.ui.sticky = T.cap
 	if T.mark != null: _draw_mark(G, T.mark)
 
@@ -359,6 +446,7 @@ static func first_round_info(G: Dictionary) -> Variant:
 		lamps[k] = {x = l.x, z = l.z, lit = JS.flag(l, "lit"), connected = JS.flag(l, "connected"), locked = JS.flag(l, "locked"), looped = JS.flag(l, "looped"), gutter = JS.fixed(JS.num(l, "gutterT"), 2)}
 	var h := _house(G)
 	return {beat = T.beat, id = T.id, step = T.i, steps = steps().size(), caption = T.get("cap"), t = JS.fixed(T.t, 2), stepT = JS.fixed(T.stepT, 2),
-		mark = T.mark.duplicate() if T.mark != null else null, gauge = T.gauge, cutSeen = T.cutSeen, cutAt = T.get("cutAt"), loopHeld = T.loopHeld, done = T.done, then = T.then,
+		mark = T.mark.duplicate() if T.mark != null else null, gauge = T.gauge, ready = JS.truthy(T.get("ready")), readT = JS.fixed(JS.num(T, "readT"), 2),
+		burned = JS.truthy(T.get("burned")), fill = T.get("fill"), cutSeen = T.cutSeen, cutAt = T.get("cutAt"), loopHeld = T.loopHeld, done = T.done, then = T.then,
 		log = T.log.map(func(e): return e.duplicate()), lamps = lamps, spot = SPOT.duplicate(), station = _station(G),
 		house = {x = h.x, z = h.z, lanternX = h.lanternX, lanternZ = h.lanternZ, state = h.state, anchor = JS.flag(h, "anchor")}}

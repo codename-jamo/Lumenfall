@@ -149,7 +149,12 @@ static func _tile_span(rng: Rng, a0: float, a1: float, lo := 5.5, hi := 9.5) -> 
 	return res
 
 
+# v8.15: districts are street networks (rules/streets.gd); --flags=-streets for the old 6x6 grid.
 static func generate_night(seed: float, night_index: int, night_data: Dictionary) -> Dictionary:
+	return _street_night(seed, night_index, night_data) if Flags.flag("streets") else _grid_night(seed, night_index, night_data)
+
+
+static func _grid_night(seed: float, night_index: int, night_data: Dictionary) -> Dictionary:
 	var rng := Rng.new(GMath.hash_seed([seed, "district", night_index]))
 	var D: Dictionary = GameData.DATA.district
 	var N := int(D.blocks)
@@ -317,7 +322,14 @@ static func generate_night(seed: float, night_index: int, night_data: Dictionary
 	# ---- spatial hash of solid boxes (buildings + water) for walking
 	_build_solids(world)
 
-	# ---- saveable houses: front on walkable ground, spread out, not right by the Hearth
+	_choose_houses(world, rng, night_index)
+	_house_spots(world)
+	world.viewRng = rng   # the meshes draw the rest of this stream, after all layout draws
+	return world
+
+
+# ---- saveable houses: front on walkable ground, spread out, not right by the Hearth
+static func _choose_houses(world: Dictionary, rng: Rng, night_index: int) -> void:
 	var cands: Array = []
 	for b in world.buildings:
 		if b.kind == "main" and b.w >= 5.5 and walkable_at(world, b.useX, b.useZ, 0.5) \
@@ -356,9 +368,268 @@ static func generate_night(seed: float, night_index: int, night_data: Dictionary
 		world.houses.append(house)
 		b.house = house
 
+
+# ---------------------------------------------------------------- v8.15: the street-network district
+# Tries seeded layouts until the walk from the Hearth to the beacon winds (at least 1.45x the straight line, no
+# straight stretch over 55 m); keeps the best if none does in 12 tries. Same world shape as _grid_night, except:
+# buildings stand at any angle (b.rot; solids carry their rotation), world.blocks are the terrace blocks found on the
+# 1 m raster (world.blockMap: block id per cell), world.bridges are bridge objects, no grid fields (N, pitch, lineMid).
+static func _street_night(seed: float, night_index: int, night_data: Dictionary) -> Dictionary:
+	var D: Dictionary = GameData.DATA.district
+	var E: float = D.blocks * (D.blockSize + D.streetWidth) + D.streetWidth
+	var is_harbour := bool(night_data.get("harbour", false))
+	var opts := {canal = bool(night_data.get("canal", false)), harbour = is_harbour, market = true, maxBridges = 3}
+	var L = null
+	var rng: Rng = null
+	var best := -INF
+	for attempt in range(12):
+		var r := Rng.new(GMath.hash_seed([seed, "district", night_index, attempt]))
+		var lay := Streets.street_layout(r, E, opts)
+		var rt := Streets.route_of(lay)
+		if not (rt.len < INF):
+			continue
+		var score: float = rt.len / rt.straight - (1.0 if rt.longest > 55 else 0.0)
+		if score > best:
+			best = score
+			L = lay
+			rng = r
+			L.route = rt
+			L.attempt = attempt
+		if rt.len / rt.straight >= 1.45 and rt.longest <= 55:
+			break
+	var world := {seed = seed, nightIndex = night_index, isHarbour = is_harbour, E = E, S = Streets.WIDTH.street, buildings = [], houses = [],
+		streetLamps = [], obstacles = [], water = [], blocks = [], alleys = [], bridges = [], plazaBlock = null, canalLine = -1.0,
+		streets = L.streets, squares = L.squares, canal = L.canal, layoutTry = L.attempt,
+		route = {len = L.route.len, straight = L.route.straight, turns = L.route.turns}}
+
+	# ---- buildings from the layout (terraces), then the tall back buildings closing the district
+	for lb in L.buildings:
+		world.buildings.append(_rot_building(rng, lb.x, lb.z, lb.rot, lb.w, lb.d, lb.h, "main", {street = lb.street.id, alley = lb.street.kind == "lane"}))
+	_outer_ring(world, rng, "s")
+	_outer_ring(world, rng, "w")
+	_outer_ring(world, rng, "e")
+	if not is_harbour:
+		_outer_ring(world, rng, "n")
+
+	# ---- the canal: water cells (not under a bridge) merged into row runs
+	var n: int = L.n
+	var wet := PackedByteArray()
+	if L.canal != null:
+		wet.resize(n * n)
+		var CP: Array = L.canal.pts
+		var cw: float = L.canal.w
+		for j in range(n):
+			var run := -1
+			for i in range(n + 1):
+				var w := false
+				if i < n:
+					var x := i + 0.5
+					var z := j + 0.5
+					var dc := INF
+					for k in range(CP.size() - 1):
+						dc = minf(dc, _seg_dist_w(x, z, CP[k], CP[k + 1]))
+					if dc < cw / 2.0:
+						w = true
+						for br in L.bridges:
+							if br.has("x2") and _seg_dist_w(x, z, [br.x, br.z], [br.x2, br.z2]) < br.w / 2.0:
+								w = false
+								break
+				if w:
+					wet[j * n + i] = 1
+				if w and run < 0:
+					run = i
+				if not w and run >= 0:
+					world.water.append({x0 = float(run), x1 = float(i), z0 = float(j), z1 = float(j + 1)})
+					run = -1
+		for br in L.bridges:
+			if br.has("x2"):
+				world.bridges.append({x = br.x, z = br.z, x2 = br.x2, z2 = br.z2, w = br.w})
+	L.wet = wet
+	var is_wet := func(c: int) -> bool: return wet.size() > 0 and wet[c] != 0
+
+	# ---- squares: the Hearth, the beacon (lighthouse on the harbour night), the market (with the fountain on plaza nights)
+	var hq: Dictionary = {}
+	var bq: Dictionary = {}
+	var mq: Dictionary = {}
+	for q in L.squares:
+		if q.kind == "hearth" and hq.is_empty(): hq = q
+		if q.kind == "beacon" and bq.is_empty(): bq = q
+		if q.kind == "market" and mq.is_empty(): mq = q
+	world.hearth = {x = hq.x, z = hq.z, r = 1.6, block = null}
+	world.obstacles.append({x = hq.x, z = hq.z, r = 1.7, tall = false})
+	world.plaza = {x = bq.x, z = bq.z, r = minf(bq.hw, bq.hd), tx = 0.0, tz = 1.0, block = null}
+	world.beacon = {x = bq.x, z = bq.z, r = 2.4 if is_harbour else 1.3, progress = 0.0, lit = false}
+	world.beacon.useX = bq.x
+	world.beacon.useZ = bq.z - (world.beacon.r + 1.2)
+	world.obstacles.append({x = bq.x, z = bq.z, r = world.beacon.r + 0.3, tall = is_harbour})
+	if not mq.is_empty() and night_data.get("plaza", false):
+		world.fountain = {x = mq.x, z = mq.z}
+		world.plazaBlock = {x = mq.x, z = mq.z}
+		world.obstacles.append({x = mq.x, z = mq.z, r = 2.2, tall = false})
+
+	_build_solids(world)
+	# ---- yards: ground that is neither street, square, towpath, water nor building is solid (the backs of the
+	# terraces); a 1 m raster the walking checks read (world.yard)
+	var open: PackedByteArray = L.open
+	var yard := PackedByteArray()
+	yard.resize(n * n)
+	for j in range(n):
+		for i in range(n):
+			var c := j * n + i
+			if open[c] or is_wet.call(c):
+				continue
+			if walkable_at(world, i + 0.5, j + 0.5, 0.05):
+				yard[c] = 1
+	world.yard = yard
+	world.yardN = n
+	# pockets: walkable ground you can't reach from the Hearth (a towpath cut off by buildings, a sliver behind a
+	# corner) is sealed too, so no lamp, house or Murk spawn ends up in one (same clearance as rules/nav.gd)
+	var walk := PackedByteArray()
+	walk.resize(n * n)
+	var seen := PackedByteArray()
+	seen.resize(n * n)
+	for j in range(n):
+		for i in range(n):
+			walk[j * n + i] = 1 if not yard[j * n + i] and walkable_at(world, i + 0.5, j + 0.5, 0.45) else 0
+	var c0 := int(floor(world.hearth.z - 4)) * n + int(floor(world.hearth.x))
+	var stack := PackedInt32Array([c0])
+	seen[c0] = 1
+	while stack.size() > 0:
+		var c: int = stack[stack.size() - 1]
+		stack.remove_at(stack.size() - 1)
+		var i := c % n
+		var j := c / n
+		for k in [c - 1 if i > 0 else -1, c + 1 if i < n - 1 else -1, c - n if j > 0 else -1, c + n if j < n - 1 else -1]:
+			if k >= 0 and walk[k] and not seen[k]:
+				seen[k] = 1
+				stack.append(k)
+	for c in range(n * n):
+		if walk[c] and not seen[c] and not is_wet.call(c):
+			yard[c] = 1
+	world.yard = yard
+
+	# ---- street lamps: along every street every lampSpacing, alternating sides; the first on a side street is a
+	# heavy crossing post; one at each lane's middle; never broken near the Hearth or the beacon
+	var posts: Array = []
+	for s in L.streets:
+		if s.kind == "lane":
+			var sp := _street_point(s.pts, s.len / 2.0)
+			posts.append({x = sp[0] - sp[3] * (s.w / 2.0 - 0.5), z = sp[1] + sp[2] * (s.w / 2.0 - 0.5), kind = "alley"})
+			continue
+		var side := rng.sign()
+		var first := true
+		var d := rng.range_(3, 8)
+		while d < s.len - 2:
+			var sp := _street_point(s.pts, d)
+			var o: float = s.w / 2.0 - 0.7
+			var px: float = sp[0] - sp[3] * side * o
+			var pz: float = sp[1] + sp[2] * side * o
+			side = -side
+			var close := false
+			for p in posts:
+				if (p.x - px) * (p.x - px) + (p.z - pz) * (p.z - pz) < 36.0:
+					close = true
+					break
+			if not close and walkable_at(world, px, pz, 0.5):
+				posts.append({x = px, z = pz, kind = "cross" if first and s.kind != "high" else "mid"})
+				first = false
+			d += D.lampSpacing
+	if world.has("fountain"):
+		var cc: float = mq.ax
+		var sn: float = mq.az
+		for o in [[-5.5, -5.5], [5.5, 5.5]]:
+			posts.append({x = mq.x + o[0] * cc - o[1] * sn, z = mq.z + o[0] * sn + o[1] * cc, kind = "plaza", keep = true})
+	for p in posts:
+		var keep: bool = p.get("keep", false) or GMath.hypot(p.x - hq.x, p.z - hq.z) < 22 or GMath.hypot(p.x - bq.x, p.z - bq.z) < 24
+		if not keep and p.kind != "plaza" and rng.next() < night_data.brokenLamps:
+			continue
+		if not walkable_at(world, p.x, p.z, 0.5):
+			continue
+		world.streetLamps.append({x = p.x, z = p.z, lit = false, kind = p.kind})
+	for i in world.streetLamps.size():
+		world.streetLamps[i].id = i
+
+	# ---- blocks: 4-connected runs of solid ground (terraces + yards) on the raster, for the map and reclaim shares
+	_find_blocks(world, L)
+
+	_choose_houses(world, rng, night_index)
 	_house_spots(world)
 	world.viewRng = rng   # the meshes draw the rest of this stream, after all layout draws
 	return world
+
+
+static func _seg_dist_w(x: float, z: float, a: Array, b: Array) -> float:
+	var abx: float = b[0] - a[0]
+	var abz: float = b[1] - a[1]
+	var l2 := abx * abx + abz * abz
+	var t: float = ((x - a[0]) * abx + (z - a[1]) * abz) / l2 if l2 > 0 else 0.0
+	t = 0.0 if t < 0 else (1.0 if t > 1 else t)
+	return GMath.hypot(a[0] + abx * t - x, a[1] + abz * t - z)
+
+
+static func _street_point(pts: Array, d: float) -> Array:
+	return Streets.point_at(pts, d)
+
+
+# a building at any angle: front = (sin rot, cos rot); hx / hz are its axis-aligned half extents (for the hash)
+static func _rot_building(rng: Rng, x: float, z: float, rot: float, w: float, d: float, h: float, kind: String, extra: Dictionary) -> Dictionary:
+	var b := {x = x, z = z, rot = rot, face = null, w = w, d = d, h = h, kind = kind}
+	b.roof = "gable" if rng.next() < 0.75 else "flat"
+	b.overhang = rng.next() < 0.45
+	b.chimneys = rng.int_(0, 2)
+	b.merge(extra, true)
+	var fx := sin(rot)
+	var fz := cos(rot)
+	b.fx = fx
+	b.fz = fz
+	b.hx = absf(fx) * d / 2.0 + absf(fz) * w / 2.0
+	b.hz = absf(fz) * d / 2.0 + absf(fx) * w / 2.0
+	b.doorX = x + fx * (d / 2.0)
+	b.doorZ = z + fz * (d / 2.0)
+	b.useX = x + fx * (d / 2.0 + 1.0)
+	b.useZ = z + fz * (d / 2.0 + 1.0)
+	b.angled = true
+	return b
+
+
+static func _find_blocks(world: Dictionary, L: Dictionary) -> void:
+	var n: int = L.n
+	var open: PackedByteArray = L.open
+	var wet: PackedByteArray = L.wet
+	var has_wet := wet.size() > 0
+	var map := PackedInt32Array()
+	map.resize(n * n)
+	map.fill(-1)
+	var solid := PackedByteArray()
+	solid.resize(n * n)
+	for c in range(n * n):
+		solid[c] = 1 if not open[c] and not (has_wet and wet[c]) else 0
+	var stack := PackedInt32Array()
+	for c0 in range(n * n):
+		if not solid[c0] or map[c0] >= 0:
+			continue
+		if has_wet and wet[c0]:
+			continue
+		var id: int = world.blocks.size()
+		var blk := {id = id, kind = "block", x0 = INF, x1 = -INF, z0 = INF, z1 = -INF, cells = 0}
+		stack.append(c0)
+		map[c0] = id
+		while stack.size() > 0:
+			var c: int = stack[stack.size() - 1]
+			stack.remove_at(stack.size() - 1)
+			var i := c % n
+			var j := c / n
+			blk.cells += 1
+			blk.x0 = minf(blk.x0, i)
+			blk.x1 = maxf(blk.x1, i + 1)
+			blk.z0 = minf(blk.z0, j)
+			blk.z1 = maxf(blk.z1, j + 1)
+			for k in [c - 1 if i > 0 else -1, c + 1 if i < n - 1 else -1, c - n if j > 0 else -1, c + n if j < n - 1 else -1]:
+				if k >= 0 and solid[k] and map[k] < 0 and not (has_wet and wet[k]):
+					map[k] = id
+					stack.append(k)
+		world.blocks.append(blk)
+	world.blockMap = map
 
 
 static func _find_kind(blocks: Array, kind: String) -> Dictionary:
@@ -416,7 +687,11 @@ static func _fill_col(world: Dictionary, rng: Rng, x0: float, x1: float, z0: flo
 static func _build_solids(world: Dictionary) -> void:
 	var solids: Array = []
 	for b in world.buildings:
-		solids.append({x0 = b.x - b.hx, x1 = b.x + b.hx, z0 = b.z - b.hz, z1 = b.z + b.hz})
+		var sd := {x0 = b.x - b.hx, x1 = b.x + b.hx, z0 = b.z - b.hz, z1 = b.z + b.hz}
+		# v8.15: an angled building is an oriented box: local u along its frontage (fz, -fx), v towards its front (fx, fz)
+		if b.get("angled", false):
+			sd.rot = true; sd.cx = b.x; sd.cz = b.z; sd.fx = b.fx; sd.fz = b.fz; sd.hw = b.w / 2.0; sd.hd = b.d / 2.0
+		solids.append(sd)
 	for w in world.water:
 		var s: Dictionary = w.duplicate()
 		s.water = true
@@ -453,9 +728,21 @@ static func _solids_around(world: Dictionary, x: float, z: float, r: float) -> A
 static func walkable_at(world: Dictionary, x: float, z: float, r := 0.4) -> bool:
 	if x < r or z < r or x > world.E - r or z > world.E - r:
 		return false
+	if world.has("yard") and _yard_hit(world, x, z, r):
+		return false
 	for arr in _solids_around(world, x, z, r):
 		for s in arr:
 			if x > s.x0 - r and x < s.x1 + r and z > s.z0 - r and z < s.z1 + r:
+				if s.has("rot"):
+					var dx: float = x - s.cx
+					var dz: float = z - s.cz
+					var u: float = dx * s.fz - dz * s.fx
+					var v: float = dx * s.fx + dz * s.fz
+					var cu: float = maxf(-s.hw, minf(s.hw, u))
+					var cv: float = maxf(-s.hd, minf(s.hd, v))
+					if (u - cu) * (u - cu) + (v - cv) * (v - cv) < r * r:
+						return false
+					continue
 				# rounded corners
 				var cx := maxf(s.x0, minf(s.x1, x))
 				var cz := maxf(s.z0, minf(s.z1, z))
@@ -467,6 +754,21 @@ static func walkable_at(world: Dictionary, x: float, z: float, r := 0.4) -> bool
 	return true
 
 
+# v8.15: does a circle touch a solid yard cell (1 m boxes)?
+static func _yard_hit(world: Dictionary, x: float, z: float, r: float) -> bool:
+	var n: int = world.yardN
+	var Y: PackedByteArray = world.yard
+	for j in range(maxi(0, int(floor(z - r))), mini(n - 1, int(floor(z + r))) + 1):
+		for i in range(maxi(0, int(floor(x - r))), mini(n - 1, int(floor(x + r))) + 1):
+			if not Y[j * n + i]:
+				continue
+			var cx := maxf(i, minf(i + 1, x))
+			var cz := maxf(j, minf(j + 1, z))
+			if (x - cx) * (x - cx) + (z - cz) * (z - cz) < r * r:
+				return true
+	return false
+
+
 ## A position pushed out of buildings / water / obstacles and kept inside the district: [x, z].
 static func clamp_walkable(world: Dictionary, x: float, z: float, r := 0.4, air := false) -> Array:
 	for it in 3:
@@ -474,6 +776,38 @@ static func clamp_walkable(world: Dictionary, x: float, z: float, r := 0.4, air 
 		for arr in _solids_around(world, x, z, r):
 			for s in arr:
 				if x <= s.x0 - r or x >= s.x1 + r or z <= s.z0 - r or z >= s.z1 + r:
+					continue
+				if s.has("rot"):
+					var ox: float = x - s.cx
+					var oz: float = z - s.cz
+					var u: float = ox * s.fz - oz * s.fx
+					var v: float = ox * s.fx + oz * s.fz
+					var cu: float = maxf(-s.hw, minf(s.hw, u))
+					var cv: float = maxf(-s.hd, minf(s.hd, v))
+					var du := u - cu
+					var dv := v - cv
+					var nu := u
+					var nv := v
+					var d2r := du * du + dv * dv
+					if d2r > 1e-8:
+						if d2r >= r * r:
+							continue
+						var dd := sqrt(d2r)
+						nu = cu + du / dd * r
+						nv = cv + dv / dd * r
+					else:
+						var pl2: float = u + s.hw
+						var pr2: float = s.hw - u
+						var pd2: float = v + s.hd
+						var pu2: float = s.hd - v
+						var m2 := minf(minf(pl2, pr2), minf(pd2, pu2))
+						if m2 == pl2: nu = -s.hw - r
+						elif m2 == pr2: nu = s.hw + r
+						elif m2 == pd2: nv = -s.hd - r
+						else: nv = s.hd + r
+					x = s.cx + nu * s.fz + nv * s.fx
+					z = s.cz - nu * s.fx + nv * s.fz
+					moved = true
 					continue
 				var cx := maxf(s.x0, minf(s.x1, x))
 				var cz := maxf(s.z0, minf(s.z1, z))
@@ -499,6 +833,35 @@ static func clamp_walkable(world: Dictionary, x: float, z: float, r := 0.4, air 
 					elif m == pd: z = s.z0 - r
 					else: z = s.z1 + r
 					moved = true
+		if world.has("yard"):
+			var n: int = world.yardN
+			var Y: PackedByteArray = world.yard
+			for j in range(maxi(0, int(floor(z - r))), mini(n - 1, int(floor(z + r))) + 1):
+				for i in range(maxi(0, int(floor(x - r))), mini(n - 1, int(floor(x + r))) + 1):
+					if not Y[j * n + i]:
+						continue
+					var cx := maxf(i, minf(i + 1, x))
+					var cz := maxf(j, minf(j + 1, z))
+					var dx := x - cx
+					var dz := z - cz
+					var d2 := dx * dx + dz * dz
+					if d2 >= r * r:
+						continue
+					if d2 > 1e-8:
+						var d := sqrt(d2)
+						x = cx + dx / d * r
+						z = cz + dz / d * r
+					else:
+						var pl := x - i
+						var pr := i + 1 - x
+						var pd := z - j
+						var pu := j + 1 - z
+						var m := minf(minf(pl, pr), minf(pd, pu))
+						if m == pl: x = i - r
+						elif m == pr: x = i + 1 + r
+						elif m == pd: z = j - r
+						else: z = j + 1 + r
+					moved = true
 		for o in world.obstacles:
 			if air and not o.tall:
 				continue   # mid-jump: low obstacles pass under
@@ -514,6 +877,32 @@ static func clamp_walkable(world: Dictionary, x: float, z: float, r := 0.4, air 
 		z = maxf(r, minf(world.E - r, z))
 		if not moved:
 			break
+	# v8.15 street districts: pushed deep into the terraces (a shove into a wall, a spawn on a seam), push-out can
+	# bounce between solid cells; then step to the nearest walkable cell centre (rings out to 20 m)
+	if world.has("yard") and not walkable_at(world, x, z, r * 0.5):
+		var i0 := int(floor(x))
+		var j0 := int(floor(z))
+		for R in range(1, 21):
+			var bx := 0.0
+			var bz := 0.0
+			var bd := INF
+			for dj in range(-R, R + 1):
+				for di in range(-R, R + 1):
+					if maxi(absi(di), absi(dj)) != R:
+						continue
+					var cx := i0 + di + 0.5
+					var cz := j0 + dj + 0.5
+					if not walkable_at(world, cx, cz, r):
+						continue
+					var d := (cx - x) * (cx - x) + (cz - z) * (cz - z)
+					if d < bd:
+						bd = d
+						bx = cx
+						bz = cz
+			if bd < INF:
+				x = bx
+				z = bz
+				break
 	return [x, z]
 
 
@@ -551,6 +940,11 @@ static func _house_spots(world: Dictionary) -> void:
 
 ## which block (index) a point belongs to for the map
 static func block_at(world: Dictionary, x: float, z: float) -> int:
+	if world.has("blockMap"):
+		var n: int = world.yardN
+		var i := clampi(int(floor(x)), 0, n - 1)
+		var j := clampi(int(floor(z)), 0, n - 1)
+		return world.blockMap[j * n + i]
 	var p: float = world.pitch
 	var S: float = world.S
 	var c := int(maxf(0, minf(world.N - 1, floor((x - S / 2.0) / p))))

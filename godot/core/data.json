@@ -1,5 +1,5 @@
 {
- "VERSION": "v8.11",
+ "VERSION": "v8.15",
  "CHANNEL": "ptr",
  "DATA": {
   "light": {
@@ -29,6 +29,8 @@
    "oilTrickleCapBlazing": 0.75,
    "gaugeRestAlpha": 0.45,
    "oilTrickleCap": 0.5,
+   "oilTricklePost": 5,
+   "oilPostRadius": 2.5,
    "lowOil": 25,
    "jumpHeight": 1,
    "gravity": 22,
@@ -319,7 +321,10 @@
    },
    "lampEater": {
     "hp": 2000,
-    "hpPerExtraPlayer": 0.5,
+    "hpPerExtraPlayer": 1,
+    "coopWisps": 1,
+    "coopPhase2Wisps": 3,
+    "coopDrinkScale": true,
     "speed": 2,
     "radius": 1.5,
     "slamDamage": 22,
@@ -547,17 +552,17 @@
   },
   "coop": {
    "maxPlayers": 4,
-   "scalePerExtraPlayer": 0.7,
+   "scalePerExtraPlayer": 0.8,
    "soloScale": 0.85,
-   "hpPerExtraPlayer": 0.1,
+   "hpPerExtraPlayer": 0.2,
    "downTime": 30,
    "downGlow": 2.2,
    "downCrawl": 0.3,
-   "reviveHold": 2,
+   "reviveHold": 3,
    "reviveRange": 2.6,
    "reviveCost": 20,
-   "reviveOil": 35,
-   "reviveInLight": 12,
+   "reviveOil": 25,
+   "reviveInLight": 18,
    "colors": [
     "#ffcf7a",
     "#7ad8ff",
@@ -1799,6 +1804,57 @@
    "surgeQuiet": "The surge is spent. A short quiet before the dark stirs again.",
    "trapCold": "That trap is COLD (grey): traps only work in connected Lit light. A Flare arms one out in the dark. Hold E on your own trap to pick it up."
   },
+  "story": {
+   "hold": 7,
+   "once": [
+    "cut",
+    "saved",
+    "snuffer",
+    "taken"
+   ],
+   "opening": [
+    {
+     "at": 1,
+     "to": 5.9,
+     "text": "For forty years, Lumenport had no night."
+    },
+    {
+     "at": 7,
+     "to": 10.8,
+     "text": "We were proud of that."
+    },
+    {
+     "at": 14.2,
+     "to": 18.2,
+     "text": "Now every one of them has come back."
+    },
+    {
+     "at": 20.6,
+     "to": 23.7,
+     "text": "One fire never ran on their Engine."
+    },
+    {
+     "at": 26.3,
+     "to": 1000000000,
+     "text": "Take your lantern. Bring them home."
+    }
+   ],
+   "lines": {
+    "night1": "The Guild’s first route. Every apprentice learned it blindfold, for a joke.",
+    "night2": "The stokers lived here. They hung blankets over the windows to sleep.",
+    "night3": "This is where they put it. Under the water, where nobody would look.",
+    "firstLamp": "That flame came from the Hearth. Keep it joined, and it will hold.",
+    "cut": "It has lost its way home. Join it up again, quickly.",
+    "saved": "They’re awake. Write them in the Ledger.",
+    "taken": "They’ll be at the beacon tonight. Not as themselves.",
+    "snuffer": "It knows which lamp to take. It used to light them.",
+    "beacon": "Hold it. The night has to go through you to leave.",
+    "dawn": "One night paid.",
+    "boss": "It learned to eat from the Engine.",
+    "won": "Three nights paid. The harbour can see the morning.",
+    "lost": "The Hearth still burns. Another crew goes out tomorrow."
+   }
+  },
   "guide": {
    "tutorialMaxHold": 120,
    "tutCut": "Your chain broke — the lights past the break have 20 s. Relight the gap or build a loop. Burned-out street lamps keep embers: they come back dim when the chain touches them.",
@@ -1822,6 +1878,8 @@
    },
    "chip": {
     "up": "Connected light: trickles back to half",
+    "upPost": "By the lamp: refilling quickly, to half",
+    "frHold": "Low on purpose: the tutorial holds your oil",
     "upFast": "Two lights overlap: refilling faster, to 3/4",
     "station": "Station: refilling from its reservoir",
     "hearth": "The Hearth: refilling · it never runs dry",

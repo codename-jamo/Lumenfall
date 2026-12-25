@@ -234,7 +234,7 @@ export function makeGame() {
 // ---- rules-state snapshot for the Godot comparison: all of G except views, stubs, static layout and UI-only fields.
 // Kept as source text so the browser checker (browser_check.mjs) evaluates the very same function inside the page.
 export const SNAPSHOT_SRC = `(G) => {
-  const SKIP_G = new Set(['data', 'fx', 'ui', 'audio', 'audioOut', 'view', 'input', 'worldView', 'surgeView', 'vm', 'listeners', 'scene', 'camera',
+  const SKIP_G = new Set(['data', 'intro', 'fx', 'ui', 'audio', 'audioOut', 'view', 'input', 'worldView', 'surgeView', 'vm', 'listeners', 'scene', 'camera',
     'renderer', 'feet', 'capT', 'capKey', 'puffRings', 'lastInput', 'forceInput', 'players', 'local', 'beam', 'cards', 'unlockedLamps', 'stats0', 'qaEvents',
     'fps', 'slowT', 'hitStop', 'avatars', 'spectate', 'paused', 'manualStep', 'qaNoRender',
     'lightLevelAtPlayer', 'musicMode', 'net', 'fogMurk', 'specQ', 'watching', 'skyWorld', 'skyDir', 'trayRead', 'netRole', 'coop']);

@@ -66,6 +66,8 @@ static func station_at(G: Dictionary, x: float, z: float, P = null) -> Variant:
 
 ## draw oil from the station P stands in. Returns the oil moved (0 if none / dry / full).
 static func draw_station(G: Dictionary, P: Dictionary, dt: float, max_oil: float) -> float:
+	if G.get("fr") != null and JS.truthy(G.fr.get("holdOil")):   # First Round: the low-oil lesson
+		P.station = null; P.stationDry = false; return 0.0
 	var s = station_at(G, P.x, P.z, P)
 	P.station = s.kind if s != null else null; P.stationDry = false
 	if s == null: return 0.0

@@ -123,7 +123,7 @@ its file with a trace. M3 onward needs the lead.
   ENet: lobby, class pick, start, moves both ways, Murk and lamps, GUTTERING and revive, the dawn draft, leaving;
   26 checks) and two windows on one machine (`--host --autostart` and `--join=127.0.0.1`). Not yet: Steam,
   relay / NAT traversal, a hand-played session between two machines.
-## Catching up with Live (2026-12-23: v8.9.4 -> v8.11)
+## Catching up with Live (2026-12-23: v8.9.4 -> v8.11; 2026-12-25: -> v8.15)
 
 The PTR follows Live's rules. To catch up after Live ships gameplay changes:
 1. Merge `origin/lamplighters` into `godot` (the web code is the reference; conflicts are usually only `data.js`
@@ -139,6 +139,27 @@ v8.11 brought: the Murk AI (string-pulled paths, prowling watchers, the Gloam's 
 First Round tutorial (`rules/first_round.gd`, `World.authored_district`, `play/ui/first_round_ui.gd`, the Tutorial
 button, the "You're ready" screen). `core/flags.gd` holds the web flags the rules read (`--flags=-firstRound` turns
 the tutorial off). `run_firstround.json` is the tutorial played by the web test's driver; `test_run.gd` replays it.
+
+### 2026-12-25: v8.11 -> v8.15 (street districts)
+
+Merged Live up to v8.15 (`b3e0d28`); v8.16-v8.18 (the First Round rewrite) are the next catch-up.
+- Street districts (`rules/streets.gd`, a line-for-line port of `streets.js`; `World._street_night` behind the
+  `streets` flag, on by default; `--flags=-streets` brings back the grid). Angled terraces are oriented solids; the
+  backs of the terraces are solid yard cells (`world.yard`); `world.blockMap` replaces the grid's block rects (chain
+  block fill, `block_at`, the minimap). `nav.look_ahead` handles off-grid cells; `clamp_walkable` snaps out of yards.
+- Speed: the web build places buildings by brute force (~3.7 s a district in GDScript). `_place_buildings` skips a
+  frontage step or a depth when a corner every candidate shares is clearly blocked (`_corner_blocked`, with margins
+  that keep the answer the same) and `_box_ok` runs its pure checks cheapest first: 0.4-1.6 s a district, and
+  `test_parity -- world` still matches all 15 districts exactly.
+- v8.12-v8.14 rules: the First Round fixes (read time per caption, the Snuffer only rises and snuffs while you watch,
+  hold-E fill captions, the lightBurns / lowOil / down steps), the Lamp-Eater's co-op scaling, the Snuffer's `hold`,
+  oil posts (`atPost`), `e.burnT` / `e.killedBy`. The story lines (`G.ui.story`) are not shown yet: the Godot UI has
+  no story panel, so the calls are guarded.
+- View: `district_view.gd` draws the yard walls (row runs), the winding canal (water runs, kerbs along both banks,
+  railed bridges) and the square bollards; the minimap draws blocks from `blockMap` and the open squares as shapes.
+- Tools: `sim.mjs` skips `G.intro` (the web opening scene) in snapshots; `trace_fr.mjs` waits out a step's read time
+  like the web test. Traces re-recorded: the four run traces and the four boss traces (seed 3) in Chromium, and the
+  First Round. The `_full` and `_window` traces (local, ignored by git) were grid-era and were removed.
 
 ## Releasing the PTR (M7)
 

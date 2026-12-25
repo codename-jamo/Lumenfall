@@ -266,6 +266,9 @@ static func update_player(G: Dictionary, dt: float, input: Dictionary):
 	# faster and goes higher (oilTrickleBlazing / oilTrickleCapBlazing). Your own lantern never counts for oil (else every
 	# lamp's core would count, since your glow always covers your own feet): it rewards building overlaps, like the kill bonus.
 	if cl.level == Light.BLAZING: cap = maxf(cap, st.maxOil * D.oilTrickleCapBlazing)
+	# v8.14 AT THE POST: within oilPostRadius of a connected lit lamp (street or planted) the trickle is quicker (same cap)
+	P.atPost = cl.level >= Light.LIT and near_post(G, P.x, P.z)
+	if P.atPost: rate = maxf(rate, D.oilTricklePost)
 	# Hearth Lamp (Keeper): standing in the Lit core of one of your own Hearth lamps trickles past half
 	var hl = Cards.lv(P, "hearth_lamp")
 	if JS.truthy(hl):
@@ -290,6 +293,7 @@ static func update_player(G: Dictionary, dt: float, input: Dictionary):
 	if _gt(P.get("shutT"), G.time): doil = maxf(doil, 0)   # Shutter: a closed lantern burns nothing
 	if G.phase == "bossIntro" or G.phase == "boss": doil = maxf(doil, 0) # the lit lighthouse holds the harbour
 	if JS.flag(G, "god"): doil = maxf(doil, 0)
+	if G.get("fr") != null and JS.truthy(G.fr.get("holdOil")): doil = minf(doil, 0)   # First Round (v8.14): the low-oil lesson keeps your oil low
 	if doil > 0 and not JS.same(P.get("lifelineT"), G.time): doil = minf(doil, maxf(0, cap - P.oil) / dt)
 	var fromStation: float = Stations.draw_station(G, P, dt, st.maxOil) / dt
 	if fromStation > 0: doil = maxf(0, doil) + fromStation
@@ -457,6 +461,17 @@ static func plant_preview(G: Dictionary, P: Dictionary):
 # Light at (x, z) counting only CONNECTED world lights (oil). level: Dark/Dim/Lit/Blazing (Blazing = 2+ connected Lit
 # lights overlap). any: the band from any world light. cut: standing in the light of a cut-off source.
 static var _cl := {level = 0, any = 0, cut = false}
+# v8.14: is (x, z) right by the post of a connected lamp with a Lit core (a street lamp or a planted lamp)?
+static func near_post(G: Dictionary, x: float, z: float) -> bool:
+	var r2: float = GameData.DATA.player.oilPostRadius ** 2
+	for s in G.lights:
+		if JS.truthy(s.get("player")) or not JS.truthy(s.get("connected")) or not (JS.num(s, "lit") > 0) or (s.kind != "street" and s.kind != "lamp"):
+			continue
+		if (x - s.x) ** 2 + (z - s.z) ** 2 <= r2:
+			return true
+	return false
+
+
 static func connected_level(G: Dictionary, x: float, z: float) -> Dictionary:
 	var lvl := Light.DARK
 	var any := Light.DARK
