@@ -2,6 +2,19 @@
   "note": "The Godot PTR's own versions, newest first. tools/release.mjs builds the top entry; its notes become the GitHub release text and the Discord post. Add a new entry above the last before each release.",
   "releases": [
     {
+      "v": "0.3.0",
+      "date": "2026-12-25",
+      "title": "Streets (level with Live v8.15)",
+      "notes": [
+        "Districts are real street networks now, not a 6x6 grid: winding streets, terraces at angles, squares, yards behind the houses, and a canal that bends with railed bridges. Same maps as the live game.",
+        "The beacon is never at the end of a straight road: the way there turns and branches.",
+        "The minimap and the pause map draw the new streets and squares.",
+        "First Round: captions stay up long enough to read, the Snuffer only creeps and snuffs while you're watching it, holding E tells you the ring is filling, and new steps explain low oil and going down.",
+        "Co-op: the Lamp-Eater brings more Wisps and heals more with more players.",
+        "The Murk no longer gets stuck at angled corners."
+      ]
+    },
+    {
       "v": "0.2.1",
       "date": "2026-12-24",
       "title": "Down but not out",
