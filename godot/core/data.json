@@ -1,5 +1,5 @@
 {
- "VERSION": "v8.15",
+ "VERSION": "v8.18",
  "CHANNEL": "ptr",
  "DATA": {
   "light": {
@@ -27,7 +27,7 @@
    "oilTrickleLit": 1.5,
    "oilTrickleBlazing": 4,
    "oilTrickleCapBlazing": 0.75,
-   "gaugeRestAlpha": 0.45,
+   "gaugeRestAlpha": 0.75,
    "oilTrickleCap": 0.5,
    "oilTricklePost": 5,
    "oilPostRadius": 2.5,

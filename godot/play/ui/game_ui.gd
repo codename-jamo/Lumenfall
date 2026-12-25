@@ -452,6 +452,7 @@ func _build() -> void:
 	coop_hud.setup(G, G.get("audio"), spectate)
 	hud_root.add_child(coop_hud)
 	fr_ui = FirstRoundUI.new()
+	fr_ui.ui = self
 	fr_ui.setup(G)
 	hud_root.add_child(fr_ui)
 	var aid := AiDebug.new()   # view/aiDebug.js: Murk labels + steering lines (flag aidebug)

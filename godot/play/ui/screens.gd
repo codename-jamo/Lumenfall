@@ -721,16 +721,17 @@ func _build_pause() -> void:
 	c2.custom_minimum_size.x = 360
 	c2.add_child(_fg_head("The chain of light"))
 	for r in Gd.chainRules: c2.add_child(_fg_row(r[0], r[1]))
-	c2.add_child(_fg_head("Light"))
-	var sw := {dark = D.palette.dark1, dim = D.palette.dim, lit = D.palette.lit, blazing = D.palette.blazing}
-	for k in [["dark", "Dark"], ["dim", "Dim"], ["lit", "Lit"], ["blazing", "Blazing"]]:
-		c2.add_child(_fg_row(k[1], Gd.tiers[k[0]], false, S.hex(sw[k[0]])))
-	c2.add_child(_fg_note(Gd.blazingRule))
 	fg.add_child(c2)
-	# houses, Murk, lamps
+	# houses, Light, Murk, lamps (v8.16, #36: the top of the pause screen was cut off: Light moved to the short third
+	# column, so the guide is less tall)
 	var c3 := VBoxContainer.new()
 	c3.custom_minimum_size.x = 360
 	c3.add_child(_fg_note(Gd.houses))
+	c3.add_child(_fg_head("Light"))
+	var sw := {dark = D.palette.dark1, dim = D.palette.dim, lit = D.palette.lit, blazing = D.palette.blazing}
+	for k in [["dark", "Dark"], ["dim", "Dim"], ["lit", "Lit"], ["blazing", "Blazing"]]:
+		c3.add_child(_fg_row(k[1], Gd.tiers[k[0]], false, S.hex(sw[k[0]])))
+	c3.add_child(_fg_note(Gd.blazingRule))
 	c3.add_child(_fg_head("Murk"))
 	for k in Gd.enemies:
 		var met: bool = hud.ui.hintShown.has("met:" + k)

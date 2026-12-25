@@ -54,6 +54,7 @@ static func damage_enemy(G: Dictionary, e: Dictionary, amount: float, source = n
 			G.fx.sparks(e.x, 2.2, e.z, 3, false, 2)
 			e.lastHitSnd = G.time
 		return
+	if JS.truthy(e.get("frShield")) and source != "beam" and source != "burst": return   # the First Round (v8.17): only the beam hurts its Wisps
 	if source == "burn": e.burnT = G.time   # (the First Round tutorial calls out the first Wisp the light burns)
 	var lvl: int = int(e.lvl)
 	var st: Dictionary = G.stats0

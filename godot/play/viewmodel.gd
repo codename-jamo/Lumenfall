@@ -33,6 +33,7 @@ var halo: MeshInstance3D
 var halo_mat: StandardMaterial3D
 var gauge: MeshInstance3D
 var gauge_mat: ShaderMaterial
+var gauge_plate_mat: ShaderMaterial   # v8.16 the dark plate behind the gauge
 var flame_light: OmniLight3D
 var moon: DirectionalLight3D
 var env: Environment
@@ -125,6 +126,15 @@ func setup(g: Dictionary, main_cam: Camera3D, parent: Node) -> void:
 	gauge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	gauge.position = Vector3(0.005, -0.215, 0)
 	root.add_child(gauge)
+	# v8.16 (#36): a dark plate behind it, so it never melts into bright Blazing ground
+	var plate := MeshInstance3D.new()
+	plate.mesh = _arc(0.092, 0.161, PI * 1.2 + 0.06, PI * 0.58 - 0.06, 48)
+	gauge_plate_mat = ShaderMaterial.new()
+	gauge_plate_mat.shader = load("res://shaders/gauge_plate.gdshader")
+	gauge_plate_mat.render_priority = 29
+	plate.material_override = gauge_plate_mat
+	plate.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	gauge.add_child(plate)
 	# the beam cone in the world, on the main camera
 	var cone := _cone(tan(deg_to_rad(GameData.DATA.beam.halfAngleDeg)), 0.003, 24)
 	beam_mat = ShaderMaterial.new()
@@ -473,6 +483,7 @@ func _update_gauge(P: Dictionary, dt: float) -> void:
 	var a := a0 + (target - a0) * minf(1, dt * (6.0 if target > a0 else 1.8))
 	gauge_mat.set_shader_parameter("fill", f)
 	gauge_mat.set_shader_parameter("alpha", a)
+	gauge_plate_mat.set_shader_parameter("alpha", a)
 	gauge_mat.set_shader_parameter("tick", Vector2(clampf(float(D.streetLamps.relightCost) / mx, 0, 1), D.player.oilTrickleCap))
 	gauge_mat.set_shader_parameter("mode", {low = 3.0, drain = 2.0, refill = 1.0}.get(mode, 0.0))
 	gauge.visible = a > 0.01

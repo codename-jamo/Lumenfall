@@ -30,6 +30,7 @@ var camera: Camera3D
 var lights: LightView
 var district: DistrictView
 var enemies: EnemyView
+var murk_walls: MurkWallView   # v8.16 the First Round's walls of Murk
 var hud: Hud
 var fx: FxView
 var vm: Viewmodel
@@ -61,6 +62,7 @@ func _ready() -> void:
 	lights = LightView.new(); add_child(lights); lights.setup(G)
 	district = DistrictView.new(); add_child(district); district.setup(G)
 	enemies = EnemyView.new(); add_child(enemies); enemies.setup(G)
+	murk_walls = MurkWallView.new(); add_child(murk_walls)
 	camera = Camera3D.new()
 	camera.fov = 72.0
 	camera.near = 0.05
@@ -86,6 +88,7 @@ func _ready() -> void:
 	new_run(G.cls, float(args.get("seed", randi() % 100000)))
 	if args.has("skip"): game.qa_skip_to(args.skip)
 	if args.has("firstround"): new_first_round(G.cls, "title")   # --firstround (for shots): the tutorial street
+	if args.has("frstep") and G.get("fr") != null: FirstRound.first_round_goto(G, str(args.frstep))   # --frstep=id (shots): jump to a step (qa frGoto)
 	if args.has("replay"): _fast_forward(args.replay, float(args.get("at", 60)))
 	if args.has("house"): _face_house(int(args.house))
 	if args.has("pos"):   # --pos=x,z (for shots): stand there, paused
@@ -296,6 +299,7 @@ func _sync(dt: float) -> void:
 	if watch == null: camera.position += fx.shake_offset()
 	lights.sync(camera, dt)
 	enemies.sync()
+	murk_walls.sync(G, dt)
 	avatars.sync(camera, dt)
 	district.sync_lamps()
 	fx.draw(camera.global_position)

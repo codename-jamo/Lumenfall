@@ -106,6 +106,13 @@ func sim_step(dt: float, first: bool) -> void:
 		if first:
 			F.jump = false; F.ab = null; F.erase("pick")
 	G.lastInput = inp
+	# v8.17 the First Round (solo only): an info card pauses the world until the player clicks on (rules/first_round.gd).
+	# The input of this step is dropped (a click or key that continues never reaches the game: play/ui/first_round_ui.gd).
+	if G.get("fr") != null and FirstRound.fr_paused(G) and G.get("netRole") != "client":
+		FirstRound.update_first_round(G, dt, true)
+		if G.get("viewStep") != null: G.viewStep.call()   # drawLinks (main.js), no-op headless
+		Stations.draw_stations(G)
+		return
 	G.time += dt
 	if G.world == null: return
 	if G.get("netRole") == "client":
@@ -296,4 +303,6 @@ func replay(call: Array) -> void:
 		"pathDist": qa_path_dist(a[0], a[1], a[2], a[3])
 		"skipTo": qa_skip_to(a[0])
 		"firstRoundBoot": qa_first_round_boot()
+		"frContinue": FirstRound.continue_first_round(G, a[0] if a.size() > 0 else true)   # v8.17 (qa.js)
+		"frGoto": FirstRound.first_round_goto(G, a[0])
 		_: push_error("replay: unknown call %s" % call[0])

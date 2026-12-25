@@ -96,7 +96,7 @@ static func _interact_candidates(G: Dictionary) -> Variant:
 		out.append({kind = "street", obj = l, d = d, hold = DATA.streetLamps.holdTime / hold_div, label = label, afford = afford, cost = cost, links = links})
 	# v8.2 pick up one of your own planted lamps (hold E): not with Murk close by
 	for lamp in G.lamps:
-		if JS.num(lamp, "owner") != JS.num(P, "id") or not JS.truthy(lamp.get("lit")): continue
+		if JS.num(lamp, "owner") != JS.num(P, "id") or not JS.truthy(lamp.get("lit")) or JS.truthy(lamp.get("frKeep")): continue   # frKeep: the First Round's bridging lamp (v8.17)
 		var d := GMath.hypot(lamp.x - P.x, lamp.z - P.z)
 		if d >= R: continue
 		var A: Dictionary = DATA.lamps.pickup
@@ -135,7 +135,7 @@ static func _interact_candidates(G: Dictionary) -> Variant:
 			else: label = "Can\u2019t pick up: Murk within %s m" % JS.str(mr)
 			out.append({kind = "trapPickup", what = k, obj = o, d = d + 0.3, hold = JS.nn(G.stats0.get("pickupHold"), A.hold), afford = safe, label = label})
 	for h in W.houses:
-		if h.state != "dark": continue
+		if h.state != "dark" or JS.truthy(h.get("locked")): continue   # h.locked: the First Round, until its house step (v8.17)
 		var d := minf(GMath.hypot(h.x - P.x, h.z - P.z), GMath.hypot(h.lanternX - P.x, h.lanternZ - P.z) + 0.6)
 		if d < R + 0.4: out.append({kind = "house", obj = h, d = d - 0.3, hold = DATA.houses.holdTime, label = "Save the %s household" % h.name})
 	# co-op: a guttering teammate (hold E: it costs you oil, they wake with some)
@@ -153,7 +153,7 @@ static func _interact_candidates(G: Dictionary) -> Variant:
 	var b: Dictionary = W.beacon
 	if G.phase == "walk":
 		var d: float = GMath.hypot(b.x - P.x, b.z - P.z) - b.r
-		if d < R + 0.6: out.append({kind = "beacon", obj = b, d = d, hold = DATA.beacon.startHold, label = "Light the harbour lighthouse" if JS.truthy(W.get("isHarbour")) else "Light the beacon"})
+		if d < R + 0.6 and not JS.truthy(b.get("locked")): out.append({kind = "beacon", obj = b, d = d, hold = DATA.beacon.startHold, label = "Light the harbour lighthouse" if JS.truthy(W.get("isHarbour")) else "Light the beacon"})
 	# Prefer what the player is looking at, so a street lamp beside a door doesn't steal the house.
 	var fx := -sin(P.yaw)
 	var fz := -cos(P.yaw)

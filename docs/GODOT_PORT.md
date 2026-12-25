@@ -123,7 +123,7 @@ its file with a trace. M3 onward needs the lead.
   ENet: lobby, class pick, start, moves both ways, Murk and lamps, GUTTERING and revive, the dawn draft, leaving;
   26 checks) and two windows on one machine (`--host --autostart` and `--join=127.0.0.1`). Not yet: Steam,
   relay / NAT traversal, a hand-played session between two machines.
-## Catching up with Live (2026-12-23: v8.9.4 -> v8.11; 2026-12-25: -> v8.15)
+## Catching up with Live (2026-12-23: v8.9.4 -> v8.11; 2026-12-25: -> v8.15, -> v8.18)
 
 The PTR follows Live's rules. To catch up after Live ships gameplay changes:
 1. Merge `origin/lamplighters` into `godot` (the web code is the reference; conflicts are usually only `data.js`
@@ -142,7 +142,7 @@ the tutorial off). `run_firstround.json` is the tutorial played by the web test'
 
 ### 2026-12-25: v8.11 -> v8.15 (street districts)
 
-Merged Live up to v8.15 (`b3e0d28`); v8.16-v8.18 (the First Round rewrite) are the next catch-up.
+Merged Live up to v8.15 (`b3e0d28`).
 - Street districts (`rules/streets.gd`, a line-for-line port of `streets.js`; `World._street_night` behind the
   `streets` flag, on by default; `--flags=-streets` brings back the grid). Angled terraces are oriented solids; the
   backs of the terraces are solid yard cells (`world.yard`); `world.blockMap` replaces the grid's block rects (chain
@@ -160,6 +160,29 @@ Merged Live up to v8.15 (`b3e0d28`); v8.16-v8.18 (the First Round rewrite) are t
 - Tools: `sim.mjs` skips `G.intro` (the web opening scene) in snapshots; `trace_fr.mjs` waits out a step's read time
   like the web test. Traces re-recorded: the four run traces and the four boss traces (seed 3) in Chromium, and the
   First Round. The `_full` and `_window` traces (local, ignored by git) were grid-era and were removed.
+
+### 2026-12-25: v8.15 -> v8.18 (the First Round rewrite)
+
+Merged Live up to v8.18 (`18bb93b`). Core rules did not change (the Node traces only moved with `data.json`); the
+work is the tutorial.
+- `rules/first_round.gd` rewritten from v8.18 `firstRound.js`: 44 steps, info cards that pause the world
+  (`fr_paused`, `continue_first_round`, CARD_MIN / HINT_AFTER), the HUD tour (`spot` / `hud`), the light-levels card,
+  the walls of Murk that hold the route (`WALLS`, lifted by step, `_keep_behind_walls`), the locked beacon and house,
+  `frShield` foes only the beam or a burst can hurt, and `first_round_goto` (qa `frGoto`). `sim_step` runs the
+  frozen tutorial update while a card is up; replays know `frContinue` and `frGoto`. `player.gd`: `lamp.frKeep`,
+  `h.locked`, `b.locked`.
+- `play/ui/first_round_ui.gd`: the card (title, text, rows, the rings diagram, "Click or press Space"), the spotlight
+  (veil with a cut-out, round for the lantern's gauge projected through the viewmodel camera, arrow and label), the
+  pulsing HUD outline. A left click, Space or Enter on a card continues it in `_input`, so it never beams or jumps.
+- `play/murk_wall_view.gd` + `shaders/tide.gdshader`: the walls as three layers of the surge's smog wall; a lifting
+  wall sinks and fades. The oil gauge has the v8.16 dark plate (`gauge_plate.gdshader`) and deeper fill; the pause
+  screen's field guide has Light in the third column.
+- `--frstep=<id>` (with `--firstround`) jumps to a tutorial step for shots.
+- Not ported yet: the v8.18 street band score (`audio/music.js`, a new set of synthesised period instruments). The
+  Godot score plays recorded web voices (`tools/render_audio.mjs`), so it needs those voices re-rendered and the new
+  conductor ported; the PTR keeps the v8.15 score until then.
+- Traces: `run_firstround` re-recorded (3928 calls, all 44 steps); the four run and four boss traces re-recorded in
+  Chromium and all match.
 
 ## Releasing the PTR (M7)
 

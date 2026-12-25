@@ -29,7 +29,7 @@ boot(1);
 calls.push(['firstRoundBoot']);
 G.testMode = true; G.tutorialInTest = false; newFirstRound(G, 'title');
 const rec = (name) => { const f = qa[name]; qa[name] = function (...a) { calls.push([name, ...structuredClone(a)]); return f.apply(this, a); }; };
-for (const m of ['look', 'hold', 'pick', 'ability', 'navNext', 'setPaused']) rec(m);
+for (const m of ['look', 'hold', 'pick', 'ability', 'navNext', 'setPaused', 'frContinue']) rec(m);
 const fstep = qa.step;
 qa.step = function (dt) { calls.push(['step', dt]); const r = fstep.call(this, dt); steps++; if (steps % 10 === 0) snaps.push({ call: calls.length, step: steps, state: snapshot(G) }); return r; };
 const g = qa;
@@ -58,7 +58,9 @@ function drive(maxSec) {
     const s = st();
     if (!s || s.done || G.phase === 'frDone' || G.phase === 'frEnd') break;
     if (s.id !== id0) break;
-    if (s.ready) { tick({}, 0.25); continue; }   // done: the caption is still being read (v8.14)
+    if (s.ready) { tick({}, 0.25); continue; }   // done: the tick shows a moment (v8.17)
+    // v8.17: an info card pauses the game until the player clicks on: read it for a moment, then continue
+    if (s.card) { tick({}, 0.5); if (!g.frContinue(false)) throw new Error('continue refused on ' + s.id); continue; }
     const m = s.mark, L = s.lamps;
     const nearLamp = (k) => { const l = L[k]; const p = P(); const a = Math.atan2(p.x - l.x, p.z - l.z); return [l.x + Math.sin(a) * 1.4, l.z + Math.cos(a) * 1.4]; };
     const relight = (k) => { const [x, z] = nearLamp(k); walk(x, z, 0.9); holdUse(L[k].x, L[k].z, 2.5, 0.25); };
@@ -68,7 +70,7 @@ function drive(maxSec) {
       case 'relightB': relight('B'); break;
       case 'relightC': relight('C'); break;
       case 'beam': { const e = G.enemies.find((q) => !q.dead && q.type === 'wisp'); if (!e) { tick({}); break; } g.lookAt(e.x, e.z, -0.05); tick({ beam: true }, 0.05); break; }
-      case 'ability': g.ability(0); tick({}, 0.3); break;
+      case 'ability': g.hold({ ab: [true, false] }); g.step(0.05); tick({}, 0.3); break;
       case 'plant': {
         const d = DATA.lamps.plantDistance, p = P(), a = Math.atan2(p.x - m.x, p.z - m.z);
         walk(m.x + Math.sin(a) * d, m.z + Math.cos(a) * d, 0.4);
@@ -86,7 +88,7 @@ function drive(maxSec) {
       case 'station': walk(m.x, m.z, 0.4, 10); tick({}, 0.5); break;
       case 'beaconLamp': relight('J'); break;
       case 'surge': {
-        const foes = G.enemies.filter((q) => !q.dead), J = L.J;
+        const foes = G.enemies.filter((q) => !q.dead && q.frShield), J = L.J;
         if (Math.hypot(P().x - J.x, P().z - J.z) > 5) { walk(J.x - 2, J.z - 3, 1.5, 3); break; }
         if (!foes.length) { tick({}, 0.2); break; }
         const p = P(); foes.sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z));

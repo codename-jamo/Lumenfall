@@ -29,6 +29,7 @@ const { updateStations, drawStations, stationInfo } = await web('rules/stations.
 const { fieldTo, pathDist, stepAlong } = await web('rules/nav.js');
 const { relightCost } = await web('rules/player.js');
 const { finishRun } = await web('rules/meta.js');
+const { frPaused, updateFirstRound, continueFirstRound, firstRoundGoto } = await web('rules/firstRound.js');
 
 // ---- stubs: any method is a no-op; a few fields the rules read are real
 const noop = () => undefined;
@@ -106,6 +107,8 @@ export function makeGame() {
       if (first) { F.jump = false; F.ab = null; F.pick = undefined; }
     }
     G.lastInput = inp;
+    // v8.17 the First Round (solo only): an info card pauses the world until the player clicks on (main.js simStep)
+    if (G.fr && frPaused(G) && G.netRole !== 'client') { updateFirstRound(G, dt, true); drawStations(G); return; }
     G.time += dt;
     if (!G.world) return;
     if (PLAYING.includes(G.phase)) updateChain(G, dt);
@@ -176,6 +179,8 @@ export function makeGame() {
       };
     },
     start(seed = 1) { startRun(seed); },
+    frContinue(force = true) { return continueFirstRound(G, force); },   // v8.17 (qa.js)
+    frGoto(id) { return firstRoundGoto(G, id); },
     look(yaw, pitch = G.player.pitch) { G.player.yaw = yaw; G.player.pitch = pitch; },
     setPaused(b) { G.paused = !!b; G.manualStep = !!b; },
     step(dt = 1 / 60) { const n = Math.max(1, Math.round(dt / STEP)); for (let i = 0; i < n; i++) simStep(STEP, i === 0); return this.state; },
